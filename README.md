@@ -1,19 +1,67 @@
-# Jarbas
+<div align="center">
 
-Assistente pessoal por voz e texto, em português do Brasil, que cuida das suas sessões de agentes de programação (Claude Code, Codex, Gemini CLI, Hermes, Antigravity e shells), tarefas e memória. Roda na sua máquina.
+<img src="apps/desktop/resources/icon/jarbas.png" width="112" alt="Ícone do Jarbas">
 
-> **Estado: teste inicial (alfa), só para Windows.** Ainda não há instalador: você roda a partir do código. O app pode controlar programas e executar comandos no seu computador, então leia [Segurança](#segurança) antes de aumentar a autonomia.
+# JARBAS
 
-## O que ele faz
+**O seu PC, com alguém no comando.**
 
-- Abre, acompanha e retoma sessões de agentes em vários projetos, numa tela só, e mostra os pedidos de permissão delas como cartões.
-- Conversa por texto (Ctrl+J) ou por voz: diga "Jarbas" ou bata duas palmas.
-- Guarda tarefas, memórias e histórico num banco local.
-- Usa o Claude como cérebro por padrão. Também aceita provedores por API ou um modelo local baixado pelo próprio app.
-- Conecta serviços por MCP.
-- Fala com outros agentes seus (Menu → Capacidades → Outros agentes): o [Hermes](docs/wiki/hermes.md) deste computador, uma rotina do [Grok Bot](docs/wiki/grok-bot.md) e, de forma experimental e não oficial, o [Muse](docs/wiki/muse.md).
+Assistente por voz e texto, em português do Brasil, que orquestra<br>
+**Claude Code · Codex · Gemini CLI · Hermes · Antigravity** numa tela só, na sua máquina.
 
-## Agentes que ele orquestra
+![Windows 10 e 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a84ff?style=for-the-badge)
+![Estado: alfa](https://img.shields.io/badge/estado-alfa-ff9f0a?style=for-the-badge)
+![Português do Brasil](https://img.shields.io/badge/idioma-pt--BR-30d158?style=for-the-badge)
+[![Licença PolyForm Noncommercial](https://img.shields.io/badge/licen%C3%A7a-n%C3%A3o%20comercial-5ac8fa?style=for-the-badge)](LICENSE.md)
+
+[**Ver o filme**](#-o-filme) · [**Instalar**](#-instalar) · [**O que ele faz**](#-o-que-ele-faz) · [**Segurança**](#️-segurança) · [**Guia de uso**](docs/wiki/comecar.md)
+
+<img src="docs/media/hero.webp" width="880" alt="Trecho do filme: os quatro agentes abertos dentro do Jarbas e o mapa ao vivo">
+
+</div>
+
+> [!WARNING]
+> **Teste inicial (alfa), só para Windows.** Ainda não há instalador: você roda a partir do código. O app pode controlar programas e executar comandos no seu computador, então leia [Segurança](#️-segurança) antes de aumentar a autonomia.
+
+## 🎬 O filme
+
+https://github.com/user-attachments/assets/ded1d33c-9d65-4fa9-af5b-846937efc316
+
+<sub>58 segundos, com som. As telas são do app funcionando, com conteúdo encenado; o rosto e a voz do autor foram gerados por IA. English version below.</sub>
+
+<details>
+<summary><b>🇺🇸 English version</b></summary>
+
+<br>
+
+https://github.com/user-attachments/assets/8ad07161-ad21-44f2-a6f8-73a8942996f3
+
+**Jarbas** is a voice and text assistant for Windows that runs Claude Code, Codex, Gemini CLI, Hermes and Antigravity side by side, each in its own CLI. The interface and the voice are in Brazilian Portuguese only for now. Early alpha, source available for noncommercial use.
+
+</details>
+
+## ⚡ O que ele faz
+
+| | |
+|---|---|
+| 🎙️ **Atende pela voz** | Diga "Jarbas" ou bata duas palmas. Prefere digitar? Ctrl+J. |
+| 🧠 **Comanda vários agentes** | Abre, acompanha e retoma sessões em vários projetos, lado a lado. |
+| ✋ **Pede a sua confirmação** | O que é destrutivo só acontece com o seu clique. |
+| 💾 **Lembra** | Tarefas, memórias e histórico num banco local. |
+| 🌍 **Mostra o mundo agora** | Mapa ao vivo e manchetes do [endtimes.live](https://endtimes.live). |
+| ⏰ **Roda rotinas** | Um "bom dia" que toca música, abre os seus sites e lê as notícias. |
+| 🔌 **Fala com outros agentes** | [Hermes](docs/wiki/hermes.md), [Grok Bot](docs/wiki/grok-bot.md) e, de forma experimental e não oficial, [Muse](docs/wiki/muse.md). |
+| 🧩 **Troca de cérebro** | Claude por padrão, provedores por API ou um modelo local. Conecta serviços por MCP. |
+
+## 🖥️ Por dentro
+
+| | |
+|:---:|:---:|
+| <img src="docs/media/agentes.jpg" alt="Claude Code, Codex, Gemini CLI e Hermes abertos ao mesmo tempo"><br>**Quatro agentes, uma tela** | <img src="docs/media/painel.jpg" alt="Painel com o núcleo 3D, tarefas, conversa e manchetes"><br>**O painel na segunda tela** |
+| <img src="docs/media/confirmacao.jpg" alt="Cartão pedindo confirmação para abrir uma sessão"><br>**Quem decide é você** | <img src="docs/media/mapa.jpg" alt="Mapa ao vivo do End Times dentro do Jarbas"><br>**O mundo, ao vivo** |
+| <img src="docs/media/memorias.jpg" alt="Lista de memórias do Jarbas"><br>**Ele lembra** | <img src="docs/media/hermes.jpg" alt="Tela para perguntar ao Hermes"><br>**E chama reforço** |
+
+## 🤖 Os agentes, cada um no seu CLI
 
 Cada sessão abre o programa oficial do agente, instalado e conectado por você, dentro de uma janela do Jarbas. O Jarbas não pede a senha nem a chave deles.
 
@@ -28,7 +76,28 @@ Cada sessão abre o programa oficial do agente, instalado e conectado por você,
 
 Você pode deixar vários abertos ao mesmo tempo, cada um num ramo isolado do git, e pedir por voz ou texto o que cada um deve fazer. Veja [docs/wiki/sessoes.md](docs/wiki/sessoes.md).
 
-## Requisitos
+## 🧭 Como funciona
+
+```mermaid
+flowchart LR
+    V["🎙️ Voz ou texto"] --> J(("JARBAS"))
+    J --> C{"Precisa do<br>seu clique?"}
+    C -- "sim" --> E["✋ Cartão de<br>confirmação"]
+    E -- "você confirma" --> A
+    C -- "não" --> A["Agentes"]
+    A --> A1["Claude Code"]
+    A --> A2["Codex"]
+    A --> A3["Gemini CLI"]
+    A --> A4["Hermes"]
+    A --> A5["Antigravity"]
+    J <--> M[("Memória e tarefas<br>no seu PC")]
+```
+
+O que precisa de clique depende do nível de [autonomia](docs/wiki/autonomia.md), que só você muda. O destrutivo precisa sempre.
+
+## 🚀 Instalar
+
+### Requisitos
 
 - Windows 10 ou 11
 - [Node.js 24](https://nodejs.org) ou mais novo
@@ -38,7 +107,7 @@ Você pode deixar vários abertos ao mesmo tempo, cada um num ramo isolado do gi
 
 Opcional: placa NVIDIA, para acelerar a transcrição da voz e o modelo local.
 
-## Instalar e abrir
+### Baixar e abrir
 
 ```powershell
 git clone https://github.com/j0n777/jarbas-app.git
@@ -60,17 +129,17 @@ Nas próximas vezes, dois cliques em `jarbas.cmd` também abrem o app. O tutoria
 
 A voz vem desligada. Para usar, abra Menu → Voz e autonomia → Voz e baixe os motores. O app mostra o tamanho de cada arquivo e nada é baixado sem o seu clique.
 
-## Segurança
+## 🛡️ Segurança
 
 - Comandos destrutivos, como apagar arquivos, sempre pedem o seu clique. Voz e texto digitado não liberam.
 - Só você muda o nível de autonomia, pela interface. Comece em **Perguntar**.
 - Conteúdo de páginas, arquivos e sessões é tratado como dado, nunca como ordem. Essa proteção reduz o risco, mas não o elimina.
 
-## Privacidade
+## 🔒 Privacidade
 
 Sessões, tarefas, memórias e histórico ficam em `%APPDATA%\jarbas`. O áudio é processado na sua máquina. O que você conversa vai para o cérebro escolhido: Anthropic, no caso do Claude, ou o provedor de API que você configurar. Com um modelo local, a conversa com o cérebro fica no seu computador. O que você manda a outro agente vai para o serviço dele. Detalhes em [docs/wiki/privacidade.md](docs/wiki/privacidade.md).
 
-## Limites conhecidos
+## 🚧 Limites conhecidos
 
 - Não foi validado em macOS nem em Linux.
 - O modelo local é bem mais fraco que o Claude: serve para conversa e consultas simples. Memória de vídeo de placas AMD e Intel ainda não é detectada.
@@ -78,7 +147,7 @@ Sessões, tarefas, memórias e histórico ficam em `%APPDATA%\jarbas`. O áudio 
 
 Guia de uso: [docs/wiki](docs/wiki/comecar.md). Problemas comuns: [docs/wiki/problemas.md](docs/wiki/problemas.md).
 
-## Desenvolvimento
+## 🧪 Desenvolvimento
 
 ```powershell
 pnpm check
@@ -90,6 +159,6 @@ Roda a checagem de tipos e os testes unitários. Os testes de ponta a ponta do a
 pnpm --filter @jarbas/desktop e2e:all
 ```
 
-## Licença
+## 📜 Licença
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): uso, estudo e modificação livres para fins não comerciais. Para uso comercial, fale com o autor. Alguns modelos de voz têm licença própria, também não comercial: veja [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

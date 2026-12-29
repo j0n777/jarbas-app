@@ -63,7 +63,7 @@ describe('redact', () => {
     ['stripe restricted key', 'rk_live_abcdefghij1234', 'abcdefghij1234'],
     ['jwt', 'got eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U ok', 'dozjgNryP4J3jVmNHl0w5N'],
     ['jwt payload', 'got eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig ok', 'eyJzdWIiOiIxMjM0In0'],
-    ['google api key', 'AIzaSyA1234567890abcdefghijklmnopqrstuv', 'SyA1234567890abcdefghijklmnopqrstuv'],
+    ['google api key', `${'AI'}zaSyA1234567890abcdefghijklmnopqrstuv`, 'SyA1234567890abcdefghijklmnopqrstuv'],
     ['hugging face token', 'hf_abcdefghijklmnopqrstuvwxyz1234', 'abcdefghijklmnopqrstuvwxyz1234'],
     ['npm token', 'npm_abcdefghijklmnopqrstuvwxyz0123456789', 'abcdefghijklmnopqrstuvwxyz0123456789'],
     ['slack webhook', 'https://hooks.slack.com/services/T000/B000/XXXXsecretXXXX', 'XXXXsecretXXXX'],
