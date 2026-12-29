@@ -190,6 +190,8 @@ interface Live {
   interruptedAt: number | undefined;
   /** A Claude Bash line seen in this attachment may have changed the shell's folder (the gate asks for folder-relative lines, whatever `cwd` says). */
   cwdChanged: boolean;
+  /** Bash lines that may change folder and may still be running (request ids). Empty: the folder Claude reports is the shell's. */
+  movers: Set<string>;
   /** The last texts sent to this session as whole messages (never raw keys): its mission. */
   mission: string[];
   /** Codex only: the end of what it printed, to notice its hook review screen. */
@@ -712,6 +714,7 @@ export class SessionManager {
     // rest of this attachment treats the shell's folder as unknown — whatever the user answers to this line
     if (request.tool === 'Bash' && typeof request.input.command === 'string' && changesDirectory(inspectCommand(request.input.command))) {
       live.cwdChanged = true;
+      live.movers.add(requestId);
     }
     if (result.decision === 'allow') {
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: result.rule });
@@ -721,8 +724,11 @@ export class SessionManager {
       return { decision: 'allow', reason: `regra ${result.rule}` };
     }
     const mission = this.deps.missionReview !== undefined && this.deps.missionOn?.(info.projectRoot) !== false;
-    const search = mission && missionSearch(request, gate);
-    if (mission && (search || missionEligible(request, gate)) && (await this.servesMission(sessionId, info.projectRoot, live, request.input, search, signal))) {
+    // Claude reports the shell's folder with every request; it holds for the mission (never for the rules above) once no line that may move it is running
+    const settled = mission && !codex && payload.cwd !== undefined && [...live.movers].every((id) => id === requestId);
+    const missionGate = settled ? { ...gate, cwdChanged: false } : gate;
+    const search = mission && missionSearch(request, missionGate);
+    if (mission && (search || missionEligible(request, missionGate)) && (await this.servesMission(sessionId, info.projectRoot, live, request.input, search, signal))) {
       if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: 'mission' });
       this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: 'mission' });
@@ -813,6 +819,7 @@ export class SessionManager {
     const live = this.activeLive(sessionId);
     if (!live) return;
     const payload = this.toolPayload(raw, 'PostToolUse');
+    if (payload.tool_use_id !== undefined) live.movers.delete(payload.tool_use_id);
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
@@ -844,6 +851,7 @@ export class SessionManager {
     const live = this.activeLive(sessionId);
     if (!live) return;
     const payload = this.toolPayload(raw, 'PostToolUseFailure');
+    if (payload.tool_use_id !== undefined) live.movers.delete(payload.tool_use_id);
     live.lastActivity = this.now();
     this.noteExternalSessionId(sessionId, live, payload.session_id);
     const requestId = this.matchingAsk(live, payload.tool_use_id);
@@ -855,6 +863,7 @@ export class SessionManager {
   hookPostToolBatch(sessionId: string, raw: HookBatchPayload): void {
     const live = this.activeLive(sessionId);
     if (!live) return;
+    live.movers.clear();
     const payload = HookBatchPayload.parse(raw);
     live.lastActivity = this.now();
     this.noteExternalSessionId(sessionId, live, payload.session_id);
@@ -881,6 +890,7 @@ export class SessionManager {
   hookStop(sessionId: string, raw: HookStopPayload): void {
     const live = this.activeLive(sessionId);
     if (!live) return;
+    live.movers.clear();
     const payload = HookStopPayload.parse(raw);
     live.lastActivity = this.now();
     live.busy = false;
@@ -1121,7 +1131,7 @@ export class SessionManager {
         this.fail(id, err);
       }
     });
-    const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, interruptedAt: undefined, cwdChanged: false, mission: [], tail: '' };
+    const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), movers: new Set(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, interruptedAt: undefined, cwdChanged: false, mission: [], tail: '' };
     const first = this.get(id)?.initialPrompt;
     if (first !== undefined) live.mission.push(first);
     this.live.set(id, live);

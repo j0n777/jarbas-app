@@ -119,3 +119,25 @@ describe('codex', () => {
     expect(t.d.manager.get(t.s.id)?.status).toBe('running');
   });
 });
+
+describe('claude', () => {
+  it('after a line that may change folder, the folder Claude reports counts only once that line is over', async () => {
+    const t = await boot('claude', () => '{"serve":"sim"}');
+    await t.ctl.request({ type: 'set_mission_approval', projectRoot: t.project, enabled: true });
+    await t.d.manager.send(t.s.id, 'roda os testes', 'user');
+    const run = (id: string, command: string, cwd = t.project) =>
+      t.d.manager.hookPreToolUse(t.s.id, { tool_name: 'Bash', tool_input: { command }, tool_use_id: id, hook_event_name: 'PreToolUse', cwd });
+    const answer = async (decision: 'once' | 'deny') => t.ctl.request({ type: 'answer_permission_card', requestId: (await t.card()).id, decision });
+    const loop = run('t1', 'for f in *; do cat $f; done');
+    await answer('once');
+    expect((await loop).decision).toBe('allow');
+    const early = run('t2', 'pnpm test');
+    await answer('deny');
+    expect((await early).decision).toBe('deny');
+    t.d.manager.hookPostToolUse(t.s.id, { tool_name: 'Bash', tool_input: {}, tool_use_id: 't1', hook_event_name: 'PostToolUse' });
+    expect((await run('t3', 'pnpm test')).decision).toBe('allow');
+    const elsewhere = run('t4', 'pnpm test', os.tmpdir());
+    await answer('deny');
+    expect((await elsewhere).decision).toBe('deny');
+  });
+});
