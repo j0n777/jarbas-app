@@ -56,6 +56,8 @@ describe('RendererToMain', () => {
       { type: 'export_obsidian', folder: 'C:\\cofre', windows: [{ sessionId: 's', x: 0, y: 0, w: 720, h: 420 }] },
       { type: 'get_autonomy' },
       { type: 'set_autonomy', projectRoot: null, level: 'perguntar' },
+      { type: 'set_mission_approval', projectRoot: 'C:\\p', enabled: true },
+      { type: 'set_mission_decider', decider: { kind: 'hermes', profile: 'default' } },
       { type: 'list_external_sessions', provider: 'claude' },
       { type: 'import_session', provider: 'claude', externalId: '0f3c1b2a-7d4e-4a5b-9c6d-1e2f3a4b5c6d', title: 't' },
       { type: 'handoff_summary', provider: 'claude-chat', externalId: 'c1' },
@@ -140,6 +142,18 @@ describe('RendererToMain', () => {
       { type: 'set_autonomy', projectRoot: null, level: 'autonomo_total', acknowledgeRisk: 'true' },
       { type: 'set_autonomy', projectRoot: null, level: 'autonomo_total', acknowledgeRisk: 1 },
       { type: 'set_autonomy', projectRoot: null, level: 'autonomo_total', acknowledgeRisk: true, confirmed: true },
+    ]) {
+      expect(RendererToMain.safeParse({ type: 'request', id: 'r1', req }).success, JSON.stringify(req)).toBe(false);
+    }
+  });
+
+  it('set_mission_approval takes a project and a boolean, nothing else', () => {
+    for (const req of [
+      { type: 'set_mission_approval', projectRoot: null, enabled: true },
+      { type: 'set_mission_approval', projectRoot: 'C:\\p', enabled: 'true' },
+      { type: 'set_mission_approval', projectRoot: 'C:\\p', enabled: true, confirmed: true },
+      { type: 'set_mission_decider', decider: { kind: 'codex' } },
+      { type: 'set_mission_decider', decider: { kind: 'hermes', profile: '../x' } },
     ]) {
       expect(RendererToMain.safeParse({ type: 'request', id: 'r1', req }).success, JSON.stringify(req)).toBe(false);
     }

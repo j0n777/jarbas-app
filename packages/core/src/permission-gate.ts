@@ -904,6 +904,11 @@ export function evaluatePermission(
     cwd?: string;
     /** The session already ran a Bash line that may have changed folder (or an unreadable one); applies even with `cwd`. */
     cwdChanged?: boolean;
+    /**
+     * A Codex command: it names its own folder (`cwd`), and one that is missing or not the project root always asks. On Windows it
+     * runs in PowerShell, so a line with anything PowerShell reads differently from the shell this gate understands asks too.
+     */
+    codex?: boolean;
   },
 ): GateResult {
   const ctx: GateContext = {
@@ -918,6 +923,10 @@ export function evaluatePermission(
   if (WRITE_TOOLS.has(req.tool)) return checkPaths('edit', req.input, ctx);
   if (req.tool === 'Bash') {
     const command = typeof req.input.command === 'string' ? req.input.command.trim() : '';
+    if (context.codex === true) {
+      if (ctx.cwd === undefined || !sameRoot(ctx.cwd, ctx.projectRoot)) return ask('a pasta do comando não é a raiz do projeto');
+      if (POWERSHELL_DIFFERS.test(command)) return ask('comando com sintaxe do PowerShell que o Jarbas não lê');
+    }
     const away = awayFromRoot(command, ctx);
     if (away) return away;
     return ctx.autonomy === 'autonomo_total' ? autonomyBash(command, ctx) : checkCommand(command, ctx.rules, { projectRoot: ctx.projectRoot, protectedPaths: ctx.protectedPaths });
@@ -931,4 +940,40 @@ export function evaluatePermission(
   const toolRule = learnedToolRule(req.tool, req.input, ctx.rules);
   if (toolRule) return { decision: 'allow', rule: toolRule };
   return ask(`tool requires user approval: ${req.tool}`);
+}
+
+/** What PowerShell reads differently: backtick, `$`, brackets, `&`/`@` forms, typographic quotes and dashes, `\"`, doubled quotes, newlines. */
+const POWERSHELL_DIFFERS = /[`$(){}[\]@#\r\n\u2018-\u201e\u2013-\u2015]|\\["']|""|''|(^|[^&])&([^&]|$)/;
+
+/** Words of a command that reaches people or production (a `deploy` script is only a name to the classifier): always a card. */
+const OUTWARD = /deploy|publish|release|migrat|prod(uction)?\b|upload/i;
+
+/** Programs whose inline-code options run whatever text follows: no reader of paths or commands can vouch for it. */
+const INLINE_CODE = new Map<string, RegExp>([
+  ['node', /^(-e|-p|-pe|--eval|--print)(=|$)/],
+  ['bun', /^(-e|--eval)(=|$)/],
+  ['deno', /^eval$/],
+  ['python', /^-c/],
+  ['python3', /^-c/],
+  ['py', /^-c/],
+  ['ruby', /^-e/],
+  ['perl', /^-[a-zA-Z]*[eE]/],
+  ['php', /^-r/],
+]);
+
+/**
+ * "Aprovação por missão": whether a request the gate left open may be judged against the session's mission instead of going
+ * straight to a card. Only a shell command that every fixed lock already lets through (what "autônomo total" would run: not
+ * destructive, readable, inside the project, no secrets nor agent configuration), and, stricter than that level, with no
+ * network program and no inline code. Everything else always waits for the user.
+ */
+export function missionEligible(req: Parameters<typeof evaluatePermission>[0], context: Parameters<typeof evaluatePermission>[1]): boolean {
+  if (req.tool !== 'Bash' || typeof req.input.command !== 'string') return false;
+  const inspection = inspectCommand(req.input.command.trim());
+  if (usesNetwork(inspection) || OUTWARD.test(req.input.command)) return false;
+  const inline = inspection.commands.some((cmd) => {
+    const flag = INLINE_CODE.get(programName(cmd.words[0]));
+    return flag !== undefined && cmd.words.slice(1).some((w) => flag.test(w.bare));
+  });
+  return !inline && evaluatePermission(req, { ...context, autonomy: 'autonomo_total' }).decision === 'allow';
 }

@@ -1,5 +1,6 @@
 import { type AutonomyRepo, type Project, type ProjectsRepo, sessionAutonomyLevel } from '@jarbas/core';
 import type { AutonomyLevel, AutonomyState, ServerMessage } from '@jarbas/protocol';
+import type { MissionService } from './mission-service';
 import { PAIR_GROUP, type PairNotification } from './pairing';
 
 export const RISK_REQUIRED = 'subir para "Autônomo total" exige confirmar o aviso de risco na interface ("Liberar mesmo assim")';
@@ -22,6 +23,8 @@ export interface AutonomyServiceOptions {
   /** Best effort OS notification (the pairing alert's path); absent: no alert. */
   notify?: (n: PairNotification) => Promise<void>;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
+  /** "Aprovação por missão": shown with the levels, and forgotten with the project. */
+  mission?: Pick<MissionService, 'state' | 'forget'>;
 }
 
 /**
@@ -48,7 +51,7 @@ export class AutonomyService {
   state(): AutonomyState {
     const { global, projects } = this.#o.repo.state();
     const registered = new Set(this.#o.projects.list().map((p) => p.root));
-    return { global, projects: Object.fromEntries(Object.entries(projects).filter(([root]) => registered.has(root))) };
+    return { global, projects: Object.fromEntries(Object.entries(projects).filter(([root]) => registered.has(root))), ...this.#o.mission?.state() };
   }
 
   /** The level for a registered project's root (null, or an unregistered root: the global default). */
@@ -97,6 +100,7 @@ export class AutonomyService {
   /** A removed project forgets its level (spec 3M §5.1: re-registering never brings an old "autônomo total" back). */
   clearProject(root: string): void {
     this.#o.repo.clearProject(root);
+    this.#o.mission?.forget(root);
     this.#changed();
   }
 
@@ -106,6 +110,12 @@ export class AutonomyService {
    */
   forgetProject(root: string): void {
     this.#o.repo.clearProject(root);
+    this.#o.mission?.forget(root);
+  }
+
+  /** Pushes the current state (the mission approval changed, or counted a request). */
+  push(): void {
+    this.#changed();
   }
 
   /** The level the project's sessions would get with `level` as its own level (null: following the default). */

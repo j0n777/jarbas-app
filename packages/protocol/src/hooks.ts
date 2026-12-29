@@ -10,8 +10,9 @@ export const HookToolPayload = z.object({
   tool_name: z.string().min(1).max(128),
   tool_input: z.record(z.string(), z.unknown()),
   tool_use_id: z.string().max(200).optional(),
-  hook_event_name: z.enum(['PreToolUse', 'PostToolUse', 'PostToolUseFailure']),
-  /** The shell's current folder (Claude Code sends it with every hook; forwarded for PreToolUse only). */
+  /** PermissionRequest: Codex, about to ask the user for approval. */
+  hook_event_name: z.enum(['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest']),
+  /** The shell's current folder (Claude Code sends it with every hook; forwarded for PreToolUse and PermissionRequest only). */
   cwd: z.string().min(1).max(HOOK_CWD_MAX).optional(),
 });
 export type HookToolPayload = z.infer<typeof HookToolPayload>;
@@ -40,7 +41,7 @@ export type HookPromptPayload = z.infer<typeof HookPromptPayload>;
 export const HookPayload = z.union([HookToolPayload, HookStopPayload, HookBatchPayload, HookPromptPayload]);
 export type HookPayload = z.infer<typeof HookPayload>;
 
-/** Body of `POST /v1/hooks/{pre-tool-use,post-tool-use,post-tool-use-failure,post-tool-batch,stop,user-prompt-submit}`. */
+/** Body of `POST /v1/hooks/{pre-tool-use,permission-request,post-tool-use,post-tool-use-failure,post-tool-batch,stop,user-prompt-submit}`. */
 export const HookRequest = z.object({ sessionId: z.string().min(1).max(128), payload: HookPayload });
 export type HookRequest = z.infer<typeof HookRequest>;
 

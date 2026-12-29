@@ -119,12 +119,29 @@ export function resolveSessionLevel(
 /** At most this many projects with their own level (the state push stays bounded). */
 export const AUTONOMY_MAX_PROJECTS = 1000;
 
+/** What happened to a live session's permission requests since it opened: let through without the user, and shown to the user. */
+export const MissionCount = z.object({ approved: z.number().int().nonnegative(), asked: z.number().int().nonnegative() });
+export type MissionCount = z.infer<typeof MissionCount>;
+
+/** Who compares a session's command with its mission: a Hermes profile of the user, or a confined Claude call. */
+export const MissionDecider = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('hermes'), profile: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/) }).strict(),
+  z.object({ kind: z.literal('claude') }).strict(),
+]);
+export type MissionDecider = z.infer<typeof MissionDecider>;
+
 /** The global default and the per-project overrides, keyed by the canonical project root (ProjectsRepo key). */
 export const AutonomyState = z.object({
   global: AutonomyLevel,
   projects: z
     .record(z.string().min(1).max(1024), AutonomyLevel)
     .refine((p) => Object.keys(p).length <= AUTONOMY_MAX_PROJECTS, { message: 'too many projects' }),
+  /** "Aprovação por missão": canonical roots of the projects where the user turned it on. Absent: none. */
+  mission: z.array(z.string().min(1).max(1024)).max(AUTONOMY_MAX_PROJECTS).optional(),
+  /** The user's choice of who decides. Absent: Hermes (its default profile) when it is installed, else Claude. */
+  missionDecider: MissionDecider.optional(),
+  /** Per live session of those projects (session id). */
+  missionCounts: z.record(z.string().min(1).max(128), MissionCount).optional(),
 });
 export type AutonomyState = z.infer<typeof AutonomyState>;
 

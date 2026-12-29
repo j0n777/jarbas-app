@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type AdapterFactory, AuditLog, AutonomyRepo, ConversationRepo, EventLog, ExternalIndexRepo, MIGRATIONS, MemoryRepo, PermissionCountsRepo, ProjectsRepo, ReflectionRepo, RulesRepo, SessionManager, SessionRepo, SkillProposalRepo, SkillRepo, SkillSourceRepo, SoulRepo, Store, TaskRepo, VaultIndexRepo } from '@jarbas/core';
+import type { MissionReviewer } from '@jarbas/brain';
 import { getPlatform } from '@jarbas/platform';
 import { BrainModel, DEFAULT_BRAIN_MODEL, PROTOCOL_VERSION, PermissionStyle, type SessionKind, TERMINAL_STATUSES } from '@jarbas/protocol';
 import { BrainBackends, BrainKeys, kvBrainConfig } from './brain-backend';
@@ -23,6 +24,8 @@ import { ExternalSessions } from './external-sessions';
 import type { LoginLauncher } from './login-launcher';
 import { createHookEndpoint, HookRegistry, type HookEndpoint, type SettableHookEndpoint } from './hook-registry';
 import type { AutonomyService } from './autonomy-service';
+import { DayCounter } from './day-counter';
+import { MissionService } from './mission-service';
 import type { MemoryService } from './memory-service';
 import type { TaskService } from './task-service';
 import { VaultService } from './vault-service';
@@ -66,6 +69,8 @@ export interface FactoryContext {
   dataDir: string;
   /** 'plan' for a project in "Planejar" (spec 3M §5.1), else 'default'; known once the store is open (before any session starts). */
   claudePermissionMode?: (projectRoot: string) => 'default' | 'plan';
+  /** "Aprovação por missão" is on for this session root: a codex session then opens with the Jarbas hook. */
+  missionApproval?: (projectRoot: string) => boolean;
   /**
    * Front 4: the plugin roots a claude session loads (`--plugin-dir`): the skill base, verified against the database first; [] when
    * there is none, nothing installed yet, or the base has a problem (then the session opens without skills). Bound once the store is open.
@@ -194,12 +199,14 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
     let permissionMode: (projectRoot: string) => 'default' | 'plan' = () => 'default';
     /** Bound once the skill service exists; before that no skills. */
     let skillPluginDirs: () => string[] = () => [];
+    let missionApproval: (projectRoot: string) => boolean = () => false;
     const ctx: FactoryContext = {
       hooks,
       hookUrl: () => hookEndpoint.url(),
       dataDir: opts.dataDir,
       claudePermissionMode: (projectRoot) => permissionMode(projectRoot),
       skillPluginDirs: () => skillPluginDirs(),
+      missionApproval: (projectRoot) => missionApproval(projectRoot),
       log,
     };
     // Started now (after the lock: a second jarbasd never probes), awaited once the store is open.
@@ -245,6 +252,40 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
         return 'default';
       }
     };
+    /** Bound once the claude probe answered; until then every request goes to a card. */
+    let missionReviewer: MissionReviewer | undefined;
+    const hermes = typeof opts.hermes === 'function' ? opts.hermes(ctx) : opts.hermes;
+    const kv = store.db;
+    const mission = new MissionService({
+      store: {
+        get: (key) => (kv.prepare('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined)?.value,
+        set: (key, value) => {
+          if (value === undefined) kv.prepare('DELETE FROM kv WHERE key = ?').run(key);
+          else kv.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+        },
+      },
+      projects,
+      level: levelFor,
+      reviewer: () => missionReviewer,
+      ...(hermes
+        ? {
+            hermes: {
+              installed: () => hermes.detect().then(() => true, () => false),
+              judge: async (profile: string, text: string, o: { timeoutMs: number; signal: AbortSignal }) => (await hermes.ask(profile, text, { ...o, judge: true })).reply,
+            },
+          }
+        : {}),
+      workDir: () => {
+        const dir = path.join(opts.dataDir, 'brain', 'mission');
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        return dir;
+      },
+      counter: new DayCounter(store, 'mission_calls'),
+      audit: (actor, action, detail) => audit.record(actor, action, detail),
+      changed: () => server?.autonomy?.push(),
+      log,
+    });
+    missionApproval = (projectRoot) => mission.isOn(projectRoot);
     // A task without a project adopts the registered project of the first session linked to it.
     const tasks = new TaskRepo(store, {
       projectOf: (root) => {
@@ -261,6 +302,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
     }
     const factories = await factoriesP;
     const brainSetup = await brainP;
+    if ('createProvider' in brainSetup) missionReviewer = brainSetup.mission;
     // a failing setup only disables external sessions (EXTERNAL_UNAVAILABLE); it never stops the daemon
     const externalSetup = await externalP.catch((err: unknown) => {
       log('external sessions setup failed; disabled', { error: err instanceof Error ? err.message : String(err) });
@@ -292,7 +334,6 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
     const skillProposals = new SkillProposalRepo(store);
     const skillDisk = new SkillStore({ dataDir: opts.dataDir });
     const vault = new VaultService({ store, index: new VaultIndexRepo(store), protectedPaths: [opts.dataDir], audit: (actor, action, detail) => audit.record(actor, action, detail), log });
-    const hermes = typeof opts.hermes === 'function' ? opts.hermes(ctx) : opts.hermes;
     const remoteBridges = typeof opts.remoteBridges === 'function' ? opts.remoteBridges(ctx) : opts.remoteBridges;
     const media = typeof opts.media === 'function' ? opts.media(ctx) : opts.media;
     const pc = typeof opts.pc === 'function' ? opts.pc(ctx) : opts.pc;
@@ -393,6 +434,8 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
         const outcome = await cards.ask(req, signal);
         return outcome === 'allow_once' || outcome === 'allow_learned' ? 'allow' : outcome === 'deny' ? 'deny' : 'unavailable';
       },
+      missionReview: (req, signal) => mission.review(req, signal),
+      onPermission: (sessionId, projectRoot, by) => mission.note(sessionId, projectRoot, by),
       onInternalError: (err) => log('internal error', { error: err instanceof Error ? (err.stack ?? err.message) : String(err) }),
       ...(opts.stallMs !== undefined ? { stallMs: opts.stallMs } : {}),
     });
@@ -401,6 +444,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
     mgr.onSessionUpdate((s) => {
       if (!TERMINAL_STATUSES.includes(s.status)) return;
       hooks.revoke(s.id);
+      mission.sessionEnded(s.id);
       if (s.preset === 'claude') removeSessionDir(opts.dataDir, s.id, log);
     });
     audit.record('system', 'daemon_start', { pid: process.pid });
@@ -439,6 +483,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
       hooks,
       rules,
       autonomy,
+      mission,
       // the "autonomia total" alert goes the pairing alert's way (tests inject a fake)
       notify,
       dataDir: opts.dataDir,

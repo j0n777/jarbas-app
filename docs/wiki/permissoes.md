@@ -17,6 +17,10 @@ apelidos:
   - deixar sempre liberado
   - permite
   - o claude está esperando minha resposta
+  - aprovação por missão
+  - aprovar por missão
+  - quem decide a aprovação
+  - codex pede permissão
 onde: Ilha ou dock: cartão "Claude pede permissão"; Menu → Trabalho → Projetos (aba Regras) (regras aprendidas e estilo de uso)
 quem: [interface, voz]
 cobre:
@@ -44,11 +48,31 @@ Para um pedido comum, diga "permite" (se for o único cartão aberto) ou "confir
 - Menu → Trabalho → Projetos (aba Regras): abaixo dos "Comandos liberados" fica a lista **Regras aprendidas**, com o tipo (comando exato, comando com argumentos simples, site, ferramenta MCP), o texto, a data e a origem (pelo cartão ou pela sugestão). **Remover** tira a regra na hora. O seletor **Estilo de uso** troca o estilo.
 - Primeiros passos: o passo **Estilo de uso** (veja a página primeiros-passos).
 
+**Aprovação por missão.** É um interruptor por projeto, desligado por padrão, em Menu → Voz e autonomia → Autonomia ("Missão", na linha do projeto). Ligar só vale com clique do mouse; voz, texto digitado, rotina e o cérebro não ligam. Só vale para projeto registrado (sessão aberta numa subpasta não conta) e fica parado no nível Planejar.
+
+Ligado, um comando de uma sessão Claude Code ou Codex roda sem cartão quando as duas coisas valem: as travas fixas já o consideram inofensivo (dentro do projeto, sem programa de rede, sem segredos, nada destrutivo ou ilegível, sem código passado na própria linha, como `node -e`, e sem palavras de publicação como deploy ou publish) e quem decide responde que ele serve ao que você pediu àquela sessão. Dúvida, erro ou demora: o cartão de sempre. Destrutivo sempre pede o seu clique.
+
+**Quem decide** é uma escolha só, para todos os projetos, no mesmo diálogo:
+
+- **Automático** (padrão): o Hermes, no perfil `default`, quando está instalado; senão o Claude.
+- **Hermes** (você escolhe o perfil): decide com o que lembra de você, tem até 60 s e usa os créditos daquele perfil.
+- **Claude** (modelo pequeno, haiku): mais rápido, tem até 25 s e usa a sua cota do Claude.
+
+Quem decide roda sem nenhuma ferramenta e só responde sim, não ou incerto. Se o escolhido falhar, demorar ou tiver dúvida, aparece o cartão: o outro nunca assume no lugar. O teto é de 400 conferências por dia; passado o teto, ou com duas conferências já em andamento, vai para o cartão.
+
+A "missão" são os últimos textos mandados à sessão pelo Jarbas (pedido inicial, voz, conversa, caixa de envio). O que você digita direto no terminal não é visto; sem nenhum texto pelo Jarbas, vai tudo para cartão.
+
+A janela da sessão mostra a contagem, por exemplo "12 liberados · 1 com você": pedidos resolvidos sem cartão (por regra ou pela missão) e pedidos que foram para cartão.
+
+**No Codex.** O Jarbas só liga o seu hook quando a sessão abre com a opção ligada: reabra as sessões já abertas. Na primeira vez, o próprio Codex mostra a tela "Hooks need review" e você precisa confiar no hook do Jarbas (o Jarbas nunca responde essa tela). Com o hook, os pedidos do Codex passam pelas mesmas travas, regras do projeto e nível de autonomia e viram cartão "Codex pede permissão". Sem a opção, o Codex pergunta na própria janela, como antes. No Windows, comando fora da raiz do projeto ou com sintaxe do PowerShell que o Jarbas não lê sempre pede cartão. Desligar a opção para de liberar pela missão na hora; uma sessão Codex já aberta com o hook continua mostrando cartões até ser reaberta.
+
 ## Limites e segurança
 
 O que o Jarbas nunca aprende, nem com o seu clique: comando destrutivo ou ilegível, comandos com ; & | < > $ aspas e outros símbolos de shell, pastas de segredo e configuração de agente (`.claude`, `.mcp.json`…), caminhos fora do projeto, mudança de pasta, rede que escreve (DELETE, PUT, PATCH, `git push`, `npm publish`, instalar pacotes) e programas que rodam código arbitrário (`node x.js`, `python`, `npx`, `pnpm exec`). Esses podem continuar sendo liberados à mão em Regras do projeto, por sua conta e risco. Só entram na regra ferramentas de desenvolvimento conhecidas (testes, lint, build, `git status` e parecidos), sempre o comando exato; a versão com argumentos só existe para alguns comandos e só aceita argumentos simples, e é conferida a cada uso. Liberar `pnpm test` equivale a deixar a sessão rodar os scripts de teste do projeto, que ela pode editar.
 
 Regras de site valem só para o endereço exato (https, sem porta nem usuário); regras de ferramenta MCP valem só para o nome exato e nunca para as que apagam, escrevem, enviam ou executam. Uma regra editada à mão no banco para algo que não pode ser aprendido é ignorada. O texto do comando e o título que vêm da sessão são tratados como dados não confiáveis: aparecem como texto puro, com caracteres de controle e invisíveis mostrados como ⟨U+XXXX⟩. A auditoria guarda só códigos e contagens, nunca o comando, o texto nem o caminho; a contagem das aprovações usa uma impressão digital irreversível, não o comando.
+
+**O que a aprovação por missão não faz.** Não aprova edição de arquivos, site nem ferramenta MCP (só comando de terminal), não lê o que o comando vai fazer por dentro e não garante que ele é seguro: um teste ou script do projeto, que a sessão pode editar, roda o que estiver escrito nele. Ligue só em projeto em que você confia.
 
 ## Perguntas frequentes
 

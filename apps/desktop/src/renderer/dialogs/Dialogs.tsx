@@ -255,7 +255,7 @@ export function Dialogs({ store, rpc, geometry, voice, routines, backup, externa
           />
         );
       case 'autonomy':
-        return <AutonomyDialog key={key} state={state} actions={autonomy} onClose={close} />;
+        return <AutonomyDialog key={key} state={state} actions={autonomy} hermes={bridges} onClose={close} />;
       case 'brain':
         return <BrainDialog key={key} actions={brain} onClose={close} {...(localModel ? { localModel } : {})} />;
       case 'voice':

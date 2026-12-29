@@ -318,6 +318,7 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
   const asks = visibleAsks(state.claudeAsks, state.permissionCards);
   const titleOf = (id: string | undefined) => (id ? state.sessions[id]?.title : undefined);
   const folderOf = (id: string | undefined) => (id ? state.sessions[id]?.projectRoot : undefined);
+  const presetOf = (id: string) => state.sessions[id]?.preset;
 
   return (
     <div
@@ -479,6 +480,7 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
             suggestions={state.ruleSuggestions}
             titleOf={titleOf}
             folderOf={folderOf}
+            presetOf={presetOf}
             now={now}
             clock={clock}
             layoutEpoch={layoutEpoch}

@@ -52,6 +52,8 @@ export const codexPreset: PtyPreset = {
   command: 'codex',
   args: () => ['--ask-for-approval', 'on-request', '--sandbox', 'workspace-write'],
   envAllow: ['OPENAI_API_KEY', 'CODEX_HOME'],
+  // Codex reads an Enter that follows the text within a few ms as part of a paste (a new line), and nothing is submitted
+  submitDelayMs: 300,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

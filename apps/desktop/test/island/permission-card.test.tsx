@@ -261,3 +261,13 @@ describe('permissionActions', () => {
     expect(JSON.stringify(reqs)).not.toContain('pnpm');
   });
 });
+
+describe('PermissionCardView: who is asking', () => {
+  it('names Codex for a codex session and Claude otherwise', () => {
+    const codex = view(card(), { preset: 'codex' }).root;
+    expect(codex.getAttribute('aria-label')).toBe('Codex pede permissão');
+    expect(codex.textContent).toContain('Codex pede permissão #7');
+    cleanup();
+    expect(view(card(), { preset: 'claude' }).root.textContent).toContain('Claude pede permissão #7');
+  });
+});

@@ -1,7 +1,8 @@
 import { sanitize } from '@jarbas/client';
-import { type AutonomyLevel, RESTART_LOST_MESSAGE, SESSION_NAME_MAX } from '@jarbas/protocol';
+import { type AutonomyLevel, type MissionCount, RESTART_LOST_MESSAGE, SESSION_NAME_MAX } from '@jarbas/protocol';
 import { memo, useEffect, useRef, useState } from 'react';
 import { AutonomyChip } from '../autonomy/AutonomyChip';
+import { MissionChip } from '../autonomy/MissionChip';
 import type { Rpc } from '../rpc';
 import type { OutputListener } from '../state/output';
 import type { SessionView } from '../state/types';
@@ -36,6 +37,8 @@ export interface SessionWindowProps {
   rpc: Rpc;
   /** The autonomy level of the session's project (spec 3M §5.1), shown on the bar; absent until known. */
   autonomy?: AutonomyLevel;
+  /** "Aprovação por missão" counts of this session; absent when there are none. */
+  mission?: MissionCount;
   /** The session's folder is a git repository (an isolated branch, or a registered git project): the "Mudanças" button is offered. */
   git?: boolean;
   /** The commit message the brain proposed for this session (`propor_commit`): the Mudanças panel fills its box with it. Never committed by itself. */
@@ -50,7 +53,7 @@ export interface SessionWindowProps {
  * green = maximize/restore), sanitized title (React text only), state badge, drag by the bar, resize by the corner.
  * Drag and resize mutate the element's style directly and commit once at the end (no React render per frame).
  */
-function SessionWindowImpl({ session, win, focused, zoom, actions, rpc, subscribeOutput, autonomy, git, proposal, onProposalTaken }: SessionWindowProps) {
+function SessionWindowImpl({ session, win, focused, zoom, actions, rpc, subscribeOutput, autonomy, mission, git, proposal, onProposalTaken }: SessionWindowProps) {
   const el = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [inputError, setInputError] = useState<string | undefined>();
@@ -253,6 +256,7 @@ function SessionWindowImpl({ session, win, focused, zoom, actions, rpc, subscrib
           {git === true && <ChangesButton session={session} rpc={rpc} {...(proposal !== undefined ? { proposal } : {})} {...(onProposalTaken ? { onProposalTaken: () => onProposalTaken(id) } : {})} />}
           <span className={`jw-badge tone-${badge.tone}`}>{badge.label}</span>
           {autonomy && <AutonomyChip level={autonomy} className="jw-autonomy" />}
+          {mission && <MissionChip count={mission} />}
         </div>
       </div>
       <div className="jw-body">

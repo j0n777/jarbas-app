@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BrainModel, BrainRequest, BrainStatus } from './brain';
 import { PermissionDecision, StoredEvent } from './events';
 import { ConversationChange, DiscardCode, MEMORY_INPUT_MAX, MemoryCategory, MemoryList, MemoryProposal, ProposalResolvedBy, SOUL_MAX } from './memory';
-import { AutonomyLevel, AutonomyState } from './autonomy';
+import { AutonomyLevel, AutonomyState, MissionDecider } from './autonomy';
 import { CHAT_EXPORT_BATCH_MAX, ChatConversation, ExternalProvider, ExternalRef, HANDOFF_NOTES_MAX, OPAQUE_ID_RE, ResumableProvider } from './external';
 import { ExportWindow, TASK_INPUT_MAX, TASK_NOTE_MAX, TaskChange, TaskStatus } from './tasks';
 import { AccountProvider, EXTERNAL_INDEX_FOLDERS_MAX, ExternalIndexMode, SESSION_NAME_MAX } from './onboarding';
@@ -204,6 +204,10 @@ export const ClientMessage = z.discriminatedUnion('type', [
     level: AutonomyLevel.nullable(),
     acknowledgeRisk: z.boolean().optional(),
   }),
+  /** "Aprovação por missão" for one registered project (control only, the user's click). Answers AutonomyState. */
+  z.object({ type: z.literal('set_mission_approval'), reqId, projectRoot: root, enabled: z.boolean() }),
+  /** Who decides those requests, for every project (control only, the user's click); null = automatic. Answers AutonomyState. */
+  z.object({ type: z.literal('set_mission_decider'), reqId, decider: MissionDecider.nullable() }),
   /** A voice event for the daemon's audit (Plan 3B, control only): codes and counters, never text. Answers null. */
   VoiceEventMessage,
   /** Plan 3S-1 (control only): a consistent copy of jarbas.db under <dataDir>/backups; answers SnapshotResult. */

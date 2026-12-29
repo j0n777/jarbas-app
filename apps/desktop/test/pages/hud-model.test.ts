@@ -125,6 +125,10 @@ describe('tasks, routines, cards, transcript', () => {
     expect(r.rows[0]).toMatchObject({ kind: 'jarbas', text: 'abrir o projeto' });
     expect(r.rows[1]).toMatchObject({ kind: 'claude', text: 'Bash: rm -rf x' });
   });
+  it('cards: a codex session is named as Codex', () => {
+    const state = { approvals: [], permissionCards: [{ id: 'p', sessionId: 's', tool: 'Bash', summary: 'ls' }], sessions: { s: { preset: 'codex' } } };
+    expect(pendingCardRows(state as unknown as Pick<UiState, 'approvals' | 'permissionCards' | 'sessions'>, 0).rows[0]!.kind).toBe('codex');
+  });
   it('transcript: the last lines of what was said and answered; partial blocks, failed lines, notes and errors are left out', () => {
     const conv = [
       { id: 1, kind: 'user', text: 'oi', at: 1 },

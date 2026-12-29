@@ -36,10 +36,15 @@ export interface PermissionCardViewProps {
   layoutEpoch: string;
   /** Only browser-generated (trusted) events can allow. Tests turn it off: jsdom events are never trusted. */
   trustedOnly: boolean;
+  /** The session's preset, to name who is asking. */
+  preset?: string | undefined;
 }
 
+/** The agent a card speaks for, by the session's preset (only Codex sessions differ). */
+const agentName = (preset: string | undefined): 'Claude' | 'Codex' => (preset === 'codex' ? 'Codex' : 'Claude');
+
 /**
- * A Claude Code permission request. The command/input and the session's title are UNTRUSTED data from the session: React
+ * A Claude Code (or Codex) permission request. The command/input and the session's title are UNTRUSTED data from the session: React
  * text only, every invisible character made visible, one `│ ` line per line, a fixed label saying so. Every button that
  * lets something run follows the click-arming rules of useArmedConfirm when it has risk (and the two "Sempre" buttons, which
  * store a rule, always do); a request without risk lets "Permitir uma vez" through at once (click or Enter); "Recusar" is safe, so it is free (keyboard too). A request with risk
@@ -57,7 +62,9 @@ export const PermissionCardView = memo(function PermissionCardView({
   onDecide,
   layoutEpoch,
   trustedOnly,
+  preset,
 }: PermissionCardViewProps) {
+  const agent = agentName(preset);
   // The text box and the card's position belong to the first button; the other two share its "scrolled to the end" gate.
   // destructive, or not known to be harmless (careful): arming, scroll gate, no Enter
   const careful = card.risk === undefined && card.careful === true;
@@ -75,9 +82,11 @@ export const PermissionCardView = memo(function PermissionCardView({
   const cls = pending ? 'is-pending' : `is-${PHASE_CLASS[phase]}`;
   const disabled = busy || once.needsScroll;
   return (
-    <div ref={once.rootRef} className={`ji-approval ${cls}`} role="group" aria-label="Claude pede permissão">
+    <div ref={once.rootRef} className={`ji-approval ${cls}`} role="group" aria-label={`${agent} pede permissão`}>
       <div className="ji-approval-head">
-        <span>Claude pede permissão #{card.number}</span>
+        <span>
+          {agent} pede permissão #{card.number}
+        </span>
         {pending ? (
           <span className="ji-expiry">expira em {formatCountdown(card.expiresAt - now)}</span>
         ) : (
@@ -173,6 +182,7 @@ export interface PermissionSectionProps {
   suggestions: readonly RuleSuggestionView[];
   titleOf(sessionId: string): string | undefined;
   folderOf(sessionId: string): string | undefined;
+  presetOf?: ((sessionId: string) => string | undefined) | undefined;
   now: number;
   clock: () => number;
   layoutEpoch: string;
@@ -182,7 +192,7 @@ export interface PermissionSectionProps {
 }
 
 /** The island's and the dock's block of Claude permission cards and rule offers, with their own in-flight/error state. */
-export function PermissionSection({ items, suggestions, titleOf, folderOf, now, clock, layoutEpoch, trustedOnly, answerCard, answerSuggestion }: PermissionSectionProps) {
+export function PermissionSection({ items, suggestions, titleOf, folderOf, presetOf, now, clock, layoutEpoch, trustedOnly, answerCard, answerSuggestion }: PermissionSectionProps) {
   const [inflight, setInflight] = useState<ReadonlySet<string>>(() => new Set());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const alive = useRef(true);
@@ -225,7 +235,7 @@ export function PermissionSection({ items, suggestions, titleOf, folderOf, now, 
   return (
     <>
       {items.length > 0 && (
-        <section className="ji-approvals" aria-label="Pedidos de permissão do Claude">
+        <section className="ji-approvals" aria-label={items.some((it) => presetOf?.(it.card.sessionId) === 'codex') ? 'Pedidos de permissão das sessões' : 'Pedidos de permissão do Claude'}>
           {items.map((it) => (
             <PermissionCardView
               key={it.card.id}
@@ -233,6 +243,7 @@ export function PermissionSection({ items, suggestions, titleOf, folderOf, now, 
               phase={it.phase}
               sessionTitle={titleOf(it.card.sessionId)}
               sessionFolder={folderOf(it.card.sessionId)}
+              preset={presetOf?.(it.card.sessionId)}
               now={now}
               clock={clock}
               busy={inflight.has(it.card.id)}

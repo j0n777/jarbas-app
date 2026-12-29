@@ -63,7 +63,7 @@ describe('claude preset', () => {
       expect(entry.hooks[0]).toEqual({
         type: 'command',
         command: '"C:/Program Files/nodejs/node.exe" "C:/jarbas/hook/jarbas-hook.mjs"',
-        timeout: 120,
+        timeout: 180,
       });
     }
   });

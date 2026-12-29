@@ -145,7 +145,16 @@ export interface HermesAskOptions {
   timeoutMs?: number;
   /** Aborting kills the process and rejects with `cancelled`. */
   signal?: AbortSignal;
+  /**
+   * A single answer with no tools at all (the mission review reads text a session wrote): a toolset that holds nothing, one turn, and a
+   * session tagged as a tool's, out of the user's list. The profile's own memory still applies.
+   */
+  judge?: boolean;
 }
+/** `hermes chat` options of a judge call. `context_engine` is Hermes's own empty toolset (toolsets.py). */
+const JUDGE_ARGS = ['-t', 'context_engine', '--max-turns', '1', '--source', 'tool'];
+/** The rules, the mission and the command (never cut; see mission-review.ts). */
+const JUDGE_TEXT_MAX = 16_000;
 export interface HermesAskReply {
   reply: string;
   sessionId?: string;
@@ -420,7 +429,7 @@ export function createHermesBridge(o: HermesBridgeOptions = {}): HermesBridge {
     ask: async (profile, text, opts = {}) => {
       const timeoutMs = opts.timeoutMs ?? HERMES_ASK_TIMEOUT_MS;
       const body = stripControl(text).trim();
-      if (!HERMES_PROFILE_RE.test(profile) || body === '' || body.length > HERMES_ASK_TEXT_MAX) throw new HermesError('invalid_input');
+      if (!HERMES_PROFILE_RE.test(profile) || body === '' || body.length > (opts.judge ? JUDGE_TEXT_MAX : HERMES_ASK_TEXT_MAX)) throw new HermesError('invalid_input');
       if (opts.session !== undefined && !HERMES_SESSION_ID_RE.test(opts.session)) throw new HermesError('invalid_input');
       if (opts.signal?.aborted) throw new HermesError('cancelled');
       await detect();
@@ -432,7 +441,7 @@ export function createHermesBridge(o: HermesBridgeOptions = {}): HermesBridge {
         fs.writeFileSync(file, body, { encoding: 'utf8', mode: 0o600 });
         const budget = Math.max(5, Math.floor(timeoutMs / 1000) - BUDGET_MARGIN_S);
         const resume = opts.session !== undefined ? ['--resume', opts.session] : [];
-        const r = await call(['--profile', profile, 'chat', ...resume, '--query-file', file, '-Q', '--run-budget', String(budget)], {
+        const r = await call(['--profile', profile, 'chat', ...(opts.judge ? JUDGE_ARGS : resume), '--query-file', file, '-Q', '--run-budget', String(budget)], {
           timeoutMs,
           maxBytes: REPLY_MAX_BYTES,
           ...(opts.signal ? { signal: opts.signal } : {}),

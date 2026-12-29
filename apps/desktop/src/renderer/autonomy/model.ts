@@ -1,4 +1,4 @@
-import { type AutonomyLevel, type AutonomyState, resolveSessionLevel } from '@jarbas/protocol';
+import { type AutonomyLevel, type AutonomyState, type MissionCount, resolveSessionLevel } from '@jarbas/protocol';
 import { isWindows, spawnRoot } from '../dialogs/validate';
 import type { ProjectView, SessionView, UiState } from '../state/types';
 
@@ -46,6 +46,12 @@ export function sessionLevel(
 ): AutonomyLevel | undefined {
   if (!state.autonomy) return undefined;
   return levelAtRoot(state.autonomy, state.projects, s.projectRoot, state.autonomy.projects, windows);
+}
+
+/** The session's "Aprovação por missão" counts; undefined when the daemon reported none. */
+export function sessionMission(state: Pick<UiState, 'autonomy'>, sessionId: string): MissionCount | undefined {
+  const counts = state.autonomy?.missionCounts;
+  return counts && Object.hasOwn(counts, sessionId) ? counts[sessionId] : undefined;
 }
 
 /**

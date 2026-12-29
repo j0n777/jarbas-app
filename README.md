@@ -68,7 +68,7 @@ Cada sessão abre o programa oficial do agente, instalado e conectado por você,
 | Agente | Programa | Observação |
 |---|---|---|
 | Claude Code | `claude` | os pedidos de permissão viram cartões do Jarbas; dá para retomar sessões |
-| Codex (OpenAI) | `codex` | o próprio Codex pede as permissões; dá para retomar sessões quando o programa aceita |
+| Codex (OpenAI) | `codex` | o próprio Codex pede as permissões (cartões do Jarbas só com a aprovação por missão ligada); dá para retomar sessões quando o programa aceita |
 | Gemini CLI | `gemini` | o próprio programa pede as permissões; com conta Google pessoal, o programa recusa o login e pede chave de API ou o Antigravity |
 | Hermes | `hermes` | além da sessão, há uma [ponte](docs/wiki/hermes.md) para perguntas |
 | Antigravity | `agy` | o próprio programa pede as permissões |
@@ -81,6 +81,8 @@ Você pode deixar vários abertos ao mesmo tempo, cada um num ramo isolado do gi
 <img src="docs/media/como-funciona.svg" width="880" alt="Você fala ou digita; o Jarbas pede o seu clique quando precisa e aciona os agentes">
 
 O que precisa de clique depende do nível de [autonomia](docs/wiki/autonomia.md), que só você muda. O destrutivo precisa sempre.
+
+**Aprovação por missão** (opcional, por projeto): comando inofensivo do Claude Code ou do Codex que bate com o que você pediu à sessão roda sem cartão; quem confere é o Hermes ou o Claude, sem ferramentas. [Como funciona e o que não faz](docs/wiki/permissoes.md).
 
 ## 🚀 Instalar
 
