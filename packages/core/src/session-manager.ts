@@ -25,7 +25,7 @@ import {
 } from '@jarbas/protocol';
 import type { AdapterFactory, SessionAdapter } from './adapter';
 import { inspectCommand } from './destructive';
-import { askCode, changesDirectory, evaluatePermission, missionEligible, type GateResult } from './permission-gate';
+import { askCode, changesDirectory, evaluatePermission, missionEligible, missionSearch, type GateResult } from './permission-gate';
 import { containsAny, isInside, isUnderAny, realResolve, withAllowed } from './paths';
 import { redact } from './redact';
 import type { AuditActor, AuditLog } from './store/audit-log';
@@ -76,6 +76,8 @@ export interface SessionManagerDeps {
    * no mission, doubt, failure, throwing) goes on to the card. Absent: always 'ask'.
    */
   missionReview?: (req: MissionReviewRequest, signal: AbortSignal) => Promise<'allow' | 'ask'>;
+  /** Whether the switch is on for that project; when false nothing about the mission is worked out. Absent: `missionReview` decides alone. */
+  missionOn?: (projectRoot: string) => boolean;
   /** Told how each permission request was settled: by a rule, by the mission, or put to the user. */
   onPermission?: (sessionId: string, projectRoot: string, by: 'rule' | 'mission' | 'card') => void;
 }
@@ -86,6 +88,8 @@ export interface MissionReviewRequest {
   projectRoot: string;
   mission: readonly string[];
   command: string;
+  /** A search inside the project already checked against the disk: it needs the switch on, not a judgement. */
+  search?: true;
   description?: string;
 }
 
@@ -716,7 +720,9 @@ export class SessionManager {
       this.deps.onPermission?.(sessionId, info.projectRoot, 'rule');
       return { decision: 'allow', reason: `regra ${result.rule}` };
     }
-    if (this.deps.missionReview && missionEligible(request, gate) && (await this.servesMission(sessionId, info.projectRoot, live, request.input, signal))) {
+    const mission = this.deps.missionReview !== undefined && this.deps.missionOn?.(info.projectRoot) !== false;
+    const search = mission && missionSearch(request, gate);
+    if (mission && (search || missionEligible(request, gate)) && (await this.servesMission(sessionId, info.projectRoot, live, request.input, search, signal))) {
       if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: 'mission' });
       this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: 'mission' });
@@ -753,14 +759,15 @@ export class SessionManager {
   }
 
   /** The mission review of an eligible command; anything but a clean 'allow' is false. */
-  private async servesMission(sessionId: string, projectRoot: string, live: Live, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<boolean> {
+  private async servesMission(sessionId: string, projectRoot: string, live: Live, input: Record<string, unknown>, search: boolean, signal: AbortSignal | undefined): Promise<boolean> {
     if (!this.deps.missionReview) return false;
     try {
       const req: MissionReviewRequest = {
         sessionId,
         projectRoot,
         mission: [...live.mission],
-        command: String(input.command),
+        command: search ? 'Grep' : String(input.command),
+        ...(search ? { search: true as const } : {}),
         ...(typeof input.description === 'string' ? { description: input.description } : {}),
       };
       return (await this.deps.missionReview(req, signal ?? new AbortController().signal)) === 'allow';

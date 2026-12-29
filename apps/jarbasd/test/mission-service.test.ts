@@ -57,6 +57,14 @@ describe('MissionService', () => {
     expect(await m.service.review(req(), live())).toBe('ask');
   });
 
+  it('a search already checked against the disk needs only the switch, not a judgement', async () => {
+    const m = make(async () => '{"serve":"nao"}');
+    expect(await m.service.review(req({ command: 'Grep', search: true }), live())).toBe('ask');
+    m.service.set(P, true);
+    expect(await m.service.review(req({ command: 'Grep', search: true }), live())).toBe('allow');
+    expect(m.calls()).toBe(0);
+  });
+
   it('Hermes decides when it is installed or chosen, with its profile; its failure is a card, never a second opinion from Claude', async () => {
     const claude = vi.fn(async () => '{"serve":"sim"}');
     const judge = vi.fn(async () => '{"serve":"sim"}');

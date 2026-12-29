@@ -291,3 +291,11 @@ describe('classifyCommand — linear time', () => {
     expect(performance.now() - t).toBeLessThan(500);
   });
 });
+
+describe('echo ended by a glued semicolon', () => {
+  it('reads what comes after it as its own command', () => {
+    expect(classifyCommand('cat a; echo "--- b"; cat b; npm test').kind).toBe('safe');
+    for (const line of ['echo x; rm -rf y', 'echo x;del y', 'echo x;rd /s y']) expect(classifyCommand(line).kind).toBe('destructive');
+    for (const line of ['echo; rm x', 'echo x; $(rm z)', 'del x; ls']) expect(classifyCommand(line).kind).toBe('unparseable');
+  });
+});

@@ -8,7 +8,7 @@ const MISSION_KEY = 'mission_projects';
 const DECIDER_KEY = 'mission_decider';
 const DEFAULT_HERMES_PROFILE = 'default';
 /** Reviews running at once: each one is a process. */
-const PARALLEL = 2;
+const PARALLEL = 4;
 /** Commands already vouched for, per session: a repeat of the exact same line under the same mission is not asked again. */
 const CACHE_MAX = 200;
 
@@ -134,6 +134,7 @@ export class MissionService {
 
   async review(req: MissionReviewRequest, signal: AbortSignal): Promise<'allow' | 'ask'> {
     if (!this.isOn(req.projectRoot)) return 'ask';
+    if (req.search) return this.#done(req, 'busca');
     const state = buildMissionState(req);
     if (state === undefined) return this.#done(req, 'sem_missao');
     const key = JSON.stringify([req.mission, req.command]);
@@ -175,7 +176,7 @@ export class MissionService {
 
   #done(req: MissionReviewRequest, code: string): 'allow' | 'ask' {
     this.#o.audit('system', 'mission_review', { sessionId: req.sessionId, code });
-    return code === 'sim' || code === 'repetido' ? 'allow' : 'ask';
+    return code === 'sim' || code === 'repetido' || code === 'busca' ? 'allow' : 'ask';
   }
 
   async #bounded(p: Promise<string>, timeoutMs: number, signal: AbortSignal): Promise<string | undefined> {

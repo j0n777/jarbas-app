@@ -335,6 +335,8 @@ export function checkCommand(command: string, rules: ProjectRules, scope?: PathS
 export interface PathScope {
   projectRoot: string;
   protectedPaths: readonly string[];
+  /** Mission review only: whether the disk shows the project holds no secret, so a text search may read its folders. */
+  holdsNoSecrets?: () => boolean;
 }
 
 interface GateContext extends PathScope {
@@ -391,6 +393,8 @@ const GREP_SAFE_LONG: ReadonlySet<string> = new Set([
   '--with-filename', '--no-filename', '--no-heading', '--heading', '--context', '--after-context', '--before-context',
   '--files-with-matches', '--files-without-match', '--quiet', '--silent', '--no-messages', '--regexp',
 ]);
+/** Also accepted from a search the mission may judge: they only leave files out. */
+const SEARCH_SAFE_LONG: ReadonlySet<string> = new Set([...GREP_SAFE_LONG, '--recursive', '--include', '--exclude', '--exclude-dir']);
 /** git read/stage subcommands: full spellings of long options known not to widen what they read or stage. */
 const GIT_SAFE_LONG: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['grep', new Set<string>()],
@@ -562,12 +566,16 @@ function partRisk(part: string, text: string, scope: PathScope, checked: Set<str
   return undefined;
 }
 
+/** `--include=*.js` and the like, by file name only: they leave files out of a search. */
+const SEARCH_FILTER = /^--(include|exclude|exclude-dir)=[\w.*-]+$/;
+
 /**
  * Why one word (or redirection target) must ask: every piece of every reading goes through the path locks. An http(s)
  * URL is skipped only as an argument of a program that fetches it (`network`); elsewhere a program may open it as a
  * path (`https:/x`), so what follows `://` is checked too.
  */
 function wordRisk(text: string, bare: string, scope: PathScope, checked: Set<string>, network: boolean): string | undefined {
+  if (scope.holdsNoSecrets && SEARCH_FILTER.test(text) && SEARCH_FILTER.test(bare)) return undefined;
   for (const reading of readings(text, bare)) {
     if (longCluster(reading)) return `agrupamento de opções longo demais: ${text}`;
     if ([...reading].some((c) => EXPANSION_CHARS.has(c))) return `argumento com expansão que o Jarbas não verifica: ${text}`;
@@ -654,6 +662,9 @@ function recursiveReadRisk(name: string, cmd: SimpleCommand, scope: PathScope): 
   const texts = args.map((w) => w.bare);
   const why = `lê o conteúdo de pastas inteiras, que podem ter segredos ou configuração de agente (${name})`;
   const unlisted = `opção longa desconhecida ou abreviada (${name})`;
+  // -R / -L follow links out of the folders that were looked at
+  const search = (GREPS.has(name) || name === 'rgrep' || TREE_SEARCHERS.has(name)) && !texts.some((t) => unlistedLong(t, SEARCH_SAFE_LONG) || clusterHas(t, 'RL'));
+  if (search && scope.holdsNoSecrets?.()) return undefined;
   if (GREP_FAMILY.has(name) && texts.some((t) => unlistedLong(t, GREP_SAFE_LONG))) return unlisted;
   if (name === 'rgrep' || (GREPS.has(name) && texts.some((t, i) => isRecursiveGrepFlag(t, texts[i + 1])))) return why;
   if (GREPS.has(name) && operandsRisky(args, scope, false)) return why;
@@ -845,7 +856,7 @@ function autonomyBash(command: string, ctx: GateContext): GateResult {
   }
   // Fixed locks before the allowlist here (controller ruling); below "autônomo total" the 3A allowlist is unchanged.
   // Claude's Bash is Git Bash on Windows: every `/` word is a path there.
-  const risk = inspectCommandPaths(inspection, { projectRoot: ctx.projectRoot, protectedPaths: ctx.protectedPaths });
+  const risk = inspectCommandPaths(inspection, ctx);
   if (risk) return ask(risk);
   const allowlisted = checkCommand(command, ctx.rules, { projectRoot: ctx.projectRoot, protectedPaths: ctx.protectedPaths });
   if (allowlisted.decision === 'allow') return allowlisted;
@@ -909,6 +920,7 @@ export function evaluatePermission(
      * runs in PowerShell, so a line with anything PowerShell reads differently from the shell this gate understands asks too.
      */
     codex?: boolean;
+    holdsNoSecrets?: () => boolean;
   },
 ): GateResult {
   const ctx: GateContext = {
@@ -918,6 +930,7 @@ export function evaluatePermission(
     autonomy: context.autonomy ?? 'perguntar',
     cwd: context.cwd,
     cwdChanged: context.cwdChanged === true,
+    ...(context.holdsNoSecrets ? { holdsNoSecrets: context.holdsNoSecrets } : {}),
   };
   if (READ_TOOLS.has(req.tool)) return checkPattern(req.tool, req.input, ctx) ?? checkPaths('read', req.input, ctx);
   if (WRITE_TOOLS.has(req.tool)) return checkPaths('edit', req.input, ctx);
@@ -961,6 +974,42 @@ const INLINE_CODE = new Map<string, RegExp>([
   ['php', /^-r/],
 ]);
 
+/** Entries looked at before a search is left to the user. */
+const MAX_SEARCH_ENTRIES = 8_000;
+/** Dependencies and git's own store: never the user's secrets, and too big to walk. */
+const SEARCH_SKIP = new Set(['node_modules', '.git']);
+
+/** Whether a folder certainly holds no secret-looking file. Links, unreadable folders and very big trees count as "maybe". */
+function holdsNoSecrets(base: string): boolean {
+  const pending = [base];
+  let seen = 0;
+  try {
+    for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (++seen > MAX_SEARCH_ENTRIES || entry.isSymbolicLink()) return false;
+        if (SECRET_DIRS.has(entry.name.toLowerCase()) || SECRET_FILES.some((re) => re.test(entry.name))) return false;
+        if (entry.isDirectory() && !SEARCH_SKIP.has(entry.name)) pending.push(path.join(dir, entry.name));
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * "Aprovação por missão": a Grep that shows content over a folder of the project, which the gate leaves to the user only because
+ * the folder might hold a secret. It passes when the disk shows it holds none; every other lock on the search still applies.
+ */
+export function missionSearch(req: Parameters<typeof evaluatePermission>[0], context: Parameters<typeof evaluatePermission>[1]): boolean {
+  if (req.tool !== 'Grep') return false;
+  const { glob, output_mode: _mode, ...input } = req.input;
+  // a leading "!" only leaves files out
+  const only = typeof glob === 'string' && !glob.startsWith('!') ? { glob } : {};
+  if (evaluatePermission({ tool: 'Grep', input: { ...input, ...only } }, context).decision !== 'allow') return false;
+  return holdsNoSecrets(typeof input.path === 'string' && input.path.length > 0 ? path.resolve(context.projectRoot, input.path) : context.projectRoot);
+}
+
 /**
  * "Aprovação por missão": whether a request the gate left open may be judged against the session's mission instead of going
  * straight to a card. Only a shell command that every fixed lock already lets through (what "autônomo total" would run: not
@@ -975,5 +1024,8 @@ export function missionEligible(req: Parameters<typeof evaluatePermission>[0], c
     const flag = INLINE_CODE.get(programName(cmd.words[0]));
     return flag !== undefined && cmd.words.slice(1).some((w) => flag.test(w.bare));
   });
-  return !inline && evaluatePermission(req, { ...context, autonomy: 'autonomo_total' }).decision === 'allow';
+  if (inline) return false;
+  let clean: boolean | undefined;
+  const noSecrets = () => (clean ??= !containsAny(context.projectRoot, context.protectedPaths ?? []) && holdsNoSecrets(context.projectRoot));
+  return evaluatePermission(req, { ...context, autonomy: 'autonomo_total', holdsNoSecrets: noSecrets }).decision === 'allow';
 }

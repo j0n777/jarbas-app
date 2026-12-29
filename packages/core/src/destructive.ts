@@ -374,7 +374,9 @@ export function lexCommandLine(line: string, maxLength: number = COMMAND_LINE_MA
     if (redirect !== undefined) return 'no_target';
     const a = analyseCommand(words);
     if (a.problem) return a.problem;
-    if ((gluedSemicolon && a.cmdBuiltin) || gluedToProgram) return 'cmd_delimiter';
+    // for cmd, `echo x; y` only prints the rest; for bash and PowerShell `y` is a command, read on its own right after this one
+    const prints = a.words[0]?.text.toLowerCase() === 'echo' && a.words[0].bare.toLowerCase() === 'echo';
+    if ((gluedSemicolon && a.cmdBuiltin && !prints) || gluedToProgram) return 'cmd_delimiter';
     if (words.length > 0 || redirects.length > 0) commands.push({ words: a.words, redirects, joinedBy, subshellPayload: a.subshellPayload });
     words = [];
     redirects = [];

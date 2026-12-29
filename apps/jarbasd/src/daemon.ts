@@ -435,6 +435,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
         return outcome === 'allow_once' || outcome === 'allow_learned' ? 'allow' : outcome === 'deny' ? 'deny' : 'unavailable';
       },
       missionReview: (req, signal) => mission.review(req, signal),
+      missionOn: (projectRoot) => mission.isOn(projectRoot),
       onPermission: (sessionId, projectRoot, by) => mission.note(sessionId, projectRoot, by),
       onInternalError: (err) => log('internal error', { error: err instanceof Error ? (err.stack ?? err.message) : String(err) }),
       ...(opts.stallMs !== undefined ? { stallMs: opts.stallMs } : {}),
