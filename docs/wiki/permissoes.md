@@ -52,13 +52,15 @@ Para um pedido comum, diga "permite" (se for o único cartão aberto) ou "confir
 
 Ligado, um comando de uma sessão Claude Code ou Codex roda sem cartão quando as duas coisas valem: as travas fixas já o consideram inofensivo (dentro do projeto, sem programa de rede, sem segredos, nada destrutivo ou ilegível, sem código passado na própria linha, como `node -e`, e sem palavras de publicação como deploy ou publish) e quem decide responde que ele serve ao que você pediu àquela sessão. Dúvida, erro ou demora: o cartão de sempre. Destrutivo sempre pede o seu clique.
 
+Busca de texto (Grep) numa pasta do projeto passa sem consulta quando o Jarbas percorre a pasta e não encontra arquivo com cara de segredo (como `.env` e chaves) nem atalho para fora. Pasta grande demais para conferir vai para o cartão.
+
 **Quem decide** é uma escolha só, para todos os projetos, no mesmo diálogo:
 
 - **Automático** (padrão): o Hermes, no perfil `default`, quando está instalado; senão o Claude.
 - **Hermes** (você escolhe o perfil): decide com o que lembra de você, tem até 60 s e usa os créditos daquele perfil.
 - **Claude** (modelo pequeno, haiku): mais rápido, tem até 25 s e usa a sua cota do Claude.
 
-Quem decide roda sem nenhuma ferramenta e só responde sim, não ou incerto. Se o escolhido falhar, demorar ou tiver dúvida, aparece o cartão: o outro nunca assume no lugar. O teto é de 400 conferências por dia; passado o teto, ou com duas conferências já em andamento, vai para o cartão.
+Quem decide roda sem nenhuma ferramenta e só responde sim, não ou incerto. Se o escolhido falhar, demorar ou tiver dúvida, aparece o cartão: o outro nunca assume no lugar. O teto é de 400 conferências por dia; passado o teto, ou com quatro conferências já em andamento, vai para o cartão.
 
 A "missão" são os últimos textos mandados à sessão pelo Jarbas (pedido inicial, voz, conversa, caixa de envio). O que você digita direto no terminal não é visto; sem nenhum texto pelo Jarbas, vai tudo para cartão.
 
