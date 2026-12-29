@@ -79,18 +79,12 @@ Você pode deixar vários abertos ao mesmo tempo, cada um num ramo isolado do gi
 ## 🧭 Como funciona
 
 ```mermaid
-flowchart LR
+flowchart TD
     V["🎙️ Voz ou texto"] --> J(("JARBAS"))
-    J --> C{"Precisa do<br>seu clique?"}
-    C -- "sim" --> E["✋ Cartão de<br>confirmação"]
+    M[("Memória e tarefas<br>no seu PC")] <--> J
+    J -- "precisa do seu clique" --> E["✋ Cartão de confirmação"]
     E -- "você confirma" --> A
-    C -- "não" --> A["Agentes"]
-    A --> A1["Claude Code"]
-    A --> A2["Codex"]
-    A --> A3["Gemini CLI"]
-    A --> A4["Hermes"]
-    A --> A5["Antigravity"]
-    J <--> M[("Memória e tarefas<br>no seu PC")]
+    J -- "liberado" --> A["Claude Code · Codex · Gemini CLI<br>Hermes · Antigravity"]
 ```
 
 O que precisa de clique depende do nível de [autonomia](docs/wiki/autonomia.md), que só você muda. O destrutivo precisa sempre.
