@@ -1,0 +1,38 @@
+/* Voz: one window of a fixed size; the state stays on top and only the tab's content scrolls. */
+.jdlg.jdlg-voice { height: min(640px, calc(100vh - 32px)); }
+.jdlg-voice .jdlg-body { overflow: hidden; gap: 10px; }
+.jdlg-voice .jdlg-status.is-off { color: var(--j-text-3); }
+.jvt-top { display: flex; flex-direction: column; gap: 6px; }
+.jvt-missing, .jvt-engines-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.jvt-engines-line > span { flex: 1; }
+.jdlg-voice .jdlg-body > .jvt-panel { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-bottom: 12px; }
+.jdlg-voice .jdlg-body > .jvt-panel[hidden] { display: none; }
+.jvt-panel > * { flex-shrink: 0; }
+.jvt-field { display: flex; flex-direction: column; gap: 6px; }
+.jvt-slider { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; font-size: var(--j-fs-m); }
+.jvt-slider output { text-align: right; font-variant-numeric: tabular-nums; color: var(--j-text-2); }
+.jvt-slider input[type='range'], .jvt-ends { grid-column: 1 / -1; }
+.jvt-slider input[type='range'] { width: 100%; margin: 0; }
+.jvt-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--j-text-3); }
+
+/* Configurar a voz: numbered dots and one title */
+.jvs-setup .jvs-steps { gap: 8px; }
+.jvs-setup .jvs-dot { width: 28px; height: 28px; padding: 0; font: inherit; font-size: var(--j-fs-m); color: var(--j-text-2); background: transparent; border: 1px solid var(--j-line-strong); border-radius: 50%; cursor: pointer; }
+.jvs-setup .jvs-dot[aria-current='step'] { color: var(--j-text); border-color: var(--j-accent); background: var(--j-accent-soft); }
+.jvs-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.jvs-title h3 { margin: 0; font-size: 16px; }
+.jvs-tag { font-size: 12px; color: var(--j-text-2); border: 1px solid var(--j-line-strong); border-radius: 999px; padding: 0 8px; }
+.jvs-bar { width: 100%; height: 8px; }
+.jvs-setup .jvs-rec { align-self: center; min-width: 220px; min-height: 48px; font-size: 16px; }
+.jvs-setup .jvs-clips { max-height: none; overflow: visible; margin: 0; }
+.jvs-setup .jvs-clips li > span { flex: 1; }
+.jvs-setup .jvs-icon { width: 34px; min-height: 30px; padding: 0; }
+.jvs-setup .jvs-wipe { align-self: flex-start; }
+
+/* Primeiros passos: three short cards side by side */
+.jfr .jfr-cards { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.jfr .jfr-kicker { font-size: 12px; }
+/* 24px click targets and 12px minimum text */
+.jdlg-voice .jvt-slider input[type='range'], .jdlg .jv-slider input[type='range'] { height: 24px; }
+.jfr .jfr-step-btn { min-height: 24px; }
+.jfr .jfr-num, .jfr .jfr-eyebrow { font-size: 12px; }

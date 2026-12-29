@@ -1,0 +1,15 @@
+/*
+ * Plan 3E: the drag grip of a frameless window (the dock). The grip drags the window; everything else in the dock is
+ * `no-drag` so buttons keep working.
+ */
+.jx-grip {
+  width: 18px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: grab;
+  flex: none;
+  background-image: radial-gradient(#3d5470 1.2px, transparent 1.4px);
+  background-size: 6px 6px;
+  background-position: center;
+  -webkit-app-region: drag;
+}

@@ -1,0 +1,59 @@
+/* The aura (Plan 3E spec §2): a soft border around the display; the window ignores the pointer (main) and so does the page.
+ * Cheap on every monitor: each glow is a fixed box-shadow on its own layer (::before = the state, ::after = the white
+ * wake flash) and only opacity ever animates (composited, no full-display repaint). Blurs are capped on small screens. */
+html, body { margin: 0; height: 100%; background: transparent; pointer-events: none; overflow: hidden; }
+.aura {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.aura::before,
+.aura::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+.aura::before { transition: opacity 400ms ease; }
+.aura::after { box-shadow: inset 0 0 min(160px, 12vmin) 0 rgba(255, 255, 255, 0.85); }
+
+.aura[data-state='watching']::before { box-shadow: inset 0 0 min(48px, 4vmin) 0 rgba(61, 220, 151, 0.16); opacity: 1; }
+.aura[data-state='listening']::before {
+  box-shadow: inset 0 0 min(110px, 8vmin) 0 rgba(61, 220, 151, 0.7);
+  opacity: 1;
+  animation: aura-pulse 1.4s ease-in-out infinite;
+}
+.aura[data-state='thinking']::before { box-shadow: inset 0 0 min(90px, 7vmin) 0 rgba(74, 168, 255, 0.45); opacity: 1; }
+.aura[data-state='speaking']::before { box-shadow: inset 0 0 min(90px, 7vmin) 0 rgba(199, 146, 234, 0.5); opacity: 1; }
+/* An error is a short red (spec: "vermelha curta num erro"): it fades out once and leaves the faint watching look
+ * (a static layer on the element) for as long as the phase stays `error`. */
+.aura[data-state='error'] { box-shadow: inset 0 0 min(48px, 4vmin) 0 rgba(61, 220, 151, 0.16); }
+.aura[data-state='error']::before {
+  box-shadow: inset 0 0 min(90px, 7vmin) 0 rgba(255, 95, 87, 0.6);
+  opacity: 1;
+  animation: aura-error 1.6s ease-out 1 forwards;
+}
+.aura.is-wake::after { animation: aura-wake 600ms ease-out 1 forwards; }
+
+@keyframes aura-pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+@keyframes aura-wake {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes aura-error {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura::before, .aura::after { animation: none !important; transition: none !important; }
+  /* a static faint red instead of the one-shot */
+  .aura[data-state='error'] { box-shadow: none; }
+  .aura[data-state='error']::before { opacity: 0.4; }
+  .aura.is-wake::after { opacity: 0; }
+}

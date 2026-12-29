@@ -1,0 +1,18 @@
+{
+  "name": "@jarbas/jarbasd",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "jarbasd": "./src/main.ts" },
+  "scripts": { "start": "node --disable-warning=ExperimentalWarning --import tsx src/main.ts" },
+  "dependencies": {
+    "@jarbas/adapter-pty": "workspace:*",
+    "@jarbas/brain": "workspace:*",
+    "@jarbas/core": "workspace:*",
+    "@jarbas/platform": "workspace:*",
+    "@jarbas/protocol": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": { "@types/ws": "^8.18.0" }
+}

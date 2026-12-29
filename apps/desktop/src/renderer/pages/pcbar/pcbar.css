@@ -1,0 +1,9 @@
+html, body { margin: 0; background: transparent; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
+#pcbar { padding: 0; }
+.jk-action { padding: 5px 10px; background: #0f1a28; color: #c9dcee; border: 1px solid #23384f; border-radius: 8px; font: inherit; cursor: pointer; }
+.jk-action:hover { background: #16273b; }
+.jk-pc { display: flex; align-items: center; gap: 8px; padding: 8px 12px; box-sizing: border-box; width: 100%; background: rgba(8, 12, 19, 0.97); border: 1px solid #1d4a6e; border-radius: 12px; font-size: 13px; color: #c9dcee; }
+.jk-pc-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jk-pc-confirm { border-color: #b23a4c; font-size: 14px; }
+.jk-pc-danger { background: #3b1218; border-color: #6b2230; color: #ff8b96; font-weight: 600; }
+.jk-pc-danger:hover { background: #4d1820; }

@@ -1,0 +1,5 @@
+.ja-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; flex: none; }
+.ja-chip.lvl-planejar { color: #8fb8e8; }
+.ja-chip.lvl-perguntar { color: #9fb3c8; }
+.ja-chip.lvl-automatico { color: #f5d48a; }
+.ja-chip.lvl-autonomo_total { color: #ff9a8f; font-weight: 600; }

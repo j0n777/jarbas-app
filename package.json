@@ -1,0 +1,20 @@
+{
+  "name": "jarbas",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "console": "pnpm --filter @jarbas/console start",
+    "desktop": "pnpm --filter @jarbas/desktop dev",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/desktop/tsconfig.json",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.7"
+  }
+}

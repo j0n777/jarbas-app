@@ -1,0 +1,26 @@
+/* Rotinas, Skills and Conexões: cards, their rows of buttons and the editor's labelled fields. */
+.jab-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.jab-end { margin-left: auto; }
+.jab-start { align-self: flex-start; }
+.jab-name { min-width: 0; overflow-wrap: anywhere; }
+.jab-state { font-size: var(--j-fs-m); color: var(--j-text-2); }
+.jab-line { font-size: var(--j-fs-m); color: var(--j-text); overflow-wrap: anywhere; }
+.jab-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.jab-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.jab-action .jab-field > select, .jab-action .jab-field > input { width: 100%; }
+.jab-action .jdlg-label { font-weight: 500; }
+.jab-action .jr-sites > .jdlg-btn { align-self: flex-start; }
+.jab-head .jdlg-btn { white-space: nowrap; }
+/* an error sits in the row of the button that caused it */
+.jab-error { margin-right: auto; align-self: center; min-width: 0; flex: 1 1 220px; }
+.jab-tabpanel { display: flex; flex-direction: column; gap: 14px; }
+.jdlg-routines .jdlg-hint, .jdlg-abilities .jdlg-hint { color: var(--j-text-3); }
+.jab-code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: var(--j-fs-s); color: #c9dcee; overflow-wrap: anywhere; user-select: all; }
+
+/* Conexões */
+.jdlg .jcn-focused { border-color: var(--j-accent); box-shadow: 0 0 0 2px var(--j-accent-soft); }
+.jcn-state { font-size: var(--j-fs-m); color: var(--j-text-3); }
+.jcn-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.jcn-row > label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; font-size: var(--j-fs-m); color: var(--j-text-2); }
+.jcn-tools { list-style: none; padding: 0; margin: 0; max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.jcn-desc { font-size: var(--j-fs-s); color: var(--j-text-3); }

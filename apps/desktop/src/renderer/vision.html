@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'none'; connect-src blob:; img-src 'none'; style-src 'none'; media-src mediastream: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Jarbas — visão</title>
+  </head>
+  <body>
+    <video id="cam" muted playsinline></video>
+    <script type="module" src="../vision/main.ts"></script>
+  </body>
+</html>

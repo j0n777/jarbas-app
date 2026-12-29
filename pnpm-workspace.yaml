@@ -1,0 +1,17 @@
+packages:
+  - packages/*
+  - packages/adapters/*
+  - apps/*
+
+# pnpm 10 blocks dependency install scripts; only electron needs one (it downloads its binary).
+onlyBuiltDependencies:
+  - electron
+
+# Patched versions of transitive dependencies (pnpm audit); drop an entry once its parent asks for a fixed version itself.
+overrides:
+  body-parser: ^2.4.0
+  cross-spawn: ^7.1.1
+  parse5@8: ^8.1.1
+  tinypool: ^2.1.2
+  undici@7: ^7.30.5
+  undici@8: ^8.12.2

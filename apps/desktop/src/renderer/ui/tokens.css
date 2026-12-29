@@ -1,0 +1,32 @@
+/* The interface's shared values. New styles use these; a colour, radius or text size is not typed again in a component. */
+:root {
+  color-scheme: dark;
+  --j-bg: #060a10;
+  --j-surface: #0b121c;
+  --j-raised: #101a27;
+  --j-hover: #16263a;
+  --j-line: #1e2e42;
+  --j-line-strong: #2b425c;
+  --j-text: #e6edf5;
+  --j-text-2: #b3c4d6;
+  --j-text-3: #8aa0b8;
+  --j-accent: #38bdf8;
+  --j-accent-soft: rgba(56, 189, 248, 0.13);
+  --j-primary: #1769aa;
+  --j-primary-hover: #1b73ba;
+  --j-ok: #3ddc97;
+  --j-warn: #f5d48a;
+  --j-warn-bg: #1d1606;
+  --j-warn-line: #5a4512;
+  --j-danger: #ffb4ab;
+  --j-danger-bg: #3a0f0f;
+  --j-danger-line: #7a2a24;
+  --j-r-s: 6px;
+  --j-r-m: 10px;
+  --j-r-l: 16px;
+  --j-fs-s: 12px;
+  --j-fs-m: 13px;
+  --j-fs-l: 14px;
+  --j-fs-title: 17px;
+  --j-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}

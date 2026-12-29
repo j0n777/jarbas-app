@@ -1,0 +1,19 @@
+/* Memórias, Alma, Vault, Reflexões and Outros agentes. */
+.mind-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.mind-apart { margin-left: 10px; }
+.mind-note { font-size: var(--j-fs-s); color: var(--j-text-3); }
+.mind-count { font-size: var(--j-fs-s); color: var(--j-text-3); }
+.jm-dialog .jm-item { flex-wrap: wrap; padding: 6px 0; }
+.jm-dialog .jm-id, .jm-dialog .jm-meta, .jm-dialog .jm-count { font-size: var(--j-fs-s); }
+.jm-dialog .jm-add { margin: 0; }
+.jm-dialog .jm-history li { padding: 4px 0; }
+.mind-details > summary { cursor: pointer; font-size: var(--j-fs-s); color: var(--j-text-3); min-height: 24px; line-height: 24px; }
+.mind-details[open] > summary { margin-bottom: 6px; }
+.jdlg-body > .mind-soul { flex: 1 0 200px; display: flex; flex-direction: column; gap: 6px; }
+.jdlg .mind-soul textarea { flex: 1; min-height: 160px; resize: none; font-family: inherit; font-size: var(--j-fs-l); line-height: 1.5; }
+.mind-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mind-list .jdlg-btn { width: 100%; text-align: left; }
+.mind-reply { scroll-margin-bottom: 72px; }
+.jm-dialog .jm-auto { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.jm-dialog .jm-auto details[open] { flex-basis: 100%; }
+.mind-reply > [role="status"] { min-height: 1.5em; }

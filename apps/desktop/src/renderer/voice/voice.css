@@ -1,0 +1,93 @@
+.jv-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.jv-open,
+.jv-mute {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 1px solid #26517a;
+  color: #c9d4e3;
+  border-radius: 14px;
+  min-height: 28px;
+  padding: 1px 9px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.jv-mute { justify-content: center; width: 28px; padding: 0; position: relative; }
+.jv-mute.is-muted { color: #ff8b96; border-color: #6b2630; }
+/* the slash over the mic */
+.jv-mute.is-muted::after { content: ''; position: absolute; width: 18px; height: 2px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+.jv-mic-icon {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3a4a5c;
+}
+.jv-mic[data-mic='watching'] .jv-mic-icon {
+  background: #3ddc97;
+  opacity: 0.55;
+}
+.jv-mic[data-mic='listening'] .jv-mic-icon {
+  background: #3ddc97;
+  box-shadow: 0 0 8px #3ddc97;
+  animation: jv-pulse 1s ease-in-out infinite;
+}
+.jv-mic[data-unavailable] .jv-mic-icon {
+  background: #6b2630;
+  opacity: 1;
+  box-shadow: none;
+  animation: none;
+}
+.jv-mic-off { position: relative; display: inline-flex; color: var(--j-text-3, #8aa0b8); }
+.jv-mic-off::after { content: ''; position: absolute; left: -1px; top: 7px; width: 18px; height: 1.6px; background: currentColor; transform: rotate(45deg); }
+.jv-mic-dot { position: absolute; right: -3px; bottom: -1px; width: 6px; height: 6px; border-radius: 50%; background: #e6b24a; box-shadow: 0 0 0 1.5px #080c13; }
+.jv-mic[data-unavailable] .jv-open { border-color: #23384f; padding: 2px 7px; }
+.jv-mic-text {
+  font-size: 12px;
+  color: #ff8b96;
+}
+.jd-stop-speaking {
+  margin-left: 8px;
+  background: #13324f;
+  color: #e6edf5;
+  border: 1px solid #26517a;
+  border-radius: 6px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+/* a spoken user line (origin voice) */
+.jd-origin-voice {
+  margin-right: 4px;
+  opacity: 0.7;
+  font-size: 12px;
+}
+@keyframes jv-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jv-mic[data-mic='listening'] .jv-mic-icon {
+    animation: none;
+  }
+}
+/* Plan 3B.1: a clip of the voice assistant is being captured */
+.jv-mic[data-mic='recording'] .jv-mic-icon {
+  background: #ff5f57;
+  box-shadow: 0 0 8px #ff5f57;
+}
+
+/* camera vision: the visible "câmera ligada" next to the microphone (never hidden while the camera runs) */
+.jv-camera {
+  display: inline-flex;
+  align-items: center;
+  color: #d94141;
+  font-size: 12px;
+}
+.jv-camera[data-camera='starting'] {
+  opacity: 0.7;
+}

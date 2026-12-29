@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["packages/**/src/**/*.ts", "packages/**/test/**/*.ts", "apps/**/src/**/*.ts", "apps/**/test/**/*.ts", "vitest.config.ts", "vitest.setup.ts"],
+  "exclude": ["apps/desktop/**"]
+}

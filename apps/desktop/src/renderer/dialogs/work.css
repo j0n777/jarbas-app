@@ -1,0 +1,36 @@
+/* The work dialogs: Projetos, Tarefas, Sessões externas, Nova sessão, Regras, Backup, Painel, Parear. */
+
+/* a button that sits alone on the left of the footer (the way back) */
+.jdlg-buttons > .jwk-back { margin-right: auto; }
+
+.jwk-projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.jwk-project { flex-direction: row; align-items: center; }
+.jwk-project-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.jwk-project-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a button as wide as its text inside a column */
+.jwk-start { align-self: flex-start; }
+.jwk-link { align-self: flex-start; min-height: 28px; padding: 2px 0; font: inherit; font-size: var(--j-fs-m); color: var(--j-text-2); background: none; border: 0; cursor: pointer; text-decoration: underline; }
+.jwk-link:hover:not(:disabled) { color: var(--j-text); }
+.jwk-link:disabled { opacity: 0.45; cursor: default; }
+.jwk-link:focus-visible { outline: 2px solid var(--j-accent); outline-offset: 2px; }
+
+.jwk-status { margin: 0; font-size: var(--j-fs-m); color: var(--j-text-2); }
+
+.jwk-title { margin: 0; overflow-wrap: anywhere; }
+.jwk-break { overflow-wrap: anywhere; }
+
+/* Tarefas: grouped rows, the whole row opens */
+.jwk-groups { gap: 10px; }
+.jwk-groups ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.jwk-groups ul.jdlg-more-body { gap: 4px; padding: 8px; }
+.jwk-group { margin: 0 0 4px; font-size: var(--j-fs-s); font-weight: 600; color: var(--j-text-3); }
+.jwk-open { width: 100%; min-height: 34px; align-items: center; font: inherit; font-size: var(--j-fs-m); text-align: left; color: var(--j-text); background: var(--j-raised); border-color: var(--j-line); cursor: pointer; }
+.jwk-open:hover:not(:disabled) { background: var(--j-hover); }
+.jwk-open:focus-visible { outline: 2px solid var(--j-accent); outline-offset: -2px; }
+.jwk-chip { flex: none; font-size: var(--j-fs-s); padding: 0 7px; border: 1px solid var(--j-line-strong); border-radius: 8px; color: var(--j-text-2); }
+.jwk-chip.is-busy { color: var(--j-ok); border-color: currentColor; }
+
+/* Nova sessão: the less used types, folded across the grid */
+.jdlg-presets .jwk-others { grid-column: 1 / -1; }
+.jwk-others .jdlg-presets { display: grid; }

@@ -1,0 +1,598 @@
+/*
+ * The dock: at rest a bottom bar (small reactor + one-line caption); while Jarbas listens, thinks or speaks — or the
+ * conversation is open — the centre stage (big reactor, caption under it, the translucent conversation panel centred
+ * above it, collapsing back into the reactor). Plan 3A Task 7, centre stage on top.
+ */
+
+/* display: contents — only carries the stage's sizes to the dock and the panel, which stay positioned in the canvas */
+.jd-root {
+  display: contents;
+  --jd-size: clamp(180px, 34vh, 260px);
+  --jd-stage-y: 50%;
+  /* the bottom bar and the space under it: the conversation panel starts right above */
+  --jd-bar: 74px;
+}
+/* windows open, or the panel open: the reactor stays small, out of the way */
+.jd-root[data-compact],
+.jd-root[data-open] {
+  --jd-size: 180px;
+}
+
+.jd-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(480px, calc(100% - 32px));
+  z-index: 40;
+}
+/* centre stage: the block (reactor + caption) is centred on --jd-stage-y; it only moves when the panel opens */
+.jd-dock[data-stage] {
+  bottom: auto;
+  top: var(--jd-stage-y);
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: top 0.3s ease;
+}
+/* a dark radial veil behind the stage: the reactor and its caption stay legible over session windows */
+.jd-dock[data-stage]::before {
+  content: '';
+  position: absolute;
+  inset: -90px -60px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(4, 9, 16, 0.86), rgba(4, 9, 16, 0.6) 60%, transparent);
+}
+/* with windows open: the small stage sits at the bottom, covers no terminal and draws no veil over them */
+.jd-root[data-compact] .jd-dock[data-stage] {
+  top: auto;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(420px, calc(100% - 32px));
+}
+.jd-root[data-compact] .jd-dock[data-stage]::before {
+  content: none;
+}
+.jd-toggle {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: rgba(13, 21, 33, 0.9);
+  border: 1px solid #23384f;
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  color: #e6edf5;
+  font-size: 13px;
+  transition: border-color 0.15s;
+}
+.jd-toggle:hover,
+.jd-dock[data-open] .jd-toggle {
+  border-color: #2f5a82;
+}
+.jd-toggle:focus-visible {
+  outline: 2px solid #5fd0ff;
+  outline-offset: 2px;
+}
+
+/* caption */
+.jd-cap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.jd-cap-lbl {
+  font-size: 12px;
+  color: #5fb6e6;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.jd-reactor[data-state='error'] + .jd-cap .jd-cap-lbl {
+  color: #ff8b96;
+}
+.jd-cap-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jd-cap-final,
+.jd-cap-jarbas {
+  color: #ffffff;
+}
+.jd-cap-partial {
+  color: #6f8aa3;
+  font-style: italic;
+}
+.jd-cap-final + .jd-cap-partial {
+  margin-left: 0.3em;
+}
+.jd-cap-empty {
+  color: var(--j-text-3, #8aa0b8);
+}
+.jd-cap-notice {
+  color: #f5b942;
+  font-style: italic;
+}
+.jd-cap-error {
+  color: #ffb3ba;
+}
+
+/* reactor */
+.jd-reactor {
+  flex: none;
+  display: inline-block;
+  position: relative;
+  --jd-c: #5fd0ff;
+  --jd-glow: #2aa8ff;
+  --jd-core: #c9f3ff;
+}
+.jd-reactor svg {
+  display: block;
+  overflow: visible;
+}
+.jd-reactor[data-state='error'] {
+  --jd-c: #ff6b78;
+  --jd-glow: #ff3b4e;
+  --jd-core: #ffd0d5;
+}
+/* confirm: a card waits for a click (the HUD core's amber) */
+.jd-reactor[data-state='confirm'] {
+  --jd-c: #ffb347;
+  --jd-glow: #ff9a1f;
+  --jd-core: #ffe6b0;
+}
+.jd-r-ring {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 3px var(--jd-glow));
+}
+.jd-r-seg {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2.2;
+  opacity: 0.7;
+}
+.jd-r-core {
+  fill: var(--jd-core);
+  filter: drop-shadow(0 0 4px var(--jd-glow));
+}
+.jd-r-dash {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 2.5;
+  opacity: 0.5;
+}
+.jd-r-arc {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 22 92;
+  opacity: 0;
+}
+.jd-r-spin {
+  transform-origin: 20px 20px;
+  transform-box: view-box;
+}
+.jd-r-wave {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 1.2;
+  opacity: 0;
+  transform-origin: 20px 20px;
+  transform-box: view-box;
+}
+
+/* idle: dim, steady */
+.jd-reactor[data-state='idle'] svg {
+  opacity: 0.55;
+}
+.jd-reactor[data-state='idle'] .jd-r-ring,
+.jd-reactor[data-state='idle'] .jd-r-core {
+  filter: none;
+}
+/* confirm: a slow, insistent beat */
+.jd-reactor[data-state='confirm'] svg {
+  animation: jd-pulse 2.4s ease-in-out infinite;
+}
+/* listening (3B): the whole reactor pulses */
+.jd-reactor[data-state='listening'] svg {
+  animation: jd-pulse 1.4s ease-in-out infinite;
+}
+/* thinking: the outer ring rotates with a bright arc */
+.jd-reactor[data-state='thinking'] .jd-r-arc {
+  opacity: 0.95;
+}
+.jd-reactor[data-state='thinking'] .jd-r-spin {
+  animation: jd-spin 1.2s linear infinite;
+}
+/* speaking (3B): ripples */
+.jd-reactor[data-state='speaking'] .jd-r-wave {
+  animation: jd-wave 1.2s ease-out infinite;
+}
+.jd-reactor[data-state='speaking'] .jd-r-wave2 {
+  animation-delay: 0.6s;
+}
+/* error: red tint, steady */
+
+@keyframes jd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes jd-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+@keyframes jd-wave {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/*
+ * conversation panel: centred, directly above the reactor block, semi-translucent glass (the canvas is an opaque
+ * window, so the backdrop blur works), own scroll. It opens out of the reactor and collapses back into it.
+ */
+.jd-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  box-sizing: border-box;
+  bottom: var(--jd-bar);
+  width: min(640px, calc(100% - 32px));
+  max-height: min(520px, calc(100% - var(--jd-bar) - 64px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: rgba(8, 15, 26, 0.58);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  backdrop-filter: blur(16px) saturate(1.35);
+  border: 1px solid rgba(95, 208, 255, 0.28);
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px rgba(95, 208, 255, 0.06),
+    0 0 28px rgba(42, 168, 255, 0.18),
+    0 16px 48px rgba(0, 0, 0, 0.55);
+  z-index: 41;
+  color: #e6edf5;
+  font-size: 13px;
+  transform-origin: 50% 100%;
+  animation: jd-open 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes jd-open {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+}
+.jd-panel.is-closing {
+  pointer-events: none;
+  animation: jd-collapse 0.22s ease-in forwards;
+}
+@keyframes jd-collapse {
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+}
+/* the big reactor over the open panel: decoration only, it never takes a click */
+.jd-float {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  width: var(--jd-size);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.jd-root:has(.jd-float) .jd-panel {
+  max-height: min(520px, calc(100% - var(--jd-bar) - var(--jd-size) - 72px));
+}
+/* a card waits in the island: the panel starts below it */
+.jd-root[data-pending] .jd-panel {
+  max-height: max(170px, calc(100% - var(--jd-bar) - var(--j-island-bottom, 64px) - 8px));
+}
+.jd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.jd-title {
+  color: #7fd6ff;
+  font-weight: 700;
+  letter-spacing: 1px;
+  font-size: 12px;
+}
+.jd-list {
+  flex: 1 1 auto;
+  min-height: 60px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+}
+.jd-msg {
+  border-radius: 9px;
+  padding: 6px 9px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.jd-msg.me {
+  background: rgba(18, 32, 51, 0.7);
+  align-self: flex-end;
+  max-width: 90%;
+}
+.jd-msg.jb {
+  background: rgba(13, 26, 20, 0.62);
+  border: 1px solid #1b3a2a;
+  color: #c9f5dc;
+  align-self: flex-start;
+  max-width: 95%;
+}
+.jd-tool {
+  font-size: 12px;
+  color: var(--j-text-3, #8aa0b8);
+  font-family: ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.jd-sys {
+  font-size: 12px;
+  color: var(--j-text-3, #8aa0b8);
+  font-style: italic;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.jd-err {
+  border: 1px solid #5a1f28;
+  background: #2a0f14;
+  border-radius: 9px;
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+}
+.jd-err-msg {
+  color: #ff8b96;
+  font-weight: 600;
+}
+.jd-err-hint {
+  color: #e8c3c7;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.jd-err code,
+.jd-tool code {
+  font-family: ui-monospace, Consolas, monospace;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+/* composer */
+.jd-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid #16222f;
+  padding-top: 8px;
+}
+.jd-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+.jd-input {
+  flex: 1;
+  resize: none;
+  min-height: 38px;
+  max-height: 140px;
+  background: rgba(6, 10, 16, 0.55);
+  color: #e6edf5;
+  border: 1px solid #23384f;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.jd-input:focus {
+  outline: none;
+  border-color: #3a76a8;
+}
+.jd-input:disabled {
+  opacity: 0.6;
+}
+.jd-send,
+.jd-btn {
+  background: #13324f;
+  color: #e6edf5;
+  border: 1px solid #26517a;
+  border-radius: 6px;
+  padding: 5px 12px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.jd-btn {
+  background: transparent;
+  border-color: #23384f;
+  color: #9fb6cc;
+  padding: 3px 10px;
+  min-height: 28px;
+  font-size: 12px;
+}
+.jd-send:disabled,
+.jd-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.jd-btn.jd-danger {
+  border-color: #6b2630;
+  color: #ff8b96;
+}
+.jd-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 22px;
+}
+.jd-spacer {
+  flex: 1;
+}
+.jd-state {
+  font-size: 12px;
+  color: #5ff0a0;
+}
+.jd-error {
+  font-size: 12px;
+  color: #ff8b96;
+}
+.jd-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #e8c3c7;
+}
+
+/* a user line whose brain_say was rejected */
+.jd-msg.me.jd-failed {
+  border: 1px dashed #6b2630;
+  opacity: 0.75;
+}
+/* two or more typed lines that were rejected: one group with "Reenviar" */
+.jd-failed-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+}
+.jd-failed-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: #ff8b96;
+}
+/* the one notice about a misconfigured brain, kept at the top of the list */
+.jd-pinned {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+.jd-failed-tag {
+  display: block;
+  font-size: 12px;
+  color: #ff8b96;
+  margin-top: 2px;
+}
+/* intermediate text of a turn: a Jarbas bubble, dimmed */
+.jd-msg.jb.jd-partial {
+  opacity: 0.7;
+  border-style: dashed;
+}
+.jd-count {
+  font-size: 12px;
+  color: #8aa0b8;
+}
+.jd-count.jd-over {
+  color: #ff8b96;
+}
+.jd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jd-reactor svg,
+  .jd-reactor .jd-r-spin,
+  .jd-reactor .jd-r-wave,
+  .jd-reactor-stage,
+  .jd-reactor-stage *,
+  .jd-dock[data-stage],
+  .jd-float *,
+  .jd-panel {
+    animation: none !important;
+    transition: none !important;
+  }
+  .jd-panel.is-closing {
+    display: none;
+  }
+  .jd-toggle {
+    transition: none;
+  }
+}
+
+/* history (Plan 3M-1): search, deletion menu, dividers with collapsed summaries, older pages, search hits */
+.jd-search { flex: 1; min-width: 120px; }
+.jd-search-input { width: 100%; min-height: 28px; background: #0b1420; color: #e6edf5; border: 1px solid #23384f; border-radius: 6px; padding: 3px 8px; }
+.jd-menu { position: absolute; right: 12px; top: 40px; z-index: 5; background: #0d1521; border: 1px solid #23384f; border-radius: 8px; padding: 4px; }
+.jd-menu button { background: none; border: 0; color: #e6edf5; text-align: left; padding: 6px 10px; cursor: pointer; }
+.jd-menu button:disabled { opacity: 0.4; cursor: default; }
+.jd-head-confirm { flex-basis: 100%; flex-wrap: wrap; }
+.jd-divider { margin: 10px 0; font-size: 12px; color: #8aa0b8; }
+.jd-divider-line { border: 0; border-top: 1px solid #23384f; margin: 0 0 6px; }
+.jd-divider-summary summary { cursor: pointer; }
+.jd-summary-text { white-space: pre-wrap; margin-top: 4px; color: #b9c7d6; }
+.jd-muted { font-style: italic; color: var(--j-text-3, #8aa0b8); }
+.jd-older { text-align: center; padding: 6px; font-size: 12px; color: #8aa0b8; }
+.jd-results-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.jd-hit { padding: 6px 0; border-bottom: 1px solid #172536; }
+.jd-hit-meta { font-size: 12px; color: #8aa0b8; }
+.jd-hit-text { white-space: pre-wrap; }
+.jd-menu-items { display: flex; flex-direction: column; }
+.jd-menu-note { margin: 4px 0 0; padding: 6px 8px; max-width: 280px; font-size: 12px; line-height: 1.35; color: #8aa0b8; border-top: 1px solid #1b2a3d; }
+
+.jd-msg.jb code,
+.jd-cap-jarbas code,
+.jd-summary-text code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.92em;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.jd-close { min-width: 28px; }

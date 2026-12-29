@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Jarbas app icon: a flat calico cat (head and shoulders) in a black tank top, on teal. Hand-written, simple shapes. -->
+  <defs>
+    <clipPath id="head">
+      <ellipse cx="256" cy="268" rx="150" ry="126"/>
+    </clipPath>
+    <clipPath id="eyeL">
+      <ellipse cx="196" cy="266" rx="32" ry="27"/>
+    </clipPath>
+    <clipPath id="eyeR">
+      <ellipse cx="316" cy="266" rx="32" ry="27"/>
+    </clipPath>
+  </defs>
+
+  <!-- background -->
+  <rect width="512" height="512" rx="96" fill="#1ABC9C"/>
+
+  <!-- shoulders (white fur) -->
+  <path d="M84 512 C92 450 130 418 190 408 L322 408 C382 418 420 450 428 512 Z" fill="#F7F7F2" stroke="#161616" stroke-width="6" stroke-linejoin="round"/>
+  <!-- black tank top: two straps and a scooped neckline -->
+  <path d="M150 512 L160 430 L188 422 L196 448 C214 482 298 482 316 448 L324 422 L352 430 L362 512 Z" fill="#141414"/>
+
+  <!-- ears -->
+  <path d="M116 222 L134 82 L226 160 Z" fill="#141414" stroke="#161616" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M396 222 L378 82 L286 160 Z" fill="#E67E22" stroke="#161616" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M140 186 L148 116 L196 158 Z" fill="#4A3A3F"/>
+  <path d="M372 186 L364 116 L316 158 Z" fill="#F5A3B5"/>
+
+  <!-- head with the calico patches -->
+  <ellipse cx="256" cy="268" rx="150" ry="126" fill="#F7F7F2"/>
+  <g clip-path="url(#head)">
+    <ellipse cx="168" cy="210" rx="100" ry="88" fill="#141414"/>
+    <ellipse cx="350" cy="204" rx="96" ry="80" fill="#E67E22"/>
+  </g>
+  <ellipse cx="256" cy="268" rx="150" ry="126" fill="none" stroke="#161616" stroke-width="6"/>
+
+  <!-- earring on the left ear -->
+  <circle cx="128" cy="206" r="13" fill="none" stroke="#F4D03F" stroke-width="7"/>
+
+  <!-- eyes: yellow (left) and green (right), half-lidded -->
+  <ellipse cx="196" cy="266" rx="32" ry="27" fill="#F4D03F"/>
+  <ellipse cx="316" cy="266" rx="32" ry="27" fill="#2ECC71"/>
+  <ellipse cx="200" cy="270" rx="8" ry="18" fill="#111"/>
+  <ellipse cx="320" cy="270" rx="8" ry="18" fill="#111"/>
+  <rect x="160" y="236" width="72" height="22" fill="#141414" clip-path="url(#eyeL)"/>
+  <rect x="280" y="236" width="72" height="22" fill="#E67E22" clip-path="url(#eyeR)"/>
+  <path d="M164 258 L228 258" stroke="#161616" stroke-width="6" stroke-linecap="round"/>
+  <path d="M284 258 L348 258" stroke="#161616" stroke-width="6" stroke-linecap="round"/>
+  <ellipse cx="196" cy="266" rx="32" ry="27" fill="none" stroke="#161616" stroke-width="5"/>
+  <ellipse cx="316" cy="266" rx="32" ry="27" fill="none" stroke="#161616" stroke-width="5"/>
+
+  <!-- pink nose and a flat, unimpressed mouth -->
+  <path d="M240 304 L272 304 L256 322 Z" fill="#F5A3B5" stroke="#161616" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M256 322 L256 334 M236 340 L276 340" stroke="#161616" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- whiskers -->
+  <path d="M150 318 L82 306 M150 332 L84 340 M362 318 L430 306 M362 332 L428 340" stroke="#161616" stroke-width="4" stroke-linecap="round"/>
+</svg>

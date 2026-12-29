@@ -1,0 +1,13 @@
+{
+  "presets": [
+    {
+      "id": "google-agenda",
+      "label": "Google Agenda e Gmail (só leitura)",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["workspace-mcp==2.8.0", "--tools", "gmail", "calendar", "--read-only"],
+      "url": "",
+      "envNames": ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"]
+    }
+  ]
+}

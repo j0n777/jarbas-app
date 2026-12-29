@@ -1,0 +1,32 @@
+.jm-proposal { border: 1px solid #6b4f12; background: rgba(245, 185, 66, 0.07); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.jm-proposal.is-aprovada { border-color: #2f7d5b; }
+.jm-proposal.is-recusada, .jm-proposal.is-expirada { opacity: 0.7; }
+.jm-head { display: flex; justify-content: space-between; font-weight: 600; color: #f5b942; margin-bottom: 4px; }
+.jm-reason, .jm-source { font-size: 12px; color: #8aa0b8; }
+.jm-untrusted { font-size: 12px; font-weight: 600; color: #ffb26b; margin: 4px 0; }
+.jm-ops { max-height: 180px; overflow: auto; margin: 6px 0; }
+.jm-op { padding: 4px 0; border-top: 1px dashed #23384f; }
+.jm-op-kind { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #8aa0b8; }
+.jm-old { display: block; color: #ff8f8f; }
+.jm-new { color: #e6edf5; }
+.jm-outcome { font-weight: 400; }
+.jm-usage { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 12px; color: #8aa0b8; }
+.jm-usage-bar { height: 6px; border-radius: 3px; background: #13202e; overflow: hidden; }
+.jm-usage-fill { height: 100%; background: #3ddc97; }
+.jm-section h3 { font-size: 13px; margin: 12px 0 4px; color: #b9c7d6; }
+.jm-list, .jm-history { list-style: none; margin: 0; padding: 0; }
+.jm-item { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #172536; }
+.jm-text { flex: 1; overflow-wrap: anywhere; }
+.jm-id, .jm-meta, .jm-count { font-size: 11px; color: #8aa0b8; }
+.jm-add, .jm-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.jm-add input, .jm-edit input { flex: 1; min-width: 200px; }
+.jm-warning { color: #f5b942; font-size: 12px; }
+.jm-error { color: #ff5f57; font-size: 12px; }
+.jm-saved { color: #3ddc97; font-size: 12px; }
+.jm-soul { width: 100%; box-sizing: border-box; min-height: 220px; }
+.jm-note { font-size: 12px; color: #8aa0b8; }
+.jm-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* Front 3: the "Guardei: … — Desfazer" toast of a memory the Jarbas saved on its own */
+.jm-toasts { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.jm-toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(120, 200, 160, 0.14); font-size: 12px; }

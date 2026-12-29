@@ -1,0 +1,38 @@
+/* Autonomia, Cérebro (Modelo local) and Ajuda. Values come from ui/tokens.css. */
+
+/* Autonomia: one card per level */
+.ja-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.jdlg .ja-level { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; font: inherit; text-align: left; color: var(--j-text); background: var(--j-raised); border: 1px solid var(--j-line); border-radius: var(--j-r-m); cursor: pointer; transition: border-color 0.12s ease, background-color 0.12s ease; }
+.jdlg .ja-level:hover:not(:disabled) { border-color: var(--j-line-strong); background: var(--j-hover); }
+.jdlg .ja-level[aria-pressed='true'] { border-color: var(--j-accent); background: var(--j-accent-soft); box-shadow: inset 0 0 0 1px var(--j-accent); }
+.ja-level-name { font-weight: 600; }
+.ja-level-text { font-size: var(--j-fs-m); line-height: 1.45; color: var(--j-text-2); }
+.jdlg .ja-risk { gap: 10px; padding: 12px 14px; font-size: var(--j-fs-m); line-height: 1.45; color: var(--j-warn); background: var(--j-warn-bg); border-color: var(--j-warn-line); }
+.ja-risk ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.jdlg .ja-risk .jdlg-hint { color: var(--j-text-2); }
+.jdlg .ja-note { font-size: var(--j-fs-m); color: var(--j-text-2); }
+@media (prefers-reduced-motion: reduce) { .jdlg .ja-level { transition: none; } }
+@media (max-width: 520px) { .ja-levels { grid-template-columns: 1fr; } }
+
+/* Cérebro */
+.jb-section > .jdlg-more > summary { font-size: var(--j-fs-l); }
+.jb-test { display: flex; align-items: flex-start; gap: 10px; }
+.jb-test > .jdlg-btn { flex: none; }
+.jb-test-result { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 6px; }
+.jb-test-result:empty { display: none; }
+
+/* Ajuda: the list in two columns, and a page as readable text */
+.jdlg .jhelp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.jhelp-list li { display: flex; min-width: 0; }
+.jhelp-list .jhelp-sum,
+.jhelp-list .jhelp-where { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.jhelp-list .jhelp-where { -webkit-line-clamp: 1; margin-top: auto; padding-top: 2px; color: var(--j-text-3); }
+.jdlg .jhelp-page { display: flex; flex-direction: column; gap: 10px; font-size: var(--j-fs-l); line-height: 1.55; overflow-wrap: anywhere; }
+.jhelp-page h3 { margin: 8px 0 0; font-size: 15px; font-weight: 600; color: var(--j-text); }
+.jhelp-page h4 { margin: 4px 0 0; font-size: var(--j-fs-l); font-weight: 600; color: var(--j-text-2); }
+.jhelp-page > :first-child { margin-top: 0; }
+.jhelp-page ul, .jhelp-page ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.jhelp-page li > ul, .jhelp-page li > ol { margin-top: 4px; }
+.jhelp-page code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: var(--j-fs-s); padding: 1px 4px; background: var(--j-bg); border: 1px solid var(--j-line); border-radius: var(--j-r-s); }
+.jhelp-page table { border-collapse: collapse; font-size: var(--j-fs-m); }
+.jhelp-page th, .jhelp-page td { border: 1px solid var(--j-line); padding: 5px 8px; text-align: left; vertical-align: top; }

@@ -1,0 +1,303 @@
+/*
+ * The centre stage's big JARVIS reactor (StageReactor.tsx) and the caption under it. The drawing is a 200 × 200 box
+ * centred on (100, 100); the colours come from the same --jd-* variables as the small reactor (error = red).
+ */
+.jd-dock[data-stage] .jd-toggle {
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-align: center;
+}
+.jd-reactor-stage {
+  position: relative;
+  display: block;
+  width: var(--jd-size);
+  height: var(--jd-size);
+  animation: jd-stage-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: width 0.3s ease, height 0.3s ease;
+}
+.jd-reactor-stage svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+@keyframes jd-stage-in {
+  from {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+}
+.jd-s-halo {
+  position: absolute;
+  inset: -22%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(42, 168, 255, 0.28) 0%, rgba(42, 168, 255, 0.1) 42%, transparent 68%);
+  pointer-events: none;
+}
+.jd-reactor-stage[data-state='error'] .jd-s-halo {
+  background: radial-gradient(circle, rgba(255, 59, 78, 0.28) 0%, rgba(255, 59, 78, 0.1) 42%, transparent 68%);
+}
+.jd-reactor-stage .jd-r-ring {
+  stroke-width: 4;
+  filter: drop-shadow(0 0 5px var(--jd-glow)) drop-shadow(0 0 14px var(--jd-glow));
+}
+.jd-reactor-stage .jd-r-core {
+  filter: drop-shadow(0 0 8px var(--jd-glow)) drop-shadow(0 0 22px var(--jd-glow));
+}
+.jd-s-tick {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 6;
+  stroke-dasharray: 1.1 7.1;
+  opacity: 0.75;
+}
+.jd-s-seg {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 96 36;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 3px var(--jd-glow));
+}
+.jd-s-hair {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 0.7;
+  opacity: 0.55;
+}
+.jd-s-dash {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 3;
+  stroke-dasharray: 11 5;
+  opacity: 0.6;
+}
+.jd-s-hexline {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  opacity: 0.7;
+}
+.jd-s-core-ring {
+  fill: none;
+  stroke: var(--jd-c);
+  stroke-width: 1.4;
+  opacity: 0.8;
+}
+.jd-reactor-stage .jd-r-spin,
+.jd-s-turn,
+.jd-s-wave,
+.jd-s-core,
+.jd-s-ring {
+  transform-origin: 100px 100px;
+  transform-box: view-box;
+}
+.jd-s-scan-arc {
+  stroke-width: 3.2;
+  stroke-dasharray: 120 364;
+  filter: drop-shadow(0 0 6px var(--jd-glow));
+}
+.jd-s-wave {
+  stroke-width: 1.6;
+}
+
+/* always turning, slowly */
+.jd-s-ticks {
+  animation: jd-spin 90s linear infinite;
+}
+.jd-s-arcs {
+  animation: jd-spin-rev 40s linear infinite;
+}
+.jd-s-inner {
+  animation: jd-spin 30s linear infinite;
+}
+.jd-s-hex {
+  animation: jd-spin-rev 50s linear infinite;
+}
+.jd-s-core {
+  animation: jd-core-breathe 3.6s ease-in-out infinite;
+}
+/* idle (the conversation is open, nobody is talking): dim */
+.jd-reactor-stage[data-state='idle'] svg {
+  opacity: 0.6;
+}
+.jd-reactor-stage[data-state='idle'] .jd-r-ring,
+.jd-reactor-stage[data-state='idle'] .jd-r-core {
+  filter: drop-shadow(0 0 4px var(--jd-glow));
+}
+/* listening: the core beats, the rings breathe and turn faster */
+.jd-reactor-stage[data-state='listening'] svg {
+  animation: none;
+}
+.jd-reactor-stage[data-state='listening'] .jd-s-core {
+  animation: jd-core-beat 0.9s ease-in-out infinite;
+}
+.jd-reactor-stage[data-state='listening'] .jd-s-ring {
+  animation: jd-ring-breathe 1.8s ease-in-out infinite;
+}
+.jd-reactor-stage[data-state='listening'] .jd-s-halo {
+  animation: jd-halo 1.8s ease-in-out infinite;
+}
+.jd-reactor-stage[data-state='listening'] .jd-s-ticks {
+  animation-duration: 40s;
+}
+.jd-reactor-stage[data-state='listening'] .jd-s-arcs {
+  animation-duration: 16s;
+}
+/* thinking: counter-rotating arcs at speed and the scanner sweeping the hairline ring */
+.jd-reactor-stage[data-state='thinking'] .jd-s-ticks {
+  animation-duration: 14s;
+  animation-direction: reverse;
+}
+.jd-reactor-stage[data-state='thinking'] .jd-s-arcs {
+  animation-duration: 3.6s;
+}
+.jd-reactor-stage[data-state='thinking'] .jd-s-inner {
+  animation-duration: 5s;
+  animation-direction: reverse;
+}
+.jd-reactor-stage[data-state='thinking'] .jd-s-hex {
+  animation-duration: 8s;
+  animation-direction: reverse;
+}
+.jd-reactor-stage[data-state='thinking'] .jd-r-spin {
+  animation: jd-spin 1.6s linear infinite;
+}
+.jd-reactor-stage[data-state='thinking'] .jd-s-core {
+  animation-duration: 1.2s;
+}
+/* speaking: ripples out of the ring, the core pulsing like a voice */
+.jd-reactor-stage[data-state='speaking'] .jd-s-wave {
+  animation: jd-wave-stage 2.4s ease-out infinite;
+}
+.jd-reactor-stage[data-state='speaking'] .jd-r-wave2 {
+  animation-delay: 0.8s;
+}
+.jd-reactor-stage[data-state='speaking'] .jd-s-wave3 {
+  animation-delay: 1.6s;
+}
+.jd-reactor-stage[data-state='speaking'] .jd-s-core {
+  animation: jd-core-voice 0.55s ease-in-out infinite;
+}
+.jd-reactor-stage[data-state='speaking'] .jd-s-arcs {
+  animation-duration: 12s;
+}
+/* error: red (the variables), slow and steady */
+.jd-reactor-stage[data-state='error'] .jd-s-core {
+  animation: jd-core-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes jd-spin-rev {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes jd-core-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+@keyframes jd-core-beat {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.8;
+  }
+  35% {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+}
+@keyframes jd-core-voice {
+  0%,
+  100% {
+    transform: scale(0.9);
+  }
+  30% {
+    transform: scale(1.25);
+  }
+  60% {
+    transform: scale(1);
+  }
+  80% {
+    transform: scale(1.12);
+  }
+}
+@keyframes jd-ring-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+@keyframes jd-halo {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+@keyframes jd-wave-stage {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+/* the caption under the big reactor: centred, may take a few lines */
+.jd-dock[data-stage] .jd-cap {
+  flex: none;
+  width: 100%;
+  align-items: center;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+}
+.jd-dock[data-stage] .jd-cap-lbl {
+  font-size: 12px;
+  letter-spacing: 3px;
+}
+.jd-dock[data-stage] .jd-cap-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.jd-dock[data-stage] .jd-stop-speaking {
+  margin-top: 6px;
+}
+
+/* over session windows there is no veil: the caption carries its own background */
+.jd-root[data-compact] .jd-dock[data-stage] .jd-cap-line {
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: rgba(8, 15, 26, 0.92);
+  -webkit-line-clamp: 2;
+}
+.jd-root[data-compact] .jd-dock[data-stage] .jd-cap-line:empty {
+  display: none;
+}

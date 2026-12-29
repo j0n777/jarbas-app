@@ -1,0 +1,336 @@
+/* Notification island (Dynamic-Island style), top centre. Colours from the approved mockup (full-screen.html). */
+
+.ji-island {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  /* one width, open or closed: nothing the person is about to click moves on hover */
+  width: min(500px, calc(100vw - 32px));
+  background: rgba(8, 12, 19, 0.94);
+  border: 1px solid #1d2c3e;
+  border-radius: 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  color: #c9dcee;
+  font-size: 12.5px;
+  user-select: none;
+  transition: border-radius 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.ji-island.has-attention { border-color: #5a4512; }
+/* A dialog's "Ver" banner lifts the island (and the waiting card) above the dialog's backdrop (z-index 100). */
+html[data-ji-raised] .ji-island { z-index: 200; }
+.ji-island.is-expanded {
+  border-radius: 18px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
+}
+
+.ji-compact {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 5px;
+}
+.ji-status { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; min-height: 30px; }
+.ji-tools { flex: none; display: flex; gap: 4px; }
+/* ＋ (Nova sessão) and ☰ (Menu): the same two buttons, in the same place, open or closed */
+.ji-action.ji-tool { flex: none; width: 30px; height: 30px; padding: 0; border-radius: 15px; justify-content: center; line-height: 1; font-size: 15px; }
+.ji-tool.jq-button > span:not(.jq-icon) { display: none; }
+
+.ji-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ji-pill:focus-visible,
+.ji-mini:focus-visible,
+.ji-btn:focus-visible,
+.ji-session:focus-visible,
+.ji-ask:focus-visible,
+.ji-action:focus-visible { outline: 2px solid #2f86c9; outline-offset: 1px; }
+
+.ji-count.is-running { color: #79c5ff; }
+.ji-count.is-waiting { color: #ffcf6b; }
+.ji-count.is-idle { color: #6fe39a; }
+.ji-count.is-none { color: #8aa0b8; }
+.ji-sep { color: #3d5470; }
+
+.ji-attn {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5b942;
+  box-shadow: 0 0 8px #f5b942;
+  animation: ji-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ji-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.75); }
+}
+
+.ji-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 14px;
+  border: 1px solid #23384f;
+  background: #101a27;
+  color: #c9dcee;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ji-mini:hover { border-color: #2f86c9; color: #dff3ff; }
+.ji-mini-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- expanded panel ---- */
+.ji-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 10px 10px;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  user-select: text;
+  animation: ji-open 180ms ease-out;
+}
+@keyframes ji-open {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.ji-section-title { font-size: 12px; font-weight: 600; color: var(--j-text-3, #8aa0b8); margin: 2px 2px 4px; }
+
+.ji-approvals, .ji-asks { display: flex; flex-direction: column; gap: 6px; }
+
+.ji-approval {
+  background: #17120a;
+  border: 1px solid #6b4d10;
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: #ffe1a0;
+}
+.ji-approval.is-approved { background: #0c1d14; border-color: #1f5a37; color: #bff3d3; }
+.ji-approval.is-rejected { background: #1d0d10; border-color: #5a1f28; color: #ffc4cb; }
+.ji-approval.is-expired { background: #12161c; border-color: #2a3442; color: #8aa0b8; }
+.ji-approval-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #e6b24a;
+  margin-bottom: 4px;
+}
+.ji-expiry { color: #b8954a; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.ji-outcome { text-transform: none; letter-spacing: 0; font-weight: 700; }
+.ji-outcome.is-approved { color: #5ff0a0; }
+.ji-outcome.is-rejected { color: #ff8b96; }
+.ji-outcome.is-expired { color: #8aa0b8; }
+.ji-approval-what { margin-bottom: 4px; }
+.ji-code {
+  background: #0b0904;
+  border: 1px solid #3b2c0c;
+  border-radius: 6px;
+  padding: 5px 7px;
+  margin: 4px 0 6px;
+  color: #fff;
+  font: 12px/1.45 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.ji-body { white-space: break-spaces; user-select: text; cursor: text; }
+.ji-body-count { font-size: 12px; color: #8aa0b8; margin: -2px 0 6px; }
+.ji-code-line { padding-left: 2ch; text-indent: -2ch; } /* wrapped continuation lines hang under the text, not the prefix */
+.ji-scroll-hint { font-size: 12px; color: #e6b24a; margin: -2px 0 6px; }
+.ji-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.ji-error { color: #ff8b96; margin-bottom: 6px; }
+.ji-approval-buttons { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ji-btn {
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 3px 12px;
+  font: 600 12px/1.4 inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.ji-btn:disabled { opacity: 0.5; cursor: default; }
+.ji-yes { background: #123b25; color: #5ff0a0; border-color: #1f5a37; }
+.ji-yes:hover:not(:disabled) { background: #17502f; }
+.ji-no { background: #3b1218; color: #ff8b96; border-color: #5a1f28; }
+.ji-no:hover:not(:disabled) { background: #501820; }
+.ji-hint { font-size: 12px; color: #b9ad8a; }
+.ji-always { background: #0f2a3d; color: #79c5ff; border-color: #244a6e; }
+.ji-always:hover:not(:disabled) { background: #14364f; }
+.ji-untrusted { font-size: 12px; color: #b8954a; margin: 2px 0 0; }
+.ji-learn { font-size: 12px; color: #b9ad8a; margin: -2px 0 6px; overflow-wrap: anywhere; }
+.ji-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #0b1624;
+  border: 1px solid #244a6e;
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: #cfe6ff;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ji-suggest-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.ji-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  background: #0b1624;
+  border: 1px solid #244a6e;
+  border-radius: 10px;
+  padding: 7px 10px;
+  color: #bfe2ff;
+  font: inherit;
+  cursor: pointer;
+}
+.ji-ask:hover { border-color: #2f86c9; }
+.ji-ask-head { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #6fb8f0; }
+
+.ji-sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ji-session {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ji-session:hover { background: #122033; }
+.ji-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ji-dot.tone-busy { background: #79c5ff; }
+.ji-dot.tone-wait { background: #ffcf6b; }
+.ji-dot.tone-idle { background: #6fe39a; }
+.ji-dot.tone-off { background: #5d6f84; }
+.ji-dot.tone-error { background: #ff8b96; }
+.ji-session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dbe9f6; }
+.ji-session-preset { color: var(--j-text-3, #8aa0b8); font-size: 12px; }
+.ji-session-min { color: #8aa0b8; font-size: 12px; font-style: italic; }
+.ji-empty { color: var(--j-text-3, #8aa0b8); padding: 4px 8px; }
+
+.jq-anchor { position: relative; display: flex; }
+.ji-menu-btn[aria-expanded='true'] { border-color: #2f86c9; color: #dff3ff; }
+/* right under the top row, over whatever the island shows below it */
+.ji-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; }
+.ji-menu.is-up { top: auto; bottom: calc(100% + 8px); }
+.ji-action {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  white-space: nowrap;
+  border: 1px solid #23384f;
+  border-radius: 8px;
+  background: #0f1a28;
+  color: #a9c7e0;
+  padding: 5px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.ji-action:hover { border-color: #2f86c9; color: #dff3ff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ji-island { transition: none; }
+  .ji-attn { animation: none; }
+  .ji-panel { animation: none; }
+}
+
+.ji-paired {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #8a5a1a;
+  border-radius: 10px;
+  background: #2a1d0c;
+  color: #ffe1a0;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.ji-paired-text { flex: 1; }
+.ji-paired .ji-action { flex: 0 0 auto; }
+
+/* ---- tasks (3M-2) ---- */
+.ji-taskpill {
+  min-height: 28px;
+  border: 1px solid #23384f;
+  background: rgba(13, 21, 33, 0.92);
+  color: #9fb3c8;
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ji-taskpill.is-waiting { color: #ffcf6b; border-color: #5a4310; }
+.ji-tasks { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ji-task {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  text-align: left;
+  border: 1px solid #16243a;
+  background: #0f1928;
+  color: #c9d6e3;
+  border-radius: 8px;
+  padding: 5px 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ji-task-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ji-task-status, .ji-task-place { color: var(--j-text-3, #8aa0b8); font-size: 12px; }
+.ji-task-waiting { font-size: 12px; padding: 0 6px; border-radius: 7px; background: #3a2a08; color: #ffcf6b; }
+.ji-stale { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.ji-stale-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: #c9d6e3; }
+.ji-stale-row .ji-action { flex: 0 0 auto; }
+.ji-stale-row .ji-error { flex-basis: 100%; margin-bottom: 0; }
+.ji-autonomy {
+  min-height: 28px;
+  border: 1px solid #23384f;
+  background: rgba(13, 21, 33, 0.92);
+  color: #9fb3c8;
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ji-autonomy.lvl-automatico { color: #f5d48a; border-color: #5a4512; }
+.ji-autonomy.lvl-autonomo_total,
+.ji-autonomy.has-total { color: #ff9a8f; border-color: #7a2a24; }
+.ji-autonomy.has-above:not(.has-total) { color: #f5d48a; border-color: #5a4512; }
+.ji-risk { margin: 4px 0; padding: 4px 8px; border-radius: 6px; background: #3a0f0f; color: #ff9a8f; border: 1px solid #7a2a24; font-size: 12px; }
+.ji-risk-title { font-weight: 700; }
+.ji-risk-line { margin-top: 2px; color: #ffc4bd; }
+.ji-risk-line b { color: #ff9a8f; font-weight: 600; }
+/* the brain's own words: visibly apart from the red risk box, which only the classifier writes */
+.ji-objective { margin: 4px 0; font-size: 12px; color: #c9c2ad; overflow-wrap: anywhere; }
+.ji-objective b { color: #f5d48a; font-weight: 600; }
+.ji-folder { font-size: 12px; color: #b9ad8a; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ji-folder span { color: #b9ad8a; }

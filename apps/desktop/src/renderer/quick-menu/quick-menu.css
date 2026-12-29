@@ -1,0 +1,63 @@
+/* The "Menu" popover shared by the island and the system-mode dock: the quick actions, grouped, in the island's dark style. */
+.jq-button { display: inline-flex; align-items: center; gap: 6px; }
+.jq-icon { font-size: 13px; line-height: 1; }
+.jq-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 232px;
+  box-sizing: border-box;
+  padding: 6px;
+  background: #080c13;
+  border: 1px solid #1d2c3e;
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  color: #c9dcee;
+  font-size: 13px;
+  user-select: none;
+  overflow-y: auto; /* capped to the room it has (MenuPopover fit): it scrolls itself, never the page */
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  animation: jq-open 140ms ease-out;
+}
+@keyframes jq-open {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.jq-group { display: flex; flex-direction: column; flex: none; }
+.jq-group + .jq-group { border-top: 1px solid #16243a; padding-top: 4px; }
+/* over the canvas: two columns, so every screen is in sight without scrolling */
+.jq-menu.is-wide { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; width: 460px; max-width: calc(100vw - 16px); padding: 10px; border-radius: 16px; }
+.jq-menu.is-wide .jq-group { border: 0; padding: 0 0 8px; }
+.jq-menu.is-wide .jq-build { grid-column: 1 / -1; }
+.jq-column { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.jq-build { font-size: 12px; color: #7f95ac; padding: 6px 8px 2px; border-top: 1px solid rgba(111, 142, 168, 0.18); margin-top: 4px; user-select: text; }
+.jq-heading { font-size: 12px; font-weight: 600; color: #7f9cb8; padding: 4px 8px 2px; }
+.jq-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  width: 100%;
+  min-height: 32px;
+  text-align: left;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #dbe9f6;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.jq-item-icon { flex: none; color: #6fa8cc; }
+.jq-item:hover .jq-item-icon, .jq-item:focus-visible .jq-item-icon { color: #38bdf8; }
+.jq-label { flex: 1; min-width: 0; }
+.jq-badge { font-size: 12px; padding: 1px 6px; border-radius: 8px; background: #2a1d0c; border: 1px solid #5a4310; color: #ffcf6b; }
+.jq-item:hover, .jq-item:focus-visible { background: #122033; color: #dff3ff; }
+.jq-item:focus-visible { outline: 2px solid #2f86c9; outline-offset: -2px; }
+/* leaving the app: apart from the rest, in the danger colour */
+.jq-item.jq-quit { position: relative; margin-top: 9px; color: var(--j-danger, #ffb4ab); }
+.jq-item.jq-quit::before { content: ''; position: absolute; left: 0; right: 0; top: -5px; border-top: 1px solid #2b425c; }
+.jq-quit .jq-item-icon { color: inherit; }
+@media (prefers-reduced-motion: reduce) { .jq-menu { animation: none; } }

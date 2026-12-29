@@ -1,0 +1,14 @@
+/* A session window's page (Plan 3E): the strip and the terminal fill the native window. */
+html, body, #root { height: 100%; margin: 0; }
+body { background: #0c131d; color: #c9d4e3; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 13px; overflow: hidden; }
+.jsp-root { display: flex; flex-direction: column; height: 100%; position: relative; }
+.jsp-bar { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; background: #0d1521; border-bottom: 1px solid #1d2c3e; flex: none; }
+.jsp-spacer { flex: 1; }
+.jsp-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.jsp-body .jw-term { flex: 1; min-height: 0; }
+.jsp-note { padding: 24px; color: #8aa0b8; }
+.jsp-conn { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 14px; background: rgba(13, 21, 33, 0.92); border: 1px solid #23384f; pointer-events: none; }
+.jsp-conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #8aa0b8; }
+.jsp-conn-dot[data-state='error'] { background: #ff5f57; }
+.jsp-conn-dot[data-state='reconnecting'], .jsp-conn-dot[data-state='pairing'] { background: #f5b942; }
+.jsp-conn-detail { color: #6f8aa3; }

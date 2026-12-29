@@ -1,0 +1,56 @@
+/* The dock window's page (Plan 3E): a dark bar sized by its content; the cards drop below it. */
+html, body { margin: 0; background: transparent; }
+body { color: #c9dcee; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 13px; overflow: hidden; }
+/*
+ * The root is as wide as its content but never wider than the window. DockApp reports the intrinsic size (the bar's
+ * scrollWidth, overflow included), so the window is never locked at its first width.
+ */
+.jk-root { display: inline-flex; flex-direction: column; align-items: stretch; width: max-content; max-width: 100vw; }
+.jk-bar > * { flex-shrink: 0; }
+.jk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px 0 6px;
+  box-sizing: border-box;
+  background: rgba(8, 12, 19, 0.96);
+  border: 1px solid #1d2c3e;
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  -webkit-app-region: no-drag;
+  white-space: nowrap;
+}
+.jk-bar button, .jk-bar [data-ui='mic'] { -webkit-app-region: no-drag; }
+.jk-pill { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer; position: relative; padding: 4px 6px; min-height: 30px; }
+.jk-pill[aria-disabled='true'] { cursor: default; }
+.jk-attn { width: 8px; height: 8px; border-radius: 50%; background: #f5b942; box-shadow: 0 0 8px #f5b942; animation: ji-pulse 1.2s ease-in-out infinite; }
+.jk-conn { display: inline-flex; align-items: center; gap: 8px; color: #8aa0b8; }
+.jk-conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #8aa0b8; }
+.jk-conn-dot[data-state='error'] { background: #ff5f57; }
+.jk-conn-dot[data-state='reconnecting'], .jk-conn-dot[data-state='pairing'] { background: #f5b942; }
+.jk-conn-detail { color: var(--j-text-3, #8aa0b8); }
+.jk-action { min-height: 30px; padding: 4px 10px; background: #0f1a28; color: #c9dcee; border: 1px solid #23384f; border-radius: 8px; font: inherit; cursor: pointer; }
+.jk-action:hover { background: #16273b; }
+.jk-action:focus-visible { outline: 2px solid #2f86c9; outline-offset: 1px; }
+.jk-primary { margin-left: 6px; background: #12324d; border-color: #2f86c9; color: #dff3ff; font-weight: 600; }
+.jk-primary:hover { background: #17405f; }
+.jk-menu-btn[aria-expanded='true'] { border-color: #2f86c9; color: #dff3ff; }
+/*
+ * The Menu drops below the bar in the flow (the window is only as tall as its content: an overlay would be clipped),
+ * right-aligned under its button; like the cards it never widens the root, and DockApp counts its height.
+ */
+.jk-menu-area { display: flex; justify-content: flex-end; width: 0; min-width: 100%; padding: 6px 6px 0 0; box-sizing: border-box; }
+/*
+ * The cards stretch to the bar's width (width 0 + min-width 100%: they never widen the root, so no empty strip) and
+ * scroll past the viewport's height; DockApp reports their full scrollHeight so the window grows up to the clamp.
+ */
+.jk-cards { display: flex; flex-direction: column; gap: 8px; width: 0; min-width: 100%; max-height: calc(100vh - 44px - var(--jk-menu-h, 0px)); overflow-y: auto; padding: 8px; box-sizing: border-box; background: rgba(8, 12, 19, 0.96); border: 1px solid #1d2c3e; border-top: 0; border-radius: 0 0 14px 14px; }
+@media (prefers-reduced-motion: reduce) { .jk-attn { animation: none; } }
+/* The "Computador" bar (pc_state): in the flow under the bar, so the window grows while it is shown. */
+.jk-pc { display: flex; align-items: center; gap: 8px; padding: 6px 10px; box-sizing: border-box; width: 0; min-width: 100%; background: rgba(8, 12, 19, 0.96); border: 1px solid #1d2c3e; border-top: 0; border-radius: 0 0 14px 14px; font-size: 12px; color: #c9dcee; }
+.jk-pc-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jk-pc-confirm { border-color: #6b2230; padding: 8px 10px; font-size: 13px; }
+.jk-pc-danger { background: #3b1218; border-color: #6b2230; color: #ff8b96; font-weight: 600; }
+.jk-pc-danger:hover { background: #4d1820; }

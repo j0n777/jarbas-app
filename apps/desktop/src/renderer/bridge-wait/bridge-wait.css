@@ -1,0 +1,20 @@
+/* "Esperando o Hermes…": in the island, under the system mode's bar and under the HUD's core. */
+.bw { display: flex; flex-direction: column; gap: 4px; padding: 5px 10px; box-sizing: border-box; font-size: 12px; color: #c9dcee; }
+.bw-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.bw-text { min-width: 0; overflow-wrap: anywhere; }
+.bw-secs { flex: none; color: #8aa0b8; font-variant-numeric: tabular-nums; }
+.bw-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2f86c9; box-shadow: 0 0 8px #2f86c9; animation: bw-pulse 1.4s ease-in-out infinite; }
+.bw-cancel { flex: none; padding: 2px 8px; background: #0f1a28; color: #c9dcee; border: 1px solid #23384f; border-radius: 8px; font: inherit; cursor: pointer; }
+.bw-cancel:hover { background: #16273b; }
+.bw-cancel:focus-visible { outline: 2px solid #2f86c9; outline-offset: 1px; }
+.bw-cancel:disabled { opacity: 0.5; cursor: default; }
+.bw-error { color: #ff8b96; }
+.bw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+/* under the dock's bar: its own box, never widening the bar */
+.jk-root > .bw { width: 0; min-width: 100%; background: rgba(8, 12, 19, 0.96); border: 1px solid #1d2c3e; border-top: 0; border-radius: 0 0 14px 14px; }
+@keyframes bw-pulse {
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bw-dot { animation: none; }
+}

@@ -1,0 +1,484 @@
+/* Canvas and macOS-style session windows. Colours from the approved mockup (full-screen.html). */
+
+.jc-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #060a10;
+  /* Lote F: content areas (chat messages, cards, dialog text) are selectable and copyable; only the chrome opts out below. */
+  user-select: text;
+  touch-action: none;
+  /* one thin dark scrollbar everywhere (the terminal draws its own) */
+  scrollbar-width: thin;
+  scrollbar-color: #2a4058 transparent;
+}
+.jc-grid,
+.jc-world,
+.jw,
+.jt-frame,
+.jc-mode,
+.jc-arrange,
+.jc-empty,
+.jd-dock,
+.jc-canvas button {
+  user-select: none;
+}
+.jw input,
+.jw textarea {
+  user-select: text;
+}
+.jc-canvas.space-pan,
+.jc-canvas.space-pan * { cursor: grab !important; }
+.jc-canvas.is-panning,
+.jc-canvas.is-panning * { cursor: grabbing !important; }
+
+.jc-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(#17293e 1.1px, transparent 1.2px);
+  background-size: 18px 18px;
+  pointer-events: none;
+}
+
+/* The single transformed layer: pan/zoom never re-renders React. */
+.jc-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+/* Maximized windows stay in the world layer, pinned to the screen by usePanZoom (inverse scale). */
+.jw.is-max { transform-origin: 0 0; }
+
+/* ---- window ---- */
+.jw {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: #0c131d;
+  border: 1px solid #22344a;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  contain: layout paint;
+  box-sizing: border-box;
+}
+.jw.is-focused {
+  border-color: #2f86c9;
+  box-shadow: 0 0 0 1px #2f86c9, 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+.jw.is-dragging { opacity: 0.96; }
+
+.jw-bar {
+  flex: none;
+  height: 28px;
+  background: linear-gradient(#1a2433, #131b27);
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  color: #a9b8c8;
+  font-size: 12px;
+  cursor: default;
+  position: relative;
+}
+.jw-lights { display: flex; margin-left: -6px; z-index: 1; }
+.jw-light {
+  /* 9px dot inside a larger hit area */
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.jw-light::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.jw-light:hover::after { filter: brightness(1.25); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.jw-light:focus-visible { outline: 2px solid #5fd0ff; outline-offset: 0; border-radius: 50%; }
+.jw-red { --dot: #ff5f57; }
+.jw-yellow { --dot: #febc2e; }
+.jw-green { --dot: #28c840; }
+
+.jw-title {
+  position: absolute;
+  left: 84px;
+  right: 16px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+.jw-title-text { overflow: hidden; text-overflow: ellipsis; color: #c9d6e4; }
+/* Item 0: rename the session (the title strip is pointer-events: none; the pencil and the field opt back in) */
+.jw-rename { pointer-events: auto; flex: none; font: inherit; font-size: 13px; line-height: 1; color: var(--j-text-3, #8aa0b8); background: transparent; border: 0; border-radius: 4px; min-width: 24px; height: 24px; padding: 0 4px; cursor: pointer; }
+.jw-rename:hover, .jw-rename:focus-visible { color: #38d6ff; }
+.jw-rename:focus-visible { outline: 2px solid #5fd0ff; outline-offset: 1px; }
+.jw-rename-input { pointer-events: auto; width: min(320px, 60%); font: inherit; font-size: 12px; color: #e6edf5; background: #060a10; border: 1px solid #38d6ff; border-radius: 4px; padding: 1px 6px; }
+.jw-preset { color: var(--j-text-3, #8aa0b8); font-size: 12px; }
+.jw-worktree { color: #6fe39a; font-size: 12px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jw-worktree-ask { font-size: 12px; color: #c9d6e4; }
+/* under the title bar, over the terminal: wraps, never clipped */
+.jw-pop {
+  position: absolute;
+  top: 34px;
+  left: 8px;
+  right: 8px;
+  z-index: 6;
+  max-height: calc(100% - 42px);
+  overflow: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 40px 10px 12px;
+  background: #121c2a;
+  border: 1px solid #2b425c;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  color: #e6edf5;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.jw-pop .jw-btn { min-height: 28px; white-space: normal; }
+.jw-worktree-error { color: #ffb3ba; }
+.jw-pop-close { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #c9d6e4; cursor: pointer; }
+.jw-pop-close:hover, .jw-pop-close:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+.jw-title .jw-btn { pointer-events: auto; }
+.jw-origin { color: var(--j-text-3, #8aa0b8); font-size: 12px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.jw-badge { font-size: 12px; line-height: 1.4; padding: 1px 6px; border-radius: 7px; flex: none; }
+.tone-busy { background: #0d2b45; color: #79c5ff; }
+.tone-wait { background: #3a2a08; color: #ffcf6b; }
+.tone-idle { background: #0f2e1b; color: #6fe39a; }
+.tone-off { background: #1a2230; color: #8aa0b8; }
+.tone-error { background: #3b1218; color: #ff8b96; }
+
+.jw-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  padding: 6px 4px 4px 8px;
+  user-select: text;
+}
+.jw-term { width: 100%; height: 100%; }
+.jw-term .xterm { height: 100%; }
+.jw-term .xterm-viewport { background-color: #0c131d !important; scrollbar-width: none; }
+/* xterm draws its own scrollbar; the native one of the viewport would peek out in a corner */
+.jw-term .xterm-viewport::-webkit-scrollbar { display: none; }
+
+.jw-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+  z-index: 2;
+}
+.jw-resize::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #2a4058;
+  border-bottom: 2px solid #2a4058;
+}
+
+/* ---- input error (e.g. a paste the daemon refused) ---- */
+.jw-error {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  background: #3b1218;
+  border: 1px solid #6b2230;
+  color: #ffb3bb;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* ---- stop confirmation popover (inside the window) ---- */
+.jw-confirm {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  z-index: 3;
+  background: #17120a;
+  border: 1px solid #6b4d10;
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: #ffe1a0;
+  font-size: 13px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  max-width: calc(100% - 24px);
+  user-select: none;
+}
+.jw-confirm.jw-confirm-fixed {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  /* above the island (50), the maximized windows (2e6 + z) and the drop question (3e6) */
+  z-index: 3100000;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 24px));
+}
+.jw-confirm-text { margin-bottom: 8px; overflow-wrap: anywhere; }
+.jw-confirm-actions { display: flex; gap: 6px; }
+.jw-btn {
+  border: 1px solid #2a4058;
+  background: #13202f;
+  color: #cfe7ff;
+  border-radius: 5px;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.jw-btn-danger { background: #3b1218; border-color: #6b2230; color: #ff8b96; }
+.jw-btn:focus-visible { outline: 2px solid #5fd0ff; outline-offset: 1px; }
+
+/* ---- task frames (3M-2): behind the windows, geometry derived from them ---- */
+.jt-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed #2f4d6c;
+  border-radius: 14px;
+  background: rgba(19, 38, 60, 0.28);
+  pointer-events: none; /* the body pans the canvas; only the header is grabbed */
+}
+.jt-frame.status-a_fazer { border-color: #3aa7c9; }
+.jt-frame.status-em_andamento { border-color: #3ddc97; }
+.jt-frame.status-em_espera { border-color: #f5b942; }
+.jt-frame.status-concluida { border-color: #8d7cf0; border-style: solid; }
+.jt-frame.status-cancelada { border-color: #ff5f57; opacity: 0.7; }
+.jt-frame.is-waiting { box-shadow: 0 0 0 2px rgba(245, 185, 66, 0.55); }
+.jt-frame.is-dragging { opacity: 0.85; }
+.jt-frame-head {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 46px;
+  padding: 5px 12px;
+  box-sizing: border-box;
+  cursor: grab;
+  color: #c9d6e3;
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}
+.jt-frame-line { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.jt-frame-sub { color: #7d93aa; font-size: 12px; }
+.jt-frame-id { color: #5d7a93; font-size: 11px; }
+.jt-frame-title { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.jt-frame-tainted { flex: none; color: #d9a400; cursor: help; }
+.jt-frame-status { font-size: 11px; color: #9fb3c8; }
+.jt-frame-waiting { font-size: 11px; padding: 0 6px; border-radius: 7px; background: #3a2a08; color: #ffcf6b; }
+.jt-frame-summary { overflow: hidden; text-overflow: ellipsis; }
+.jt-drop {
+  position: absolute;
+  z-index: 3000000;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #0d1521;
+  border: 1px solid #2f86c9;
+  color: #e6edf5;
+  font-size: 13px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.jt-btn { padding: 4px 10px; border-radius: 6px; border: 1px solid #26517a; background: #13324f; color: #e6edf5; cursor: pointer; }
+.jt-btn.jt-primary { background: #1d5d8f; }
+.jt-btn:disabled { opacity: 0.6; cursor: default; }
+.jt-error { color: #ff8b96; flex-basis: 100%; }
+
+/* ---- Navegador pane: a window with an address bar and a <webview> ---- */
+.jb-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: #101826;
+  border-bottom: 1px solid #1c2b3d;
+}
+.jb-nav {
+  flex: none;
+  width: 26px;
+  height: 22px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  color: #a9b8c8;
+  background: #13202f;
+  border: 1px solid #2a4058;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.jb-nav:hover, .jb-nav:focus-visible { color: #38d6ff; }
+.jb-nav:focus-visible { outline: 2px solid #5fd0ff; outline-offset: 1px; }
+.jb-address {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 12px;
+  color: #e6edf5;
+  background: #060a10;
+  border: 1px solid #22344a;
+  border-radius: 5px;
+  padding: 2px 8px;
+}
+.jb-nav:disabled { opacity: 0.4; cursor: default; }
+.jb-zoom { width: 44px; font-size: 11px; }
+.jb-address:focus { border-color: #38d6ff; outline: none; }
+.jb-busy { animation: jb-pulse 1.4s ease-in-out infinite; }
+@keyframes jb-pulse { 50% { opacity: 0.55; } }
+.jb-confirm {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #17120a;
+  border-bottom: 1px solid #6b4d10;
+  color: #ffe1a0;
+  font-size: 12px;
+}
+.jb-confirm-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jb-body { padding: 0; background: #fff; }
+.jb-view { display: flex; width: 100%; height: 100%; }
+/* bottom left: how the windows are laid out (and, in Livre, "Organizar janelas") */
+.jc-layout {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.jc-mode,
+.jc-arrange {
+  min-height: 32px;
+  box-sizing: border-box;
+  font: 12px/1.4 system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(30, 30, 34, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+}
+.jc-mode { display: flex; align-items: center; gap: 2px; padding: 2px; }
+.jc-mode > span { padding: 0 8px; }
+.jc-mode button { min-height: 28px; padding: 0 12px; font: inherit; color: inherit; background: transparent; border: 0; border-radius: 999px; cursor: pointer; }
+.jc-mode button:hover { color: #fff; }
+.jc-mode button[aria-pressed='true'] { background: #13324f; color: #fff; box-shadow: inset 0 0 0 1px #2f86c9; }
+.jc-arrange { padding: 0 12px; cursor: pointer; }
+.jc-arrange:hover { color: #fff; border-color: rgba(255, 255, 255, 0.35); }
+.jc-mode button:focus-visible,
+.jc-arrange:focus-visible,
+.jc-empty-btn:focus-visible { outline: 2px solid #5fd0ff; outline-offset: 2px; }
+/* zoom of the canvas: bottom right, away from the mode switch */
+.jc-zoom {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: flex;
+  background: rgba(30, 30, 34, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.jc-zoom button {
+  min-width: 32px;
+  min-height: 30px;
+  padding: 4px 9px;
+  font: 12px/1.4 system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.7);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.jc-zoom .jc-zoom-pct { min-width: 46px; font-variant-numeric: tabular-nums; }
+.jc-zoom button:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.1); }
+.jc-zoom button:disabled { opacity: 0.35; cursor: default; }
+.jc-zoom button:focus-visible { outline: 2px solid #5fd0ff; outline-offset: -2px; border-radius: 999px; }
+/* empty canvas: a way forward instead of a blank screen */
+.jc-empty {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--j-text-3, #8aa0b8);
+  font-size: 14px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.jc-empty-title { color: #e6edf5; font-size: 18px; }
+.jc-empty-actions { display: flex; gap: 10px; margin-top: 6px; }
+.jc-empty-keys { font-size: 12px; }
+/* the conversation is open: it is the way forward now */
+.jc-canvas:has(.jd-panel) .jc-empty { visibility: hidden; }
+.jc-empty-btn {
+  min-height: 36px;
+  padding: 6px 18px;
+  border-radius: 8px;
+  border: 1px solid #26517a;
+  background: transparent;
+  color: #e6edf5;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.jc-empty-btn.is-primary { background: #13324f; }
+.jc-empty-btn:hover { background: #1d5d8f; }
+
+.jw-reopen-btn {
+  margin-left: 6px;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jb-busy { animation: none; }
+}
