@@ -30,7 +30,8 @@ const projectDir = path.join(tmp, 'proj');
 fs.mkdirSync(projectDir, { recursive: true });
 const hooksLog = path.join(dataDir, 'fake-agent.log.hooks');
 const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k === 'JARBAS_TEST_HUD' || !k.toUpperCase().startsWith('JARBAS_')));
-const env = { ...baseEnv, JARBAS_TEST_VOICE: 'fake', JARBAS_TEST_AGENTS: 'fake', JARBAS_TEST_BRAIN: 'scripted' };
+// no HUD of its own on a second monitor: the island is then the only reader of the world feed
+const env = { ...baseEnv, JARBAS_TEST_HUD: 'single', JARBAS_TEST_VOICE: 'fake', JARBAS_TEST_AGENTS: 'fake', JARBAS_TEST_BRAIN: 'scripted' };
 
 const log = (...a) => console.log('[e2e]', ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -87,9 +88,13 @@ const request = (page, req) =>
 
 const errors = [];
 let island;
+/** The capsule with its ears and glow, on the transparent window. */
 const shot = async (name) => {
-  await sleep(350); // the state's entrance animation
-  await island.screenshot({ path: path.join(shots, `${name}.png`), omitBackground: true });
+  await sleep(450); // past the size transition and the cross-fade
+  const b = await island.locator('[data-ui="island-pill"]').boundingBox();
+  const vw = await island.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const x = Math.max(0, b.x - 28);
+  await island.screenshot({ path: path.join(shots, `${name}.png`), omitBackground: true, clip: { x, y: 0, width: Math.min(vw.w - x, b.width + 56), height: Math.min(vw.h, b.height + 24) } });
 };
 const pill = () => island.locator('[data-ui="island-pill"]');
 const mode = () => pill().getAttribute('data-mode');
@@ -101,7 +106,15 @@ const pillSize = async () => {
 };
 /** Over the pill, then far from it (still inside the window's transparent area). */
 const hoverPill = () => pill().hover();
-const leavePill = () => island.mouse.move(3, 110);
+const leavePill = () => island.mouse.move(3, 250);
+const openTab = async (id) => {
+  await hoverPill();
+  await waitMode('hub');
+  await island.locator(`#ip-tab-${id}`).click();
+  await island.locator(`[data-ui="island-view-${id}"]`).waitFor();
+};
+const view = (id) => island.locator(`[data-ui="island-view-${id}"]`);
+const computedAnimations = () => island.evaluate(() => [...document.querySelectorAll('.ip-reactor g, .ip-glint')].map((e) => getComputedStyle(e).animationName));
 async function collapsedIsland(app) {
   island = await waitPage(app, 'island.html');
   island.on('pageerror', (e) => errors.push(String(e)));
@@ -157,6 +170,41 @@ try {
   const sessionId = spawned.result.id;
   await waitFor(async () => (await canvas.locator('.jw-badge', { hasText: 'rodando' }).count()) >= 1, 'session running');
 
+  // the world feed goes through main's real reader; only its network is replaced (nothing leaves this machine)
+  await app.evaluate(() => {
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.endsWith('signs.json')) return new Response(JSON.stringify({ omega: { level: 3 }, tension: { level: 4 } }));
+      if (u.includes('/rest/v1/events')) {
+        const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+        return new Response(
+          JSON.stringify([
+            { title: 'Cabo submarino rompido deixa três países com internet lenta', category: 'infra', location: 'Mar Vermelho', event_timestamp: at(12), source_name: 'Agência', source_url: 'https://example.org/a' },
+            { title: 'Banco central anuncia corte surpresa de juros <img src=x onerror=alert(1)>', category: 'economy', location: 'Brasília', event_timestamp: at(95), source_name: 'Agência', source_url: 'https://example.org/b' },
+            { title: 'Terremoto de magnitude 6,1 atinge a costa do Chile sem alerta de tsunami', category: 'quake', location: 'Chile', event_timestamp: at(200), source_name: 'Agência', source_url: 'https://example.org/c' },
+            { title: 'Quarta manchete que não cabe na ilha', category: 'other', event_timestamp: at(300), source_name: 'Agência', source_url: 'https://example.org/d' },
+          ]),
+        );
+      }
+      return real(url, init);
+    };
+  });
+  for (const title of ['Revisar o relatório de vendas', 'Atualizar a documentação da ilha']) await request(canvas, { type: 'create_task', title });
+  const task = await request(canvas, { type: 'create_task', title: 'Corrigir o login do site' });
+  await request(canvas, { type: 'update_task', id: task.result.id, status: 'em_andamento' });
+  const soon = new Date(Date.now() + 3 * 3_600_000);
+  await canvas.evaluate(
+    ({ hour, minute }) => {
+      const save = (id, name, trigger) => window.jarbas.send({ type: 'routines_set', routine: { id, name, enabled: true, trigger, actions: [{ kind: 'greet' }] } });
+      save('rotina-bom-dia', 'Bom dia', { kind: 'phrase', text: 'bom dia' });
+      save('rotina-boa-noite', 'Boa noite', { kind: 'phrase', text: 'boa noite' });
+      save('fechar-o-dia', 'Fechar o dia', { kind: 'daily', hour, minute });
+    },
+    { hour: soon.getHours(), minute: soon.getMinutes() },
+  );
+  await sleep(800);
+
   // ---- canvas mode: the title bar's button ----
   await canvas.getByRole('button', { name: 'Recolher para a ilha' }).first().click();
   await collapsedIsland(app);
@@ -167,29 +215,113 @@ try {
     check('canvas: only the island is on screen', true);
     check('the island window is at the top centre, always on top, without the focus', w.bounds.y === info.workArea.y && Math.abs(w.bounds.x + w.bounds.width / 2 - (info.workArea.x + info.workArea.width / 2)) <= 1 && w.top && !w.focused, JSON.stringify(w));
   }
-  await waitFor(async () => (await island.locator('.ip-count').innerText().catch(() => '')) === '1', 'session count');
+  await waitFor(async () => (await island.locator('.ip-count').innerText().catch(() => '')).trim() === '1', 'session count');
   await waitMode('rest');
   {
     const s = await pillSize();
-    check('rest: a ~120×28 pill with the count of running sessions', s.w === 120 && s.h === 28, JSON.stringify(s));
+    check('rest: a ~200×34 capsule with the reactor, the clock and the running session', s.w === 200 && s.h === 34, JSON.stringify(s));
+    const clock = await island.locator('.ip-clock').innerText();
+    check('rest: the clock is HH:MM', /^\d\d:\d\d$/.test(clock), clock);
+    await waitFor(async () => (await island.locator('.ip-badge.ip-tasks').count()) === 1, 'the task badge');
+    check('rest: badges only when non-zero (running 1, tasks in progress 1, nobody waiting)', (await island.locator('.ip-badge.ip-tasks').innerText()).trim() === '1' && (await island.locator('.ip-badge.ip-waiting').count()) === 0);
   }
   await shot('01-repouso');
 
-  // ---- hover: quick controls, and the window takes the mouse only over the pill ----
+  // ---- the hub: hover opens it, one view per tab ----
   await hoverPill();
-  await waitMode('controls');
+  await waitMode('hub');
   {
+    const s = await pillSize();
     const labels = (await island.locator('.ip-controls button').allInnerTexts()).map((t) => t.trim());
-    check('hover: mic, Abrir Jarbas, Painel, Menu', labels.join('|') === 'Silenciar|Abrir Jarbas|Painel|Menu', labels.join('|'));
+    check('hover opens the 440×236 hub', s.w === 440 && s.h === 236, JSON.stringify(s));
+    check('Agora: mic, Abrir Jarbas, Painel, Menu', labels.join('|') === 'Silenciar|Abrir Jarbas|Painel|Menu', labels.join('|'));
+    const stats = await island.evaluate(() => ['running', 'waiting', 'tasks', 'next'].map((k) => document.querySelector(`[data-ui="stat-${k}"]`)?.textContent));
+    check('Agora: the numbers equal the state and the next routine is the daily one', stats[0] === '1' && stats[1] === '0' && stats[2] === '1' && stats[3].startsWith('Fechar o dia'), stats.join('|'));
   }
-  await shot('02-controles');
+  await shot('02-hub-agora');
   await waitFor(async () => (await ignoreCalls(app)).at(-1) === false, 'takes the mouse over the pill');
+  const t0 = Date.now();
   await leavePill();
   await waitMode('rest');
-  check('away from the pill the mouse passes through again (setIgnoreMouseEvents)', (await ignoreCalls(app)).at(-1) === true, JSON.stringify(await ignoreCalls(app)));
+  check('leaving closes it after a short grace time', Date.now() - t0 >= 240, `${Date.now() - t0} ms`);
+  check('away from the pill the mouse passes through again (setIgnoreMouseEvents)', (await ignoreCalls(app)).at(-1) === true, JSON.stringify((await ignoreCalls(app)).slice(-4)));
+
+  await openTab('sessoes');
+  {
+    const rows = await view('sessoes').locator('[data-ui="island-session"]').allInnerTexts();
+    check('Sessões: the running session with its agent, title and age', rows.length === 1 && /claude code/i.test(rows[0]) && rows[0].includes('sessão fake') && /agora|há/.test(rows[0]), rows.join(' | '));
+  }
+  await shot('03-hub-sessoes');
+  await openTab('tarefas');
+  {
+    const rows = await view('tarefas').locator('[data-ui="island-task"]').allInnerTexts();
+    check('Tarefas: the three tasks, the one in progress first', rows.length === 3 && rows[0].includes('Corrigir o login') && /em andamento/i.test(rows[0]), rows.join(' | ').replace(/\n/g, ' '));
+  }
+  await shot('04-hub-tarefas');
+  await openTab('mundo');
+  await waitFor(async () => (await view('mundo').locator('[data-ui="island-headline"]').count()) === 3, 'headlines from the feed', 15_000);
+  {
+    const text = await view('mundo').innerText();
+    check('Mundo: indexes and three headlines from main\'s feed, as plain text, no links', text.includes('3/5') && text.includes('4/5') && text.includes('<img src=x') && !text.includes('Quarta manchete') && (await view('mundo').locator('a, img').count()) === 0, text.replace(/\n/g, ' ').slice(0, 200));
+  }
+  await shot('05-hub-mundo');
+  await openTab('rotinas');
+  {
+    const next = await view('rotinas').locator('[data-ui="island-next"]').allInnerTexts();
+    const greet = (await view('rotinas').locator('[data-ui="island-greeting"]').allInnerTexts()).map((t) => t.trim());
+    check('Rotinas: the next routine and the two ready greetings', next.length === 1 && next[0].includes('Fechar o dia') && greet.join('|') === 'Bom dia|Boa noite', `${next.join()} / ${greet.join()}`);
+  }
+  await shot('06-hub-rotinas');
+  {
+    const file = path.join(dataDir, 'desktop', 'routines.json');
+    const lastRun = () => JSON.parse(fs.readFileSync(file, 'utf8')).routines.find((r) => r.id === 'rotina-bom-dia')?.lastRunAt;
+    const before = lastRun();
+    const play = view('rotinas').getByRole('button', { name: 'Executar Bom dia agora' });
+    await play.evaluate((b) => b.click());
+    await sleep(500);
+    check('Rotinas: a scripted click runs nothing', lastRun() === before);
+    await play.click();
+    const ran = await waitFor(() => lastRun() !== before, 'the routine ran', 10_000).then(() => true, () => false);
+    check('Rotinas: a real click on play runs the saved routine in main', ran);
+  }
+  await sleep(1500);
+
+  // ---- keyboard, pin and Esc ----
+  await openTab('agora');
+  await island.locator('#ip-tab-agora').press('ArrowRight');
+  check('arrows move between tabs and take the focus', (await island.locator('#ip-tab-sessoes').getAttribute('aria-selected')) === 'true' && (await island.evaluate(() => document.activeElement.id)) === 'ip-tab-sessoes');
+  await island.keyboard.press('Tab');
+  check('Tab goes on to the next tab', (await island.evaluate(() => document.activeElement.id)) === 'ip-tab-tarefas');
+  await island.keyboard.press('Enter');
+  check('Enter selects it', (await view('tarefas').count()) === 1);
+  await island.keyboard.press('Escape');
+  await waitMode('rest');
+  check('Esc closes the hub', true);
+  await leavePill();
+  await sleep(100);
+  await hoverPill();
+  await waitMode('hub');
+  check('the last tab is remembered', (await view('tarefas').count()) === 1);
+  await island.getByRole('button', { name: 'Fixar o painel da ilha' }).click();
+  await leavePill();
+  await sleep(900);
+  check('a click on the reactor pins the hub open', (await mode()) === 'hub');
+  await shot('07-hub-fixado');
+  await hoverPill();
+  await island.getByRole('button', { name: 'Soltar o painel da ilha' }).click();
+  await leavePill();
+  await waitMode('rest');
+  check('another click unpins it', true);
+  await hoverPill();
+  await island.getByRole('button', { name: 'Fixar o painel da ilha' }).click();
+  await leavePill();
+  await island.keyboard.press('Escape');
+  await waitMode('rest');
+  check('Esc unpins it', true);
   await pill().focus();
-  await waitMode('controls');
-  check('keyboard focus shows the controls too', true);
+  await island.keyboard.press('Shift');
+  await waitMode('hub');
+  check('keyboard focus opens it too', true);
   await island.evaluate(() => document.activeElement.blur());
   await waitMode('rest');
 
@@ -212,23 +344,28 @@ try {
   );
   await sleep(500);
   const voice = (phase, mic, live = {}) => push(app, { type: 'voice_state', state: { ...base, enabled: true, muted: false, phase, mic, ...live } });
-  await voice('listening', 'listening', { partialText: 'mostra as minhas sessões', level: 0.7 });
+  await voice('listening', 'listening', { partialText: 'mostra as minhas sessões', level: 0.2 });
   await waitMode('active');
+  for (const level of [0.3, 0.55, 0.8, 0.95, 0.6, 0.35, 0.2, 0.45, 0.75, 0.9, 0.5, 0.25, 0.4, 0.7, 0.85, 0.5]) {
+    await voice('listening', 'listening', { partialText: 'mostra as minhas sessões', level });
+    await sleep(40);
+  }
   await waitFor(async () => (await island.locator('.ip-caption').innerText()).includes('mostra as minhas sessões'), 'live caption');
   {
     const s = await pillSize();
     const w = await islandWindow(app);
-    check('listening: 420×64 with the live caption and the level bars', s.w === 420 && s.h === 64 && (await island.locator('.ip-level i').count()) === 5, JSON.stringify(s));
-    check('growing did not change the window (no flicker)', w.bounds.width === 460 && w.bounds.height === 120, JSON.stringify(w.bounds));
+    const bars = await island.locator('.ip-level i').evaluateAll((els) => new Set(els.map((e) => e.style.transform)).size);
+    check('listening: 440×76 with the label, the live caption and a waveform of the real levels', s.w === 440 && s.h === 76 && (await island.locator('.ip-level i').count()) === 36 && bars > 5 && /ouvindo/i.test(await island.locator('.ip-state').innerText()), JSON.stringify({ s, bars }));
+    check('growing did not change the window (no flicker)', w.bounds.width === 500 && w.bounds.height === 264, JSON.stringify(w.bounds));
   }
-  await shot('03-ouvindo');
+  await shot('08-ouvindo');
   await voice('thinking', 'watching', { heard: 'Mostra as minhas sessões.' });
   await waitFor(async () => (await pill().getAttribute('data-tone')) === 'thinking', 'thinking tone');
-  await shot('04-transcrevendo-pensando');
+  await shot('09-pensando');
   await push(app, { type: 'push', msg: { type: 'brain_message', text: 'Você tem uma sessão rodando.', final: true } });
   await voice('speaking', 'watching');
   await waitFor(async () => (await island.locator('.ip-caption').innerText()).includes('uma sessão rodando'), 'reply caption');
-  await shot('05-falando');
+  await shot('10-falando');
   await voice('sleeping', 'watching');
   const left = Date.now();
   await sleep(1500);
@@ -241,9 +378,56 @@ try {
   await push(app, { type: 'routines_state', state: { routines: [{ id: 'bom-dia', name: 'Bom dia', enabled: true, trigger: { kind: 'phrase', text: 'bom dia' }, actions: [{ kind: 'brain_say', text: 'resuma o dia' }] }], running: 'bom-dia' } });
   const routineShown = await waitMode('routine').then(() => true, () => false);
   check('a running routine: its name and "Parar"', routineShown && (await island.locator('.ip-caption').innerText()).includes('Bom dia') && (await island.getByRole('button', { name: 'Parar' }).count()) === 1);
-  if (routineShown) await shot('06-rotina');
+  if (routineShown) await shot('11-rotina');
   await push(app, { type: 'routines_state', state: { routines: [] } });
   await waitMode('rest');
+
+  // ---- "Efeitos 3D" off: nothing loops ----
+  {
+    const moving = await computedAnimations();
+    await canvas.evaluate(() => window.jarbas.send({ type: 'effects3d_set', mode: 'desligado' }));
+    await waitFor(async () => (await island.locator('.ip-root[data-still]').count()) === 1, 'still');
+    const still = await computedAnimations();
+    check('"Efeitos 3D" off stops every loop', moving.some((a) => a !== 'none') && still.length > 0 && still.every((a) => a === 'none'), `${moving.join()} -> ${still.join()}`);
+    await canvas.evaluate(() => window.jarbas.send({ type: 'effects3d_set', mode: 'ligado' }));
+  }
+
+  // ---- crowded views: long texts, more rows than fit, stale data, a routine running ----
+  {
+    const long = 'refatorar o módulo de pagamentos e revisar todos os testes de integração antes do fim do dia';
+    const now = Date.now();
+    for (let i = 1; i <= 5; i++) {
+      await push(app, { type: 'push', msg: { type: 'session_update', session: { id: `vis-${i}`, nodeId: `n${i}`, role: 'worker', status: i === 2 ? 'waiting_user' : 'running', kind: 'pty', preset: i % 2 ? 'codex' : 'claude', projectRoot: projectDir, title: `${i}. ${long}`, createdAt: now - i * 600_000, updatedAt: now - i * 600_000 } } });
+    }
+    await push(app, { type: 'hud_world', world: { omega: 5, tension: 5, stale: true, headlines: [1, 2, 3].map((i) => ({ title: `${i}. ${long} em várias capitais do mundo, segundo agências internacionais de notícias`.slice(0, 160), place: 'São José dos Campos', at: now - i * 7_200_000 })) } });
+    const action = [{ kind: 'greet' }];
+    const daily = (id, name) => ({ id, name, enabled: true, trigger: { kind: 'daily', hour: 23, minute: 59 }, actions: action });
+    await push(app, { type: 'routines_state', state: { running: 'r1', routines: [daily('r1', `Rotina um ${long.slice(0, 30)}`), daily('r2', 'Rotina dois'), daily('r3', 'Rotina três'), daily('rotina-bom-dia', 'Bom dia'), daily('rotina-boa-tarde', 'Boa tarde'), daily('rotina-boa-noite', 'Boa noite')] } });
+    await waitMode('routine');
+    await hoverPill();
+    await island.getByRole('button', { name: 'Fixar o painel da ilha' }).click();
+    await waitMode('hub');
+    const clipped = [];
+    for (const id of ['agora', 'sessoes', 'tarefas', 'mundo', 'rotinas']) {
+      await island.locator(`#ip-tab-${id}`).click();
+      await view(id).waitFor();
+      await sleep(250);
+      const over = await view(id).evaluate((el) => {
+        const panel = el.getBoundingClientRect();
+        return [...el.querySelectorAll('li, .ip-btn, .ip-extra')].filter((c) => c.getBoundingClientRect().bottom > panel.bottom + 1 || c.getBoundingClientRect().right > panel.right + 1).length;
+      });
+      if (over > 0) clipped.push(`${id}:${over}`);
+      await shot(`15-cheio-${id}`);
+    }
+    check('crowded: every row stays inside the hub', clipped.length === 0, clipped.join());
+    await island.getByRole('button', { name: 'Soltar o painel da ilha' }).click();
+    await push(app, { type: 'routines_state', state: { routines: [] } });
+    await push(app, { type: 'voice_state', state: { ...base, enabled: true, muted: true, phase: 'off', mic: 'off' } });
+    await leavePill();
+    await waitMode('rest');
+    await shot('16-repouso-cheio-mudo');
+    await voice('off', 'off');
+  }
 
   // ---- a real permission card: it grows by itself; destructive is click-only ----
   await request(canvas, { type: 'send_keys', sessionId, data: 'hook Bash rm -rf zzMARCADORzz\r' });
@@ -256,12 +440,13 @@ try {
     const w = await islandWindow(app);
     const b = await card.boundingBox();
     check('attention: the same permission card, destructive warning and click-only hint', text.includes('rm -rf zzMARCADORzz') && text.includes('⚠ destrutivo') && text.includes('só o clique do mouse confirma'), text.replace(/\n/g, ' | ').slice(0, 200));
-    check('the window grew downward to hold the whole card', w.bounds.height > 120 && b.y + b.height <= w.bounds.height, JSON.stringify({ window: w.bounds, card: b }));
+    check('the window grew downward to hold the whole card', w.bounds.height > 264 && b.y + b.height <= w.bounds.height, JSON.stringify({ window: w.bounds, card: b }));
+    check('the card takes priority over the hub and the pending cards are counted', (await island.locator('.ip-hub').count()) === 0 && (await island.locator('.ip-pending').innerText()).trim() === '1 pedido');
     const overflow = await pill().evaluate((el) => el.scrollHeight - el.clientHeight);
     check('…with no scrollbar', overflow <= 0, `${overflow} px`);
     check('nothing ran without the click', hookAnswers().length === 0);
   }
-  await shot('07-atencao-permissao');
+  await shot('12-atencao-permissao');
   // an untrusted (synthetic) click releases nothing
   await sleep(700);
   await card.getByRole('button', { name: 'Permitir uma vez' }).evaluate((b) => b.click());
@@ -272,8 +457,26 @@ try {
   check('a real click answers it (deny)', hookAnswers()[0].decision === 'deny', JSON.stringify(hookAnswers()[0]));
   await leavePill();
   await waitMode('rest');
-  await waitFor(async () => (await islandWindow(app)).bounds.height === 120, 'window shrunk back');
+  await waitFor(async () => (await islandWindow(app)).bounds.height === 264, 'window shrunk back');
   check('the window shrank back', true);
+
+  // ---- a real pointer drag on the pill's empty area ----
+  {
+    const before = (await islandWindow(app)).bounds;
+    await hoverPill();
+    await waitMode('hub');
+    await sleep(400);
+    const b = await island.locator('.ip-rail').boundingBox();
+    await island.mouse.move(b.x + b.width / 2, b.y + 12);
+    await island.mouse.down();
+    await island.mouse.move(b.x + b.width / 2 - 60, b.y + 12, { steps: 4 });
+    await island.mouse.up();
+    await sleep(500);
+    const after = (await islandWindow(app)).bounds;
+    check('the pill still drags with the pointer', after.x < before.x && after.y === before.y, JSON.stringify({ before, after }));
+    await leavePill();
+    await waitMode('rest');
+  }
 
   // ---- drag along the top ----
   let draggedX;
@@ -288,10 +491,18 @@ try {
   }
 
   // ---- restore with "Abrir Jarbas" ----
-  await hoverPill();
+  await openTab('agora');
   await island.locator('.ip-open').click();
   await waitFor(async () => (await visiblePages(app)).join() === 'index.html', 'canvas back');
   check('"Abrir Jarbas" brings the canvas back and the island goes', (await islandWindow(app)) === undefined);
+
+  // ---- a click on a session in the island ----
+  await canvas.getByRole('button', { name: 'Recolher para a ilha' }).first().click();
+  await collapsedIsland(app);
+  await openTab('sessoes');
+  await view('sessoes').locator('[data-ui="island-session"]').click();
+  await waitFor(async () => (await visiblePages(app)).join() === 'index.html', 'canvas back by the session');
+  check('a session in the island restores the Jarbas', (await islandWindow(app)) === undefined);
 
   // ---- the canvas's own minimize button (preference on), then the app opened again (second instance) ----
   await canvas.locator('.jt-btn[aria-label="Minimizar"]').click();
@@ -318,14 +529,15 @@ try {
   await collapsedIsland(app);
   await waitFor(async () => (await visiblePages(app)).join() === 'island.html', 'only the island');
   check('system: the dock button puts away dock and session windows', true, `before: ${before.join(', ')}`);
-  await waitFor(async () => (await island.locator('.ip-count').innerText().catch(() => '')) === '1', 'session count');
+  await waitFor(async () => (await island.locator('.ip-count').innerText().catch(() => '')).trim() === '1', 'session count');
   check('the session kept running', true);
-  await shot('08-sistema-repouso');
+  await waitMode('rest');
+  await shot('13-sistema-repouso');
   // a card while collapsed, in system mode: it shows on the island only
   await push(app, { type: 'push', msg: { type: 'brain_request', request: { id: 'e2e-req', action: 'send_to_session', sessionId, summary: 'Enviar "pnpm test" para a sessão fake', createdAt: Date.now(), expiresAt: Date.now() + 60_000 } } });
   const asked = await waitMode('attention').then(() => true, () => false);
   check('system: an approval card grows the island', asked && (await island.locator('.ji-approval').count()) === 1);
-  if (asked) await shot('09-sistema-atencao');
+  if (asked) await shot('14-sistema-atencao');
   check('…and no other window came up for it', (await visiblePages(app)).join() === 'island.html');
   await island.locator('.ip-row .ip-btn', { hasText: 'Abrir Jarbas' }).click();
   await waitFor(async () => (await visiblePages(app)).includes('dock.html'), 'dock back');
