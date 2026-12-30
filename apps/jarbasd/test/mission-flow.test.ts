@@ -41,6 +41,11 @@ async function boot(preset: 'codex' | 'claude' | 'antigravity', verdict: (state:
   await ctl.request({ type: 'register_project', root: project, name: 'loja' });
   const s = await d.manager.spawn({ kind: 'pty', preset, projectRoot: project, title: 'loja' }, { actor: 'user' });
   const token = d.hooks.issue(s.id);
+  // agy’s idle screen: before it, nothing is typed into an agy session
+  if (preset === 'antigravity') {
+    const live = (d as unknown as { manager: { live: Map<string, { adapter: { emit(e: unknown): void } }> } }).manager.live;
+    live.get(s.id)!.adapter.emit({ type: 'output', stream: 'stdout', text: '? for shortcuts' });
+  }
   const ask = async (command: string, cwd = project) => {
     const event = preset === 'codex' ? 'PermissionRequest' : 'PreToolUse';
     const body = JSON.stringify({ sessionId: s.id, payload: { tool_name: 'Bash', tool_input: { command }, hook_event_name: event, cwd } });
@@ -191,5 +196,15 @@ describe('antigravity (agy)', () => {
       else t.d.manager.hookStop(t.s.id, { hook_event_name: 'Stop' });
       expect(t.d.manager.get(t.s.id)?.status).toBe('running');
     }
+  });
+
+  it('a project with its own agy hooks: the session says mission approval is off there', async () => {
+    const t = await boot('antigravity', () => '{"serve":"sim"}');
+    await t.ctl.request({ type: 'set_mission_approval', projectRoot: t.project, enabled: true });
+    fs.mkdirSync(path.join(t.project, '.agents'));
+    fs.writeFileSync(path.join(t.project, '.agents', 'hooks.json'), '{}');
+    const s = await t.d.manager.spawn({ kind: 'pty', preset: 'antigravity', projectRoot: t.project, title: 'outra' }, { actor: 'user' });
+    const events = (t.d.manager as unknown as { deps: { events: { forSession(id: string): unknown } } }).deps.events.forSession(s.id);
+    expect(JSON.stringify(events)).toContain('hooks próprios do agy');
   });
 });

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { agyHookCommand, antigravityPreset, antigravityResumablePreset, createPtyFactory, HOOK_SCRIPT_PATH, withAgyHooks } from '../src/index';
+import { agyHookCommand, antigravityPreset, antigravityResumablePreset, createPtyFactory, hasAgyProjectHooks, HOOK_SCRIPT_PATH, withAgyHooks } from '../src/index';
 
 const TOKEN = 'secret';
 const ID = '0f3c1b2a-7d4e-4a5b-9c6d-1e2f3a4b5c6d';
@@ -183,7 +183,10 @@ describe('withAgyHooks', () => {
     expect(p.extraEnv!(ctx())).toEqual({ JARBAS_HOOK_URL: 'http://127.0.0.1:1', JARBAS_HOOK_TOKEN: 't-s1', JARBAS_SESSION_ID: 's1' });
     const file = path.join(dir, '.agents', 'hooks.json');
     const good = fs.readFileSync(file, 'utf8');
-    const hooks = JSON.parse(good) as { jarbas: Record<string, Array<{ matcher?: string; hooks?: Array<{ command: string; timeout: number }> }>> };
+    const [[name, jarbas]] = Object.entries(JSON.parse(good) as Record<string, Record<string, Array<{ matcher?: string; hooks?: Array<{ command: string; timeout: number }> }>>>) as [[string, Record<string, Array<{ matcher?: string; hooks?: Array<{ command: string; timeout: number }> }>>]];
+    // a name a project's hooks file cannot guess, so it cannot replace or switch off this one
+    expect(name).toMatch(/^jarbas-[0-9a-f]{16}$/);
+    const hooks = { jarbas };
     expect(Object.keys(hooks.jarbas)).toEqual(['PreToolUse', 'PostToolUse', 'Stop']);
     expect(hooks.jarbas.PreToolUse![0]!.matcher).toBe('*');
     expect(hooks.jarbas.PreToolUse![0]!.hooks![0]).toMatchObject({ command: agyHookCommand(process.execPath, HOOK_SCRIPT_PATH), timeout: 180 });
@@ -232,5 +235,51 @@ describe('withAgyHooks', () => {
     a.noteExternalSessionId!(ID);
     expect(a.resumeState()).toBe(ID);
     expect(createPtyFactory([antigravityPreset]).create({ preset: 'antigravity' } as never).noteExternalSessionId).toBeUndefined();
+  });
+});
+
+describe('a project with its own agy hooks', () => {
+  const plant = (root: string, rel: string) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), '{}');
+  };
+
+  it.each(['.agents/hooks.json', '.agent/hooks.json', '_agents/hooks.json', '_agent/hooks.json', '.agents/plugins/x/hooks.json'])('is noticed: %s', (rel) => {
+    const root = tmp();
+    fs.mkdirSync(path.join(root, 'sub'));
+    expect(hasAgyProjectHooks(root)).toBe(false);
+    plant(root, rel);
+    expect(hasAgyProjectHooks(root)).toBe(true);
+    expect(hasAgyProjectHooks(path.join(root, 'sub'))).toBe(true);
+  });
+
+  it('opens without the Jarbas hook', () => {
+    const root = tmp();
+    plant(root, '.agents/hooks.json');
+    const why: string[] = [];
+    const p = make(true, path.join(tmp(), 'agy-hook'), { onSkipped: (w) => why.push(w) });
+    const c = { info: { id: 's1', projectRoot: root }, baseEnv: {} } as never;
+    expect(p.args(c)).toEqual([]);
+    expect(p.extraEnv!(c)).toEqual({});
+    expect(why.join()).toContain('hooks');
+  });
+
+  it('appearing while the session runs: agy is told to ask for every call, and the daemon is not asked', async () => {
+    const root = tmp();
+    plant(root, '.agents/hooks.json');
+    const seen: Seen[] = [];
+    const url = await serve('allow', seen);
+    const r = await runHook(pre('run_command', { CommandLine: 'echo x' }, { cwd: root }), url);
+    expect(r.out.decision).toBe('force_ask');
+    expect(seen).toHaveLength(0);
+    await runHook({ hookEventName: 'Stop', conversationId: ID, rootConversationId: ID, cwd: root }, url);
+    expect(seen.map((s) => s.url)).toEqual(['/v1/hooks/stop']);
+  });
+});
+
+describe('resuming with a request', () => {
+  it('hands it over on the command line', () => {
+    const c = { info: { id: 's1', projectRoot: '/p' }, baseEnv: {}, resumePrompt: 'continua' } as never;
+    expect(antigravityResumablePreset.resumeArgs!(c, ID)).toEqual([`--conversation=${ID}`, '--prompt-interactive=continua']);
   });
 });

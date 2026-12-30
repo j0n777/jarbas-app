@@ -65,6 +65,10 @@ export interface SessionManagerDeps {
   autonomy?: (projectRoot: string) => AutonomyLevel;
   /** Runs fn atomically (status event + row update); listeners are only notified after it commits. */
   transaction?: <T>(fn: () => T) => T;
+  /** A line for the session's log as it opens (why something Jarbas usually does is off in it). */
+  openNotice?(info: SessionInfo): string | undefined;
+  /** How long a message waits for a starting agy session to be ready. Default 20 s. */
+  agyReadyWaitMs?: number;
   /**
    * Asks the user about a Claude permission request that the gate left open (a permission card). `allow`/`deny` are the
    * user's click; `unavailable` (timeout, nobody to answer, cancelled) keeps Claude's own terminal prompt. Absent: always
@@ -194,8 +198,10 @@ interface Live {
   movers: Set<string>;
   /** The last texts sent to this session as whole messages (never raw keys): its mission. */
   mission: string[];
-  /** Codex only: the end of what it printed, to notice its hook review screen. */
+  /** Codex and agy: the end of what they printed, to notice their start-up screens. */
   tail: string;
+  /** agy only, until its first ready screen: what is waiting to type into it. */
+  agyStarting?: Set<() => void>;
 }
 
 /** Texts kept as a session's mission. */
@@ -205,6 +211,19 @@ const CODEX_HOOK_REVIEW = /Hooks\s*need\s*review/;
 const CODEX_REVIEW_ASK = 'codex-hook-review';
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+/** agy (1.6.6) asks on every folder it has not seen whether to trust it, with "yes" selected: only the user answers that. */
+const AGY_TRUST = /Doyoutrustthecontents|Yes,Itrustthisfolder/;
+/** The hint under agy's idle prompt: until it is on screen nothing is typed (a status line without it keeps typing off). */
+const AGY_READY = '?forshortcuts';
+const AGY_TRUST_ASK = 'agy-trust';
+// eslint-disable-next-line no-control-regex
+const AGY_ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]/g;
+/** Enter, Esc or Ctrl+C answer the trust menu; arrows only move in it. */
+// eslint-disable-next-line no-control-regex
+const AGY_TRUST_KEY = /[\r\n\x03]|^\x1b$|\x1b\[13(;\d+)?u/;
+const AGY_READY_WAIT_MS = 20_000;
+const AGY_NOT_READY_MESSAGE = 'o agy ainda não mostrou a tela pronta, então nada foi digitado. Olhe o terminal da sessão e mande de novo';
 
 const DEFAULT_BUSY_QUIET_MS = 90_000;
 /** After an attach with nothing sent (a resume or restore without a request), the agent is at its prompt once its startup output stops. */
@@ -547,6 +566,10 @@ export class SessionManager {
       this.deps.audit.record(actor, 'send_refused', { sessionId, reason: 'open_ask' });
       throw new Error(OPEN_ASK_MESSAGE);
     }
+    if (live.agyStarting) {
+      await this.untilAgyReady(sessionId, live, actor);
+      if (this.askOpen(sessionId, live)) throw new Error(OPEN_ASK_MESSAGE);
+    }
     const brain = actor === 'brain';
     const text = brain ? this.brainText(rawText, { sessionId }) : rawText;
     if (live.mission.at(-1) !== text) live.mission = [...live.mission, text].slice(-MISSION_KEPT);
@@ -574,7 +597,13 @@ export class SessionManager {
   async sendKeys(sessionId: string, data: string, actor: AuditActor): Promise<void> {
     const live = this.requireLive(sessionId);
     if (!live.adapter.sendRaw) throw new Error(`session ${sessionId} does not accept raw keys`);
+    // only the user's own keys reach agy before it is ready
+    if (live.agyStarting && actor !== 'user') throw new Error(AGY_NOT_READY_MESSAGE);
     this.deps.audit.record(actor, 'send_keys', { sessionId, bytes: data.length });
+    if (live.terminalAsks.has(AGY_TRUST_ASK) && AGY_TRUST_KEY.test(data)) {
+      this.closeTerminalAsks(sessionId, live, (_ask, id) => id === AGY_TRUST_ASK, NO_CONFIRMATION);
+      this.resumeIfNoAsks(sessionId, live);
+    }
     // Codex and agy may report no answer to their own prompts: a key that can answer one closes the ask kept for it
     if (live.terminalAsks.size > 0 && ['codex', 'antigravity'].includes(this.get(sessionId)?.preset ?? '') && (/[\r\n123ypn]/i.test(data) || data === '\x1b')) {
       this.closeTerminalAsks(sessionId, live, (ask, id) => ask.inTerminal === true || id === CODEX_REVIEW_ASK, NO_CONFIRMATION);
@@ -1141,6 +1170,9 @@ export class SessionManager {
     const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), movers: new Set(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, interruptedAt: undefined, cwdChanged: false, mission: [], tail: '' };
     const first = this.get(id)?.initialPrompt;
     if (first !== undefined) live.mission.push(first);
+    if (this.get(id)?.preset === 'antigravity') live.agyStarting = new Set();
+    const notice = this.deps.openNotice?.(this.mustGet(id));
+    if (notice !== undefined) this.record(id, { type: 'output', stream: 'system', text: notice });
     this.live.set(id, live);
     // Fail closed: once detached (or if anything throws) the guard refuses the submit.
     adapter.setSubmitGuard?.(() => {
@@ -1160,6 +1192,45 @@ export class SessionManager {
     if (live.terminalAsks.has(CODEX_REVIEW_ASK)) return;
     live.terminalAsks.set(CODEX_REVIEW_ASK, { tool: 'hooks', matchable: false });
     this.setStatus(id, 'waiting_user');
+  }
+
+  /** agy's screen until it is ready for input: the trust question is an open ask, the idle hint ends the start-up. */
+  private noticeAgyScreen(id: string, live: Live, text: string): void {
+    live.tail = (live.tail + text).slice(-8000);
+    const screen = live.tail.replace(AGY_ANSI, '').replace(/\s+/g, '');
+    if (AGY_TRUST.test(screen)) {
+      live.tail = '';
+      live.terminalAsks.set(AGY_TRUST_ASK, { tool: 'trust', matchable: false });
+      this.setStatus(id, 'waiting_user');
+    } else if (!live.terminalAsks.has(AGY_TRUST_ASK) && screen.includes(AGY_READY)) {
+      live.tail = '';
+      const waiting = live.agyStarting ?? [];
+      delete live.agyStarting;
+      for (const wake of waiting) wake();
+      return;
+    } else return;
+    for (const wake of [...(live.agyStarting ?? [])]) wake();
+  }
+
+  /** Holds a message for an agy session that is still starting, for a bounded time; in doubt it is not typed. */
+  private async untilAgyReady(sessionId: string, live: Live, actor: AuditActor): Promise<void> {
+    const waiting = live.agyStarting;
+    if (!waiting) return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        waiting.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, this.deps.agyReadyWaitMs ?? AGY_READY_WAIT_MS);
+      timer.unref?.();
+      waiting.add(done);
+    });
+    const open = this.requireLive(sessionId) === live && this.askOpen(sessionId, live);
+    if (open || live.agyStarting) {
+      this.deps.audit.record(actor, 'send_refused', { sessionId, reason: open ? 'open_ask' : 'agy_not_ready' });
+      throw new Error(open ? OPEN_ASK_MESSAGE : AGY_NOT_READY_MESSAGE);
+    }
   }
 
   private handleAdapterEvent(id: string, raw: SessionEvent): void {
@@ -1182,6 +1253,7 @@ export class SessionManager {
       this.handlePermission(id, live, event.request);
     } else {
       if (event.type === 'output' && event.stream !== 'user' && this.get(id)?.preset === 'codex') this.noticeHookReview(id, live, event.text);
+      if (event.type === 'output' && event.stream === 'stdout' && live.agyStarting) this.noticeAgyScreen(id, live, event.text);
       this.record(id, event);
       if (event.type === 'status') {
         if (isTerminal(event.status) || !this.liveHasOpenAsks(live)) this.setStatus(id, event.status, false);

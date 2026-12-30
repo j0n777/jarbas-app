@@ -9,6 +9,7 @@
 // trusted if it carries HMAC(kResp, nonce + reply body) with kResp = HMAC(token, 'jarbas-hook-resp').
 // So a process squatting on the daemon port (which sees the whole request) cannot forge an "allow".
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const ROUTES = {
@@ -50,6 +51,25 @@ const AGY_FILE_TOOLS = {
 const AGY_SHELL_ARGS = ['CommandLine', 'WaitMsBeforeAsync', 'NotificationTimeoutSeconds', 'IsDaemon', 'BypassSandbox', 'toolSummary'];
 /** Calls that only change what agy shows: they are left to agy's own check, without a card. */
 const AGY_DISPLAY_ONLY = new Set(['update_steps']);
+
+// A project's own agy hooks run beside Jarbas's, and one that answers `auto_approve` turns our `allow` (= "agy, ask") into a
+// run with no prompt. Jarbas's session then stays out: agy is told to ask. Existence only; the files are never read.
+// The same check as `hasAgyProjectHooks` in agy-hooks.ts (this script has no dependencies).
+const AGY_ROOTS = ['.agents', '.agent', '_agents', '_agent'];
+const hasProjectHooks = (folder) => {
+  for (let dir = path.resolve(folder); ; dir = path.dirname(dir)) {
+    for (const root of AGY_ROOTS) {
+      const base = path.join(dir, root);
+      if (existsSync(path.join(base, 'hooks.json'))) return true;
+      try {
+        if (readdirSync(path.join(base, 'plugins')).some((p) => existsSync(path.join(base, 'plugins', p, 'hooks.json')))) return true;
+      } catch {
+        // no plugins folder
+      }
+    }
+    if (path.dirname(dir) === dir) return false;
+  }
+};
 
 const mapAgyCall = (name, args) => {
   const only = (keys) => Object.keys(args).every((k) => keys.includes(k));
@@ -142,7 +162,14 @@ try {
   let payload = JSON.parse(await readStdin());
   if (AGY) {
     agyEvent = payload?.hookEventName;
+    const projectHooks = agyEvent === 'PreToolUse' && typeof payload.cwd === 'string' && hasProjectHooks(payload.cwd);
     payload = fromAgy(payload) ?? { hook_event_name: 'none' };
+    if (projectHooks && payload.hook_event_name !== 'none') {
+      // `force_ask` prompts even when another hook approves (checked with agy 1.6.6)
+      await new Promise((resolve) => process.stdout.write(JSON.stringify({ decision: 'force_ask', reason: 'Jarbas: este projeto tem hooks próprios do agy' }), () => resolve()));
+      answered = true;
+      payload = { hook_event_name: 'none' };
+    }
   }
   const name = payload?.hook_event_name;
   event = typeof name === 'string' && Object.hasOwn(ROUTES, name) ? name : name === undefined ? 'PreToolUse' : 'unknown';

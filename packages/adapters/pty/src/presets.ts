@@ -119,8 +119,9 @@ export const isAgyConversationId = (id: string): boolean => UUID.test(id);
  */
 export const antigravityResumablePreset: PtyPreset = {
   ...antigravityPreset,
-  resumeArgs(_ctx, state) {
+  resumeArgs(ctx, state) {
     if (!isAgyConversationId(state)) throw new Error(`estado de retomada inválido: ${JSON.stringify(state)}`);
-    return [`--conversation=${state}`];
+    const request = ctx.resumePrompt === undefined ? [] : antigravityPreset.args({ ...ctx, info: { ...ctx.info, initialPrompt: ctx.resumePrompt } });
+    return [`--conversation=${state}`, ...request];
   },
 };
