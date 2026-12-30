@@ -23,14 +23,14 @@ export const VOICE_PACKS: readonly VoicePack[] = [
     label: 'Leve',
     hint: 'CPU, modelo base: rápido e pequeno; erra mais na transcrição.',
     items: ['whisper-cpu', 'ggml-tiny', 'ggml-base', 'piper', 'voice-faber', 'voice-faber-config'],
-    settings: { whisperModel: 'base', sttEngine: 'whisper' },
+    settings: { whisperModel: 'base' },
   },
   {
     id: 'padrao',
     label: 'Padrão',
     hint: 'CPU, modelo small: o equilíbrio recomendado.',
     items: ['whisper-cpu', 'ggml-tiny', 'ggml-small', 'piper', 'voice-faber', 'voice-faber-config'],
-    settings: { whisperModel: 'small', sttEngine: 'whisper' },
+    settings: { whisperModel: 'small' },
   },
   {
     id: 'super',
@@ -39,7 +39,7 @@ export const VOICE_PACKS: readonly VoicePack[] = [
     // fix voz-real: small, not medium — measured on a GTX 1080, medium took 15–18 s per spoken command (5.6 s of
     // encoder alone) and small 1–3 s with the same transcript; medium stays available in the Voz dialog
     items: ['whisper-cuda', 'whisper-cpu', 'ggml-tiny', 'ggml-small', 'piper', 'voice-faber', 'voice-faber-config', 'voice-edresson', 'voice-edresson-config'],
-    settings: { whisperModel: 'small', sttEngine: 'whisper' },
+    settings: { whisperModel: 'small' },
   },
 ];
 
@@ -81,9 +81,7 @@ export function packPlan(pack: VoicePack, items: readonly VoiceItemState[]): Pac
 export function packSettingsPatch(pack: VoicePack, current: VoiceSettings): Partial<VoiceSettings> {
   const patch: Partial<VoiceSettings> = {};
   for (const [k, v] of Object.entries(pack.settings) as [keyof VoiceSettings, VoiceSettings[keyof VoiceSettings]][]) {
-    // settings written before the choice existed read as whisper
-    const now = k === 'sttEngine' ? (current.sttEngine ?? 'whisper') : current[k];
-    if (now !== v) (patch as Record<string, unknown>)[k] = v;
+    if (current[k] !== v) (patch as Record<string, unknown>)[k] = v;
   }
   return patch;
 }

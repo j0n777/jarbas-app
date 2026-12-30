@@ -62,7 +62,7 @@ O assistente "Configurar a voz" (os passos 3 e 4 são avançados e opcionais) of
 - **Rápido (TinyASR)**: usa só o processador. São uns 37 MB para baixar ("Baixar o Rápido"), uns 300 MB de memória e resposta em 0,1 a 0,3 s num comando curto. Com ele escolhido o Whisper não fica carregado na placa de vídeo. Se o Whisper também estiver instalado, ele é usado uma vez quando o Rápido não entende nada de uma fala.
 - **Preciso (Whisper)**: o whisper.cpp. Com o modelo medium numa placa NVIDIA, cerca de 0,4 s e 2 GB de memória de vídeo.
 
-O que esperar do Rápido (medido em 30/12/2026, em vozes sintéticas e leitura gravada, não no seu microfone): em comandos erra quase o mesmo que o medium; em fala longa e com ruído erra mais; às vezes devolve nada; escreve errado nomes e palavras em inglês (o app corrige os nomes conhecidos, como Claude Code, Codex e pull request); e ao conferir a palavra "Jarbas" deixa passar cerca de 1 em cada 10 (o medium, menos de 1 em 100), sem acordar à toa em nenhum dos testes.
+O que esperar do Rápido (medido em 30/12/2026, em vozes sintéticas e leitura gravada, não no seu microfone): em comandos erra quase o mesmo que o medium; em fala longa e com ruído erra mais; às vezes devolve nada; escreve errado nomes e palavras em inglês (o app corrige os nomes conhecidos, como Claude Code, Codex e pull request); e ao conferir a palavra "Jarbas" deixa passar de 1 a 5 em cada 100 (o medium, menos de 1 em 100), sem acordar à toa em nenhum dos testes. Quando há um pedido esperando resposta e uma resposta curta não é entendida, ele ouve o mesmo áudio mais uma vez; ainda assim respostas curtas falham bastante, então confira o cartão na tela.
 
 ## Limites e segurança
 

@@ -35,6 +35,8 @@ import {
   tinyAsrContext,
   unreserveLead,
   whisperTimeoutMs,
+  padForRetry,
+  readsAsAnswer,
 } from '@jarbas/voice';
 import type { AudioToMain, MainToAudio } from '../../shared/audio-ipc';
 import type { MainToRenderer, VoiceRendererMessage } from '../../shared/ipc';
@@ -160,6 +162,8 @@ const PLAYBACK_GRACE_MS = 1500;
 const PLAYBACK_EARLY_MS = 250;
 /** Voice the VAD must have heard for an empty fast transcript to be tried on whisper (less is a click or a cough). */
 const FALLBACK_MIN_VOICE_MS = 100;
+/** A turn with less voice than this may be a short answer ("sim", "recuso dois"). */
+const SHORT_ANSWER_MAX_VOICE_MS = 2_000;
 const AUDIO_RETRY_MS: readonly number[] = [1000, 3000, 9000];
 /** A window alive this long after `ready` has its failure count reset. */
 export const AUDIO_HEALTHY_MS = 60_000;
@@ -1451,8 +1455,13 @@ export class VoiceService {
    * The port for "Rápido". A final with no text although the VAD heard speech (or a failed decode) gets one whisper try
    * when whisper is installed; otherwise the empty text takes the usual "não entendi" path. Never a guess.
    */
-  async #transcribeFast(pcm: Int16Array, stage: 'partial' | 'final', signal: AbortSignal, info?: { speechMs: number; voiceMs: number }): Promise<string> {
+  async #transcribeFast(pcm: Int16Array, stage: 'partial' | 'final', signal: AbortSignal, info?: { speechMs: number; voiceMs: number; answering?: boolean }): Promise<string> {
     const r = await this.#fastDecode(pcm, stage, signal);
+    // a short answer the engine could not read is heard once more with padding; only an answer replaces the first text
+    if (info?.answering && info.voiceMs < SHORT_ANSWER_MAX_VOICE_MS && r.ok && !readsAsAnswer(r.text) && !signal.aborted) {
+      const again = await this.#fastDecode(padForRetry(pcm), stage, signal);
+      if (again.ok && readsAsAnswer(again.text)) return again.text;
+    }
     if (r.ok && /[\p{L}\p{N}]/u.test(r.text)) return r.text;
     if (signal.aborted || (!r.ok && r.reason === 'aborted')) throw new Error('tinyasr: aborted');
     const model = stage === 'final' && (info?.voiceMs ?? 0) >= FALLBACK_MIN_VOICE_MS ? this.#fallbackModel() : undefined;

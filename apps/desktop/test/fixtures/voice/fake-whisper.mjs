@@ -55,7 +55,7 @@ process.stdin.on('end', () => {
     process.exit(0);
   }
   const words = text.split(/\s+/).filter(Boolean);
-  const out = model.includes('tiny') ? words.slice(0, Math.ceil(words.length / 2)).join(' ') : text;
+  const out = path.basename(model).includes('tiny') ? words.slice(0, Math.ceil(words.length / 2)).join(' ') : text;
   process.stderr.write(cuda ? 'whisper_backend_init_gpu: using CUDA0 backend\n' : 'whisper_backend_init_gpu: no GPU found\n');
   process.stdout.write(` ${out}\n`);
 });

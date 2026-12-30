@@ -2007,6 +2007,9 @@ function fastDouble(text = 'abre o cloud code na pasta') {
     text,
     fail: undefined as 'error' | 'timeout' | undefined,
     contexts: [] as { title: string; description: string; score: number }[],
+    lengths: [] as number[],
+    /** What a padded second hearing of an earlier clip (600 ms longer) says. */
+    second: undefined as string | undefined,
     async start() {
       d.starts++;
       d.ready = true;
@@ -2016,9 +2019,11 @@ function fastDouble(text = 'abre o cloud code na pasta') {
       d.stops++;
       d.ready = false;
     },
-    async transcribe(_pcm: Int16Array, o: { context: { title: string; description: string; score: number } }) {
+    async transcribe(pcm: Int16Array, o: { context: { title: string; description: string; score: number } }) {
       d.contexts.push(o.context);
-      return d.fail ? { ok: false as const, reason: d.fail } : { ok: true as const, text: d.text };
+      const padded = d.second !== undefined && d.lengths.includes(pcm.length - 9600);
+      d.lengths.push(pcm.length);
+      return d.fail ? { ok: false as const, reason: d.fail } : { ok: true as const, text: padded ? d.second! : d.text };
     },
   };
   return d;
@@ -2026,11 +2031,12 @@ function fastDouble(text = 'abre o cloud code na pasta') {
 
 describe('the fast recognition engine ("Rápido")', () => {
   const FILES = { wasm: { 'mt-relaxed': 'a', mt: 'b', 'st-relaxed': 'c', st: 'd' }, model: 'm', vad: 'v' };
-  const rapid = (fast: ReturnType<typeof fastDouble>, o: { whisper?: boolean; settings?: Record<string, unknown>; extra?: Partial<VoiceServiceOptions> } = {}) => {
+  const rapid = (fast: ReturnType<typeof fastDouble>, o: { whisper?: boolean; settings?: Record<string, unknown>; extra?: Partial<VoiceServiceOptions>; answerCard?: SetupOptions['answerCard'] } = {}) => {
     const set = fakeEngineSet(fixtures);
     const server = serverDouble();
     const t = setup({
       settings: { sttEngine: 'tinyasr', ...o.settings },
+      ...(o.answerCard ? { answerCard: o.answerCard } : {}),
       extra: { fakeEngines: { ...set, ...(o.whisper === false ? { whisper: [], models: {} } : {}), tinyasr: FILES }, tinyAsr: fast, whisperServer: server as never, ...o.extra },
     });
     return Object.assign(t, { server });
@@ -2050,6 +2056,52 @@ describe('the fast recognition engine ("Rápido")', () => {
     expect(fast.starts).toBeGreaterThan(0);
     expect(t.server.starts).toEqual([]);
     await vi.waitFor(() => expect(t.events.find((e) => e.event === 'turn')?.detail).toMatchObject({ model: 'tinyasr' }));
+  });
+
+  const openCard = (t: T) =>
+    t.svc.onPush({ type: 'permission_card', card: { id: 'c1', number: 7, sessionId: 's1', tool: 'Bash', summary: 'pnpm test', style: 'balanced', createdAt: 1, expiresAt: 2, spoken: { agent: 'codex', asks: 'rodar um comando', voice: 'yes' } } } as ServerMessage);
+
+  /** How many clips were heard again with 300 ms added on each side. */
+  const heardAgain = (fast: ReturnType<typeof fastDouble>) => fast.lengths.filter((n, i) => fast.lengths.slice(0, i).includes(n - 9600)).length;
+  const answering = (second: string) => {
+    const answers: unknown[] = [];
+    const fast = fastDouble('Senga');
+    fast.second = second;
+    const t = rapid(fast, { answerCard: async (a) => (answers.push(a), { notice: 'Autorizado.' }) });
+    return { t, fast, answers };
+  };
+
+  it('a short answer to a card that reads as nothing is heard once more, with padding', async () => {
+    const { t, fast, answers } = answering('Autorizo.');
+    await ready(t);
+    openCard(t);
+    await vi.waitFor(() => expect(t.last()).toMatchObject({ phase: 'listening' }), { timeout: 10_000 });
+    speak(t, 0.6);
+    await vi.waitFor(() => expect(answers).toEqual([{ number: 7, yes: true, form: 'bound' }]), { timeout: 10_000 });
+    expect(heardAgain(fast)).toBe(1);
+  });
+
+  it('the second hearing is used only when it is an answer', async () => {
+    const { t, fast, answers } = answering('Abre a pasta.');
+    await ready(t);
+    openCard(t);
+    await vi.waitFor(() => expect(t.last()).toMatchObject({ phase: 'listening' }), { timeout: 10_000 });
+    speak(t, 0.6);
+    await vi.waitFor(() => expect(heardAgain(fast)).toBe(1), { timeout: 10_000 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(answers).toEqual([]);
+    expect(t.said).toEqual([]);
+  });
+
+  it('with no card waiting there is no second hearing', async () => {
+    const fast = fastDouble('Senga');
+    fast.second = 'Autorizo.';
+    const t = rapid(fast);
+    await ready(t);
+    clap(t);
+    speak(t, 0.6);
+    await vi.waitFor(() => expect(t.said).toEqual(['Senga']));
+    expect(heardAgain(fast)).toBe(0);
   });
 
   it('an empty text from real speech gets one whisper try when it is installed', async () => {

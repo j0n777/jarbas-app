@@ -14,7 +14,7 @@ const card = (number: number, voice: VoiceCard['spoken']['voice'] = 'yes', over:
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** A controller with scripted transcripts; `said` are the spoken lines, `answers` what reached the daemon port. */
-function setup() {
+function setup(onFinalInfo?: (info: { answering?: boolean }) => void) {
   const clock = new FakeClock();
   const said: string[] = [];
   const answers: SpokenCardAnswer[] = [];
@@ -28,7 +28,10 @@ function setup() {
         listening = on;
       },
       transcribePartial: () => '',
-      transcribeFinal: () => transcript,
+      transcribeFinal: (_pcm, _signal, info) => {
+        onFinalInfo?.(info);
+        return transcript;
+      },
       send: (text) => {
         sent.push(text);
         return undefined;
@@ -276,5 +279,16 @@ describe('a permission card by voice', () => {
     t.c.cardsCleared();
     t.c.setMuted(false);
     expect(t.said).toEqual([]);
+  });
+});
+
+describe('the recognizer is told when an answer is awaited', () => {
+  it('flags the final transcription only while a card waits', async () => {
+    const infos: { answering?: boolean }[] = [];
+    const t = setup((info) => infos.push(info));
+    await t.wakeSay('que horas são');
+    t.c.cardOpened(card(3));
+    await t.wakeSay('autorizo três');
+    expect(infos.map((i) => i.answering === true)).toEqual([false, true]);
   });
 });
