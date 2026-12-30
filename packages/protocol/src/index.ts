@@ -12,6 +12,7 @@ export * from './frames';
 export * from './autonomy';
 export * from './voice';
 export * from './routines';
+export * from './music-catalogue';
 export * from './backup';
 export * from './external';
 export * from './onboarding';

@@ -22,6 +22,11 @@ export function TitleBar({ api }: { api: Pick<JarbasApi, 'send'> }) {
     <div className="jt-bar" data-ui="titlebar">
       <span className="jt-title">JARBAS</span>
       <div className="jt-controls">
+        <button type="button" className="jt-btn" aria-label="Recolher para a ilha" title="Recolher para a ilha (Ctrl+Alt+J)" onClick={() => api.send({ type: 'island_collapse' })}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
+            <path d="M3 2.5h6a1.5 1.5 0 0 1 0 3H3a1.5 1.5 0 0 1 0-3z" />
+          </svg>
+        </button>
         <button type="button" className="jt-btn" aria-label="Minimizar" title="Minimizar" onClick={control('minimize')}>
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
             <path d="M2 6.5h8" />

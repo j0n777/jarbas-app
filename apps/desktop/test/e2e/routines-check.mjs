@@ -7,10 +7,11 @@
 // phrase sample injected into the hidden window through main's TEST ONLY hook). No microphone, no `claude`. Needs a
 // display; not part of `pnpm test`.
 //
-// Scenario: the two disabled samples are created in <dataDir>/desktop/routines.json and listed → the voice on → three
+// Scenario: the disabled sample is created in <dataDir>/desktop/routines.json and listed, with the three ready routines offered → the voice on → three
 // claps with no routine enabled: nothing → "Três palmas" enabled → three claps → "Pois não." + the briefing spoken, no
 // turn (no PCM, never "listening"), voice_wake {claps 3} and voice_routine {claps3} audited → two claps still open a
-// turn → "Bom dia, Jarbas" enabled → claps + "bom dia jarbas" → the briefing, nothing to the brain → a routine made in
+// turn → the ready "Bom dia" added from "Prontas" and enabled → claps + "bom dia" (no name) → the whole show on the fake world,
+// nothing to the brain → the music picker (list, search on the fake Spotify, link) → a routine made in
 // the editor: lower_autonomy equal → no-op; raised → autonomy_raise refused; brain_say destructive → pending, never
 // confirmed → a non-risk pending request: a brain_say "confirmo N" is refused by the editor (fixed label) and by main
 // (direct routines_set), the request stays pending → the audit holds codes only.
@@ -354,15 +355,18 @@ try {
   await watchBrain(page);
   check('the TEST ONLY voice hook is installed (fake gate on a temporary data dir)', (await voiceState(app)) !== undefined);
 
-  // ---- 1. the samples: created disabled on the first load, listed in the dialog ----
+  // ---- 1. the sample: created disabled on the first load; the three ready routines are offered, none added ----
   {
     const file = await reached(() => fs.existsSync(routinesFile) && readRoutines(), 'routines.json', 10_000);
-    check('routines.json is created in the profile with the two samples, both disabled', !!file && file.version === 1 && file.routines.map((r) => `${r.id}:${r.enabled}`).join(',') === 'bom-dia-jarbas:false,tres-palmas:false', JSON.stringify(file?.routines?.map((r) => r.id)));
+    check('routines.json is created in the profile with the one sample, disabled', !!file && file.version === 1 && file.routines.map((r) => `${r.id}:${r.enabled}`).join(',') === 'tres-palmas:false', JSON.stringify(file?.routines?.map((r) => r.id)));
     await openRoutines(page);
     const items = dialog(page).getByRole('listitem');
-    check('the Rotinas dialog lists the two samples with their triggers in words', (await items.count()) === 2 && (await items.allInnerTexts()).join(' ').includes('três palmas'), (await items.allInnerTexts()).join(' | '));
-    check('both switches are off', !(await dialog(page).getByRole('checkbox', { name: 'Ligada: Três palmas', exact: true }).isChecked()) && !(await dialog(page).getByRole('checkbox', { name: 'Ligada: Bom dia, Jarbas', exact: true }).isChecked()));
+    check('the Rotinas dialog lists the sample with its trigger in words', (await items.count()) === 1 && (await items.allInnerTexts()).join(' ').includes('três palmas'), (await items.allInnerTexts()).join(' | '));
+    check('its switch is off', !(await dialog(page).getByRole('checkbox', { name: 'Ligada: Três palmas', exact: true }).isChecked()));
+    check('"Prontas" offers Bom dia, Boa tarde and Boa noite, one button each', (await Promise.all(['Bom dia', 'Boa tarde', 'Boa noite'].map((n) => button(page, `Adicionar: ${n}`).count()))).join() === '1,1,1');
     await shot(page, '3r-list.png');
+    await dialog(page).getByRole('region', { name: 'Rotinas prontas' }).scrollIntoViewIfNeeded();
+    await shot(page, '3r-ready.png');
     await closeDialog(page);
   }
 
@@ -419,17 +423,43 @@ try {
     await asleep(app);
   }
 
-  // ---- 4. "Bom dia, Jarbas": the phrase runs the routine and never reaches the brain ----
+  // ---- 4. the ready "Bom dia": added from "Prontas", fired by "bom dia" without the name, never reaching the brain ----
   {
-    await enableRoutine(page, 'Bom dia, Jarbas', 'bom-dia-jarbas');
-    transcript('bom dia jarbas');
+    const world = (what) => appLog.filter((l) => l.includes(`TEST ONLY: routine ${what}"`));
+    await openRoutines(page);
+    await button(page, 'Adicionar: Bom dia').click();
+    const made = await reached(() => readRoutines().routines.find((r) => r.id === 'rotina-bom-dia'), 'ready bom dia created', 10_000);
+    check('"Adicionar" creates the ready Bom dia, switched off', made?.enabled === false && made.actions.map((a) => a.kind).join(',') === 'music,greet,open_sites,news,briefing', JSON.stringify(made));
+    check('…and opens it in the editor', !!(await reached(async () => (await dialog(page).getByRole('heading', { name: 'Editar rotina', exact: true }).count()) === 1, 'editor', 10_000)));
+
+    // the music picker, three ways (the search answers from the fake Spotify: nothing is asked of the real one)
+    await field(page, 'Música da lista da ação 1').selectOption('4LhxdvP3lfgH3ciOyO1BX1');
+    check('picking from the list names the chosen song', (await dialog(page).getByText('Música escolhida: Aquarela (Toquinho)').count()) === 1);
+    await field(page, 'Link do Spotify da ação 1').fill('https://open.spotify.com/track/2UsFMuIbk6vnb12qj571jO?si=x');
+    check('a pasted link keeps the typed link in the field', (await field(page, 'Link do Spotify da ação 1').inputValue()).startsWith('https://open.spotify.com/track/'));
+    await field(page, 'Nome da música da ação 1').fill('aquarela');
+    await button(page, 'Buscar no Spotify da ação 1').click();
+    const result = button(page, 'Aquarela (Toquinho)');
+    check('searching by name shows the result', !!(await reached(async () => (await result.count()) === 1, 'search result', 10_000)));
+    await result.scrollIntoViewIfNeeded();
+    await shot(page, '3r-music.png');
+    await result.click();
+    await button(page, 'Salvar').click();
+    check('the chosen track id is what is saved', !!(await reached(() => readRoutines().routines.find((r) => r.id === 'rotina-bom-dia')?.actions[0]?.track === '4LhxdvP3lfgH3ciOyO1BX1', 'track saved', 10_000)));
+    check('the searched text is in no log line and no audit row', !appLog.some((l) => /query|"aquarela"/i.test(l)) && !auditRows().some((r) => r.detail.toLowerCase().includes('aquarela')));
+    await closeDialog(page);
+
+    await enableRoutine(page, 'Bom dia', 'rotina-bom-dia');
+    await sleep(800);
+    transcript('bom dia');
     await openPanel(page);
-    const before = { lines: spokenLines(), rows: routineRows().length, turns: rowsOf('voice_turn').length, user: (await userLines(page)).length, brain: await brainPushes(page) };
+    const before = { lines: spokenLines(), rows: routineRows().length, turns: rowsOf('voice_turn').length, user: (await userLines(page)).length, brain: await brainPushes(page), music: world('music').length, sites: world('site').length };
     await inject(app, turnAudio());
-    const row = await reached(() => (routineRows().length > before.rows ? routineRows().at(-1) : false), 'voice_routine phrase', 30_000);
-    check('the spoken phrase runs the routine: voice_routine {trigger: phrase, actions: 1, ok: true}', JSON.stringify(row) === JSON.stringify({ trigger: 'phrase', actions: 1, ok: true }), JSON.stringify(row));
-    check('…the briefing is spoken', !!(await reached(() => spokenLines() > before.lines, 'briefing', 15_000)));
-    check('…the turn itself is audited by its length (voice_turn)', rowsOf('voice_turn').length > before.turns && rowsOf('voice_turn').at(-1).d?.chars === 'bom dia jarbas'.length);
+    const row = await reached(() => (routineRows().length > before.rows ? routineRows().at(-1) : false), 'voice_routine phrase', 60_000);
+    check('"bom dia", without the name, runs the routine: voice_routine {trigger: phrase, actions: 5, ok: true}', JSON.stringify(row) === JSON.stringify({ trigger: 'phrase', actions: 5, ok: true }), JSON.stringify(row));
+    check('…the music and the two sites (on the fake world)', world('music').length === before.music + 1 && world('site').length === before.sites + 2, JSON.stringify(world('site')));
+    check('…the greeting, the news and the day are spoken', !!(await reached(() => spokenLines() >= before.lines + 4, 'spoken', 20_000)), `${spokenLines() - before.lines} line(s)`);
+    check('…the turn itself is audited by its length (voice_turn)', rowsOf('voice_turn').length > before.turns && rowsOf('voice_turn').at(-1).d?.chars === 'bom dia'.length);
     await asleep(app);
     await sleep(1500);
     const lines = await userLines(page);
@@ -440,6 +470,23 @@ try {
       JSON.stringify({ lines, brain: [before.brain, brain] }),
     );
     await shot(page, '3r-phrase.png');
+  }
+
+  // ---- 4b. Boa tarde and Boa noite, run by hand: the recap is composed by the app, Boa noite opens no site ----
+  {
+    const world = (what) => appLog.filter((l) => l.includes(`TEST ONLY: routine ${what}"`));
+    for (const [name, id, sites] of [['Boa tarde', 'rotina-boa-tarde', 0], ['Boa noite', 'rotina-boa-noite', 0]]) {
+      await openRoutines(page);
+      await button(page, `Adicionar: ${name}`).click();
+      await waitFor(() => readRoutines().routines.some((r) => r.id === id), `${id} created`);
+      await closeDialog(page);
+      const before = { lines: spokenLines(), sites: world('site').length, brain: await brainPushes(page) };
+      const row = await runNow(page, name);
+      check(`${name} runs to the end`, row?.ok === true && row.trigger === 'manual', JSON.stringify(row));
+      const spoke = await reached(() => spokenLines() >= before.lines + 3, `${name} spoken`, 30_000);
+      check(`…speaks its lines, opens ${sites} site(s), sends nothing to the brain`, !!spoke && world('site').length === before.sites + sites && (await brainPushes(page)) === before.brain, `${spokenLines() - before.lines} line(s)`);
+      await asleep(app);
+    }
   }
 
   // ---- 5. a routine from the editor: lower_autonomy equal → no-op; raised → refused; brain_say destructive → pending ----
@@ -530,10 +577,16 @@ try {
 
   // ---- 5c. Modo Jarvis (fake gate: no music, browser or network; main logs what it would do) ----
   {
-    const world = (what) => appLog.filter((l) => l.includes(`TEST ONLY: routine ${what}"`));
+    // only what happens from here on: the ready routines above used the fake world too
+    const all = (what) => appLog.filter((l) => l.includes(`TEST ONLY: routine ${what}"`));
+    const seen = { music: all('music').length, site: all('site').length, 'music paused': all('music paused').length };
+    const world = (what) => all(what).slice(seen[what]);
     // the sample already ran in this suite, so it would keep the three claps: a user without it gets them
     await page.evaluate(() => window.jarbas.send({ type: 'routines_delete', id: 'tres-palmas' }));
-    await waitFor(() => !readRoutines().routines.some((r) => r.id === 'tres-palmas'), 'sample deleted');
+    await waitFor(() => !readRoutines().routines.some((r) => r.id === 'tres-palmas'), 'sample deleted').catch((e) => {
+      log('routines.json:', JSON.stringify(readRoutines().routines.map((r) => r.id)), appLog.filter((l) => /routine/i.test(l)).slice(-15).join('\n'));
+      throw e;
+    });
     await openRoutines(page);
     await button(page, 'Criar Modo Jarvis').click();
     const made = await reached(() => readRoutines().routines.find((r) => r.id === 'modo-jarvis'), 'modo-jarvis created', 10_000);
@@ -563,6 +616,8 @@ try {
     check('…nothing is spoken and no site opens after it', spokenLines() === stopBefore.lines && world('site').length === stopBefore.sites);
     await closeDialog(page);
   }
+
+  log("info: routines save failures in the app log:", appLog.filter((l) => l.includes("routines: save failed")));
 
   // ---- 6. the audit holds codes only ----
   {

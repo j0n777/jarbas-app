@@ -76,6 +76,8 @@ export default defineConfig({
           // the HUD (painel de comando): one window per display it fills, or the single-display overlay
           hud: path.resolve(__dirname, 'src/renderer/hud.html'),
           aura: path.resolve(__dirname, 'src/renderer/aura.html'),
+          // island mode's pill: every other window put away
+          island: path.resolve(__dirname, 'src/renderer/island.html'),
           session: path.resolve(__dirname, 'src/renderer/session.html'),
           dialogs: path.resolve(__dirname, 'src/renderer/dialogs.html'),
           // the Computador bar (above every window, both modes)

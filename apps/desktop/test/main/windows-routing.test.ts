@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOCK_REQUEST_TYPES, MAX_TAGGED_ID, RENDERER_TYPES_FOR, SESSION_REQUEST_TYPES, WINDOW_KINDS, allowsDockRequest, allowsMessage, allowsSessionRequest, hudPush, hudSessionList, ownSessionList, routeResponse, tagFits, tagRequest } from '../../src/main/windows/routing';
+import { DOCK_REQUEST_TYPES, MAX_TAGGED_ID, RENDERER_TYPES_FOR, SESSION_REQUEST_TYPES, WINDOW_KINDS, allowsDockRequest, allowsIslandRequest, allowsMessage, allowsSessionRequest, hudPush, hudSessionList, ownSessionList, routeResponse, tagFits, tagRequest } from '../../src/main/windows/routing';
 import type { UiEffect } from '../../src/renderer/state/types';
 import { type MainToRenderer, RENDERER_REQUEST_TYPES, RendererToMain as R2M, type RendererToMain } from '../../src/shared/ipc';
 
@@ -49,7 +49,7 @@ describe('tagRequest / routeResponse (Review Focus 1: a response goes only to th
 
 describe('RENDERER_TYPES_FOR (spec §4: each window kind sends only its own messages)', () => {
   it('the aura sends nothing; the dock cannot save layouts, pick folders or run backups; a session window only requests, syncs output and asks who it is', () => {
-    expect(WINDOW_KINDS).toEqual(['canvas', 'dock', 'aura', 'session', 'dialogs', 'hud']);
+    expect(WINDOW_KINDS).toEqual(['canvas', 'dock', 'aura', 'session', 'dialogs', 'hud', 'island']);
     expect(RENDERER_TYPES_FOR.aura.size).toBe(0);
     expect([...RENDERER_TYPES_FOR.session].sort()).toEqual(['output:sync', 'request', 'session:whoami']);
     for (const t of ['layout:save', 'layout:load', 'pick-folder', 'backup_run', 'restore_confirm', 'session:whoami', 'dialog_visible', 'routines_set', 'voice_setup']) {
@@ -257,5 +257,42 @@ describe('set_mission_approval: the same windows as set_autonomy', () => {
       expect(allowsSessionRequest('s1', { type, sessionId: 's1' }), type).toBe(false);
     }
     expect(RENDERER_TYPES_FOR.aura.size).toBe(0);
+  });
+});
+
+describe('island (island mode): the narrowest window that can still answer a card', () => {
+  it('sends only its requests, the mute, the routine stop and its own window messages', () => {
+    expect([...RENDERER_TYPES_FOR.island].sort()).toEqual(['island_drag', 'island_hit', 'island_restore', 'island_size', 'request', 'routines_stop', 'voice_set']);
+    for (const t of ['output:sync', 'layout:save', 'pick-folder', 'mode_set', 'app_quit', 'dialog_open', 'frame_control', 'pc_decision', 'browser_decision', 'island_collapse']) {
+      expect(RENDERER_TYPES_FOR.island.has(t as RendererToMain['type']), t).toBe(false);
+    }
+    expect(allowsIslandRequest('answer_permission_card')).toBe(true);
+    expect(allowsIslandRequest('send_message')).toBe(false);
+    expect(allowsIslandRequest('create_session')).toBe(false);
+  });
+
+  it('the island_* messages belong to it alone; only canvas, dock and HUD can collapse', () => {
+    for (const kind of WINDOW_KINDS) {
+      expect(RENDERER_TYPES_FOR[kind].has('island_restore'), kind).toBe(kind === 'island');
+      expect(RENDERER_TYPES_FOR[kind].has('island_collapse'), kind).toBe(['canvas', 'dock', 'hud'].includes(kind));
+    }
+  });
+
+  it('receives the card, session and voice pushes and no terminal output', () => {
+    const got = (msg: unknown) => allowsMessage('island', msg as MainToRenderer);
+    for (const type of ['permission_card', 'brain_request', 'session_update', 'brain_message']) expect(got({ type: 'push', msg: { type } }), type).toBe(true);
+    for (const type of ['event', 'rule_suggestion', 'git_proposal', 'open_screen', 'conversation_update']) expect(got({ type: 'push', msg: { type } }), type).toBe(false);
+    for (const type of ['voice_state', 'routines_state', 'conn']) expect(got({ type }), type).toBe(true);
+    for (const type of ['pc_state', 'open_menu', 'hud_state']) expect(got({ type }), type).toBe(false);
+  });
+});
+
+describe('island messages (schema)', () => {
+  it('refuses out-of-range sizes and drags and any extra field', () => {
+    expect(R2M.safeParse({ type: 'island_size', height: 200 }).success).toBe(true);
+    expect(R2M.safeParse({ type: 'island_size', height: 0 }).success).toBe(false);
+    expect(R2M.safeParse({ type: 'island_drag', dx: 1e9, done: false }).success).toBe(false);
+    expect(R2M.safeParse({ type: 'island_restore', then: 'settings' }).success).toBe(false);
+    expect(R2M.safeParse({ type: 'island_hit', on: true, x: 1 }).success).toBe(false);
   });
 });

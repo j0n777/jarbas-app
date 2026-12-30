@@ -1,7 +1,7 @@
 import { foldText, sanitizeSpoken } from './text';
 
 /** Spoken commands handled by the main process itself (spec §3): never sent to the brain. */
-export type LocalCommand = 'parar' | 'cancela' | 'repete';
+export type LocalCommand = 'parar' | 'cancela' | 'repete' | 'ilha' | 'abrir';
 
 const LOCAL_INPUT_MAX = 100;
 const LOCAL: ReadonlyMap<string, LocalCommand> = new Map([
@@ -19,14 +19,20 @@ const LOCAL: ReadonlyMap<string, LocalCommand> = new Map([
   ['para tudo', 'cancela'],
   ['pode parar', 'cancela'],
   ['repete', 'repete'],
+  // island mode: put the windows away, or bring them back
+  ['minimiza', 'ilha'],
+  ['modo ilha', 'ilha'],
+  ['recolhe', 'ilha'],
+  ['abre o jarbas', 'abrir'],
+  ['abre a tela', 'abrir'],
 ]);
-/** The folded phrases of LOCAL (one or two words): the routines' reserved list is built from it. */
+/** The folded phrases of LOCAL (one to three words): the routines' reserved list is built from it. */
 export const LOCAL_PHRASES: readonly string[] = [...LOCAL.keys()];
 /** Word separators for local commands (after sanitizeSpoken every space/invisible mark is already a plain space). */
 const SEPARATORS: ReadonlySet<string> = new Set([' ', '.', ',', '!', '?', ';', ':', '…', '"', "'", '“', '”', '«', '»', '-', '–', '—']);
 
 /**
- * The whole utterance must be the command (one word, or the two-word "para tudo" / "pode parar"), optionally after
+ * The whole utterance must be the command (one word, or a listed phrase: "para tudo", "abre a tela"), optionally after
  * "jarbas" / "ei jarbas" ("parar o servidor" and "para o servidor" are conversation). Compared after foldText, so accents and case do not matter.
  */
 export function localCommand(text: string): LocalCommand | undefined {
@@ -44,7 +50,7 @@ export function localCommand(text: string): LocalCommand | undefined {
   if (words[0] === 'ei' && words[1] === 'jarbas') at = 2;
   else if (words[0] === 'jarbas') at = 1;
   const rest = words.slice(at);
-  return rest.length === 1 || rest.length === 2 ? LOCAL.get(rest.join(' ')) : undefined;
+  return rest.length >= 1 && rest.length <= 3 ? LOCAL.get(rest.join(' ')) : undefined;
 }
 
 const NUMBER_WORD_MAX = 20;

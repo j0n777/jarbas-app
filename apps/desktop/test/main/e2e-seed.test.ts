@@ -57,6 +57,6 @@ describe('the e2e seed (Plan 3B.1: every e2e but setup-check starts with setupDo
     mod.seedEffects3d(dataDir, 'desligado');
     expect((await new AppearanceStore(file, () => {}).load()).effects3d).toBe('desligado');
     mod.seedEffects3d(dataDir, 'ligado');
-    expect(await new AppearanceStore(file, () => {}).load()).toEqual({ mode: 'canvas', closeToTray: true, trayNoticed: false, effects3d: 'ligado' });
+    expect(await new AppearanceStore(file, () => {}).load()).toEqual({ mode: 'canvas', closeToTray: true, trayNoticed: false, effects3d: 'ligado', islandOnMinimize: true });
   });
 });

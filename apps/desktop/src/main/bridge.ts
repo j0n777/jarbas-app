@@ -110,6 +110,8 @@ export interface BridgeOptions {
   onVisionLook?(msg: VisionLookMessage): void;
   /** Plan 3R: routines_set / routines_delete / routines_run from the renderer: handled by main's RoutineService. */
   onRoutines?(msg: RoutinesRendererMessage): void;
+  /** The "Rotinas" dialog's "Buscar pelo nome" (the answer goes back with `send`). */
+  onSpotifySearch?(msg: { id: string; query: string }): void;
   /** Frente 2: the enabled phrase routines offered to the daemon's router with every typed or spoken brain_say (RoutineService.catalog). */
   routineCatalog?(): RouterCatalogEntry[];
   /** Frente 2: the router picked this routine for a request (RoutineService.fireByRouter, which revalidates it; false = refused). */
@@ -380,6 +382,8 @@ export class Bridge {
           this.#o.log('routines: renderer message failed', { error: errText(e) });
         }
         return;
+      case 'spotify_search':
+        return this.#o.onSpotifySearch?.(msg);
       case 'backup_run':
       case 'backup_auto_set':
       case 'backup_auto_folder':
@@ -442,6 +446,7 @@ export class Bridge {
       case 'close_to_tray_set':
       case 'pc_engine_set':
       case 'effects3d_set':
+      case 'island_on_minimize_set':
         try {
           this.#o.onAppearance?.(msg);
         } catch (e) {
@@ -458,6 +463,11 @@ export class Bridge {
       case 'hud_set':
       case 'hud_toggle':
       case 'hud_close':
+      case 'island_collapse':
+      case 'island_restore':
+      case 'island_size':
+      case 'island_hit':
+      case 'island_drag':
         try {
           this.#o.onWindows?.(msg);
         } catch (e) {

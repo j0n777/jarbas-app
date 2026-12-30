@@ -288,7 +288,11 @@ export class RoutineService {
       ...(existing?.runs !== undefined ? { runs: existing.runs } : {}),
     };
     const list = existing ? this.#routines.map((r) => (r.id === input.id ? next : r)) : [...this.#routines, next];
-    const problems = routineProblems(list);
+    // only what this save introduces: a file written before a rule got stricter keeps working (the saved one goes last, so it is the one flagged)
+    const others = this.#routines.filter((r) => r.id !== input.id);
+    const bad = (r: Routine[]) => routineProblems(r).filter((p) => p.id === input.id || p.id === undefined);
+    const before = new Set(existing ? bad([...others, existing]).map((p) => p.code) : []);
+    const problems = bad([...others, next]).filter((p) => !before.has(p.code));
     if (problems.length > 0 || list.length > ROUTINES_MAX) {
       // codes only (never the name or the phrase); the renderer validated the same list and shows its own label
       this.#o.log('routines: set refused', { problems: problems.map((p) => p.code).slice(0, 8) });

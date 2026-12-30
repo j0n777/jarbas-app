@@ -32,7 +32,7 @@ function mount(routines: RoutinesState | undefined, opts: { voiceOn?: boolean } 
     indexStatus: vi.fn(async () => ({ mode: 'off', scanning: false, persisted: false, total: 0, byProvider: { claude: 0, codex: 0, opencode: 0 }, folders: [], scopeFolders: [] })),
     setIndex: vi.fn(),
   } as unknown as ExternalActions;
-  const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn() } satisfies RoutineActions;
+  const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn(), search: vi.fn<RoutineActions['search']>(async () => ({ status: 'closed', tracks: [] })) } satisfies RoutineActions;
   const onClose = vi.fn();
   const state = (r: RoutinesState | undefined): UiState => ({
     ...initialState,

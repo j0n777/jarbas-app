@@ -16,6 +16,7 @@ const appDir = path.resolve(here, '../..');
 export const SUITES = [
   'canvas-check',
   'island-check',
+  'island-mode-check',
   'dialogs-check',
   'agents-check',
   'map-check',

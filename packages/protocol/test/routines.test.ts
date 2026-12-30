@@ -114,14 +114,14 @@ describe('protocol v8 (Plan 3R)', () => {
       { kind: 'run_skill', projectId: 'c:\p' },
     ];
     for (const a of bad) expect(ok(RoutineAction, a), JSON.stringify(a)).toBe(false);
-    expect(RoutineAction.options.map((o) => o.shape.kind.value)).toEqual(['speak', 'briefing', 'open_project', 'focus_task', 'lower_autonomy', 'voice', 'new_conversation', 'brain_say', 'run_skill', 'greet', 'music', 'open_sites', 'news']);
+    expect(RoutineAction.options.map((o) => o.shape.kind.value)).toEqual(['speak', 'briefing', 'recap', 'open_project', 'focus_task', 'lower_autonomy', 'voice', 'new_conversation', 'brain_say', 'run_skill', 'greet', 'music', 'open_sites', 'news']);
   });
 
   it('an old routine (no run_skill) still parses; a routine with run_skill parses; the cap of 8 actions holds', () => {
     expect(ok(Routine, routine)).toBe(true);
     expect(ok(Routine, { ...routine, actions: [{ kind: 'run_skill', skill: 'eco', projectId: 'c:\p' }] })).toBe(true);
     expect(ok(Routine, { ...routine, actions: Array.from({ length: 9 }, () => ({ kind: 'run_skill', skill: 'eco', projectId: 'c:\p' })) })).toBe(false);
-    expect(ROUTINE_ACTION_KINDS).toEqual(['speak', 'briefing', 'open_project', 'focus_task', 'lower_autonomy', 'voice', 'new_conversation', 'brain_say', 'run_skill', 'greet', 'music', 'open_sites', 'news']);
+    expect(ROUTINE_ACTION_KINDS).toEqual(['speak', 'briefing', 'recap', 'open_project', 'focus_task', 'lower_autonomy', 'voice', 'new_conversation', 'brain_say', 'run_skill', 'greet', 'music', 'open_sites', 'news']);
   });
 
   it('renderer messages: routines_set carries a RoutineInput; delete/run carry an id; nothing else', () => {

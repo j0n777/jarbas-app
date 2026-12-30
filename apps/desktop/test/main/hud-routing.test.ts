@@ -6,8 +6,8 @@ import { type MainToRenderer, RendererToMain, type RendererToMain as R } from '.
 const push = (msg: unknown): MainToRenderer => ({ type: 'push', msg: msg as never });
 
 describe('HUD routing: minimal, read-only', () => {
-  it('the HUD sends only request, output:sync, session_focus and hud_close', () => {
-    expect([...RENDERER_TYPES_FOR.hud].sort()).toEqual(['hud_close', 'output:sync', 'request', 'session_focus']);
+  it('the HUD sends only request, output:sync, session_focus, hud_close and island_collapse', () => {
+    expect([...RENDERER_TYPES_FOR.hud].sort()).toEqual(['hud_close', 'island_collapse', 'output:sync', 'request', 'session_focus']);
   });
   it('session_focus is the only message that changes anything (it only brings a window forward)', () => {
     for (const t of ['layout:save', 'pick-folder', 'voice_set', 'mode_set', 'backup_run', 'routines_set', 'dialog_open', 'frame_control', 'hud_set', 'hud_toggle', 'effects3d_set', 'first_run_set']) {
@@ -53,5 +53,16 @@ describe('HUD routing: minimal, read-only', () => {
     expect(allowsMessage('hud', m)).toBe(true);
     for (const k of ['canvas', 'dock', 'dialogs', 'aura', 'session'] as const) expect(allowsMessage(k, m, 's1'), k).toBe(false);
     expect(RendererToMain.safeParse({ type: 'hud_world' }).success).toBe(false);
+  });
+});
+
+describe('the music search of the "Rotinas" dialog', () => {
+  it('is sent only by the windows that host the dialog, and answered only to them', () => {
+    const msg = { type: 'spotify_search', id: 'a1', query: 'aquarela' };
+    expect(RendererToMain.safeParse(msg).success).toBe(true);
+    expect(RendererToMain.safeParse({ ...msg, query: '--help' }).success).toBe(false);
+    for (const kind of ['canvas', 'dialogs', 'dock', 'hud', 'session', 'aura'] as const) expect(RENDERER_TYPES_FOR[kind].has('spotify_search'), kind).toBe(kind === 'canvas' || kind === 'dialogs');
+    const answer: MainToRenderer = { type: 'spotify_results', id: 'a1', result: { status: 'ok', tracks: [] } };
+    for (const kind of ['canvas', 'dialogs', 'dock', 'hud', 'session', 'aura'] as const) expect(allowsMessage(kind, answer, 's1'), kind).toBe(kind === 'canvas' || kind === 'dialogs');
   });
 });

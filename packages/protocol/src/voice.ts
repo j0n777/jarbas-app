@@ -367,7 +367,7 @@ const reqId = z.string().min(1).max(64);
 export const VoiceEventName = z.enum(['wake', 'wake_reject', 'turn', 'spoken', 'engine', 'local_command', 'setup', 'routine']);
 export type VoiceEventName = z.infer<typeof VoiceEventName>;
 /** Local commands plus the controller's codes: confirm_refused (a malformed spoken confirmation), speech_dropped (deferred speech discarded). */
-export const VoiceLocalCommand = z.enum(['parar', 'cancela', 'repete', 'confirm_refused', 'speech_dropped']);
+export const VoiceLocalCommand = z.enum(['parar', 'cancela', 'repete', 'ilha', 'abrir', 'confirm_refused', 'speech_dropped']);
 export type VoiceLocalCommand = z.infer<typeof VoiceLocalCommand>;
 /** `fallback`: whisper's CUDA build failed and the CPU build took over (not a crash of the engine). */
 export const VoiceEngineAction = z.enum(['download', 'verify_failed', 'start', 'crash', 'gave_up', 'fallback']);

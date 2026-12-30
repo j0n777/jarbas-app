@@ -1,6 +1,6 @@
 import type { DialogKind } from '../state/types';
 
-export type IconName = DialogKind | 'map' | 'mode' | 'quit' | 'close';
+export type IconName = DialogKind | 'island' | 'map' | 'mode' | 'quit' | 'close';
 
 /** One line-drawing per screen (24x24, stroked): the same mark in the Menu and in the screen's header. */
 const PATHS: Record<IconName, string> = {
@@ -27,6 +27,7 @@ const PATHS: Record<IconName, string> = {
   first_run: 'M5 20V4M5 5h12l-2.5 4L17 13H5',
   commands: 'M4 5h16v11H10l-4.5 4v-4H4zM8 9h8M8 12h5',
   map: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c2.5 2.3 3.8 5.2 3.8 8.5s-1.3 6.2-3.8 8.5c-2.5-2.3-3.8-5.2-3.8-8.5S9.5 5.8 12 3.5z',
+  island: 'M7.5 5h9a3 3 0 0 1 0 6h-9a3 3 0 0 1 0-6zM12 15v5M9 17l3 3 3-3',
   mode: 'M3.5 5h17v14h-17zM3.5 15.5h17M8 17.2h8',
   quit: 'M12 3.5v8M7 6.5a7.5 7.5 0 1 0 10 0',
   close: 'M6 6l12 12M18 6L6 18',

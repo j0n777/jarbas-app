@@ -8,6 +8,9 @@ import { RoutineService } from '../../src/main/routines/routine-service';
 import { SAMPLE_ROUTINES } from '../../src/main/routines/store';
 import type { MainToRenderer } from '../../src/shared/ipc';
 
+/** The sample seeded until 2026-12: still the routine a user of that time has. */
+const BOM_DIA: Routine = { id: 'bom-dia-jarbas', name: 'Bom dia, Jarbas', enabled: false, trigger: { kind: 'phrase', text: 'bom dia Jarbas' }, actions: [{ kind: 'briefing' }] };
+
 class FakeClock implements Clock {
   #now: number;
   #seq = 0;
@@ -137,7 +140,7 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
     const bad = setup({ file: 'not json' });
     await bad.svc.start();
     expect(bad.last()).toEqual({ routines: [] });
-    const r: Routine = { ...SAMPLE_ROUTINES[1]!, enabled: true, lastRunAt: 5 };
+    const r: Routine = { ...SAMPLE_ROUTINES[0]!, enabled: true, lastRunAt: 5 };
     const good = setup({ file: { version: 1, routines: [r] } });
     await good.svc.start();
     expect(good.last()).toEqual({ routines: [r] });
@@ -145,7 +148,7 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
   });
 
   it('an invalid file (or one breaking the limits) is kept aside before the first routines_set writes the new list', async () => {
-    for (const file of ['not json', { version: 1, routines: [{ ...SAMPLE_ROUTINES[0]!, id: 'a' }, { ...SAMPLE_ROUTINES[0]!, id: 'b' }] }]) {
+    for (const file of ['not json', { version: 1, routines: [{ ...BOM_DIA, id: 'a' }, { ...BOM_DIA, id: 'b' }] }]) {
       const t = setup({ file });
       await t.svc.start();
       expect(t.last()).toEqual({ routines: [] });
@@ -160,14 +163,14 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
   });
 
   it('routines_set inserts or replaces by id (keeping lastRunAt), saves and emits; routines_delete removes', async () => {
-    const t = setup({ file: { version: 1, routines: [{ ...SAMPLE_ROUTINES[0]!, lastRunAt: 42 }] } });
+    const t = setup({ file: { version: 1, routines: [{ ...BOM_DIA, lastRunAt: 42 }] } });
     await t.svc.start();
     t.svc.onRenderer({ type: 'routines_set', routine: input() });
     await settle();
     expect(t.last().routines.map((r) => r.id)).toEqual(['bom-dia-jarbas', 'r-1']);
-    t.svc.onRenderer({ type: 'routines_set', routine: { ...SAMPLE_ROUTINES[0]!, enabled: true } });
+    t.svc.onRenderer({ type: 'routines_set', routine: { ...BOM_DIA, enabled: true } });
     await settle();
-    expect(t.last().routines[0]).toEqual({ ...SAMPLE_ROUTINES[0]!, enabled: true, lastRunAt: 42 });
+    expect(t.last().routines[0]).toEqual({ ...BOM_DIA, enabled: true, lastRunAt: 42 });
     expect(t.saved().routines[0]!.lastRunAt).toBe(42);
     t.svc.onRenderer({ type: 'routines_delete', id: 'bom-dia-jarbas' });
     await settle();
@@ -175,8 +178,20 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
     expect(t.saved().routines.map((r) => r.id)).toEqual(['r-1']);
   });
 
+  it('a file with two phrases that differ only by the name still loads and its routines can be switched; a new clash is refused', async () => {
+    const both: Routine[] = [BOM_DIA, { ...BOM_DIA, id: 'meu', name: 'Meu bom dia', trigger: { kind: 'phrase', text: 'bom dia' } }];
+    const t = setup({ file: { version: 1, routines: both } });
+    await t.svc.start();
+    t.svc.onRenderer({ type: 'routines_set', routine: { ...both[0]!, enabled: true } });
+    await settle();
+    expect(t.last().routines.map((r) => r.enabled)).toEqual([true, false]);
+    t.svc.onRenderer({ type: 'routines_set', routine: input({ trigger: { kind: 'phrase', text: 'Jarbas, bom dia' } }) });
+    await settle();
+    expect(t.last().routines).toHaveLength(2);
+  });
+
   it('routines_set refused by the service when routineProblems finds something (reserved phrase, duplicate phrase, second claps3, 21st routine)', async () => {
-    const t = setup({ file: { version: 1, routines: [...SAMPLE_ROUTINES] } });
+    const t = setup({ file: { version: 1, routines: [BOM_DIA, ...SAMPLE_ROUTINES] } });
     await t.svc.start();
     const before = t.states().length;
     t.svc.onRenderer({ type: 'routines_set', routine: input({ trigger: { kind: 'phrase', text: 'cancela' } }) });
@@ -186,7 +201,7 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
     t.svc.onRenderer({ type: 'routines_set', routine: input({ actions: [{ kind: 'brain_say', text: 'Confirmo 3' }] }) });
     await settle();
     expect(t.states().length).toBe(before);
-    expect(t.saved().routines).toEqual(SAMPLE_ROUTINES);
+    expect(t.saved().routines).toEqual([BOM_DIA, ...SAMPLE_ROUTINES]);
     for (let i = 0; i < 18; i++) t.svc.onRenderer({ type: 'routines_set', routine: input({ id: `d-${i}`, trigger: { kind: 'daily', hour: 9, minute: i } }) });
     await settle();
     expect(t.last().routines).toHaveLength(20);
@@ -196,7 +211,7 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
   });
 
   it('phrase(): an enabled phrase routine runs (lastRunAt stamped, audited with the trigger only); disabled or unknown: false', async () => {
-    const t = setup({ file: { version: 1, routines: [{ ...SAMPLE_ROUTINES[0]!, enabled: true, actions: [{ kind: 'speak', text: 'Oi.' }] }] } });
+    const t = setup({ file: { version: 1, routines: [{ ...BOM_DIA, enabled: true, actions: [{ kind: 'speak', text: 'Oi.' }] }] } });
     await t.svc.start();
     expect(t.svc.phrase('Bom dia, Jarbas!')).toBe(true);
     await settle();
@@ -205,7 +220,7 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
     expect(t.routines()).toEqual([{ trigger: 'phrase', actions: 1, ok: true }]);
     expect(JSON.stringify(t.events)).not.toMatch(/bom dia|Oi\./);
     expect(t.svc.phrase('boa noite jarbas')).toBe(false);
-    t.svc.onRenderer({ type: 'routines_set', routine: { ...SAMPLE_ROUTINES[0]!, enabled: false, actions: [{ kind: 'speak', text: 'Oi.' }] } });
+    t.svc.onRenderer({ type: 'routines_set', routine: { ...BOM_DIA, enabled: false, actions: [{ kind: 'speak', text: 'Oi.' }] } });
     await settle();
     expect(t.svc.phrase('bom dia jarbas')).toBe(false);
   });
@@ -214,7 +229,7 @@ describe('RoutineService (spec §1/§3/§5/§6)', () => {
     const t = setup({ file: { version: 1, routines: [...SAMPLE_ROUTINES] } });
     await t.svc.start();
     expect(t.svc.claps3()).toBe(false);
-    t.svc.onRenderer({ type: 'routines_set', routine: { ...SAMPLE_ROUTINES[1]!, enabled: true } });
+    t.svc.onRenderer({ type: 'routines_set', routine: { ...SAMPLE_ROUTINES[0]!, enabled: true } });
     await settle();
     expect(t.claps3.at(-1)).toBe(true);
     expect(t.svc.claps3()).toBe(true);

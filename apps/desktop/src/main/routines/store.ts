@@ -10,9 +10,8 @@ import type { Log } from '../layout-store';
 export const RoutinesFile = z.object({ version: z.literal(1), routines: z.array(Routine).max(ROUTINES_MAX) }).strict();
 export type RoutinesFile = z.infer<typeof RoutinesFile>;
 
-/** Spec §7: two disabled samples, created when routines.json does not exist yet; the user enables them if they want. */
+/** Spec §7: a disabled sample, created when routines.json does not exist yet ("bom dia" is now one of the ready routines of the dialog). */
 export const SAMPLE_ROUTINES: readonly Routine[] = Object.freeze([
-  { id: 'bom-dia-jarbas', name: 'Bom dia, Jarbas', enabled: false, trigger: { kind: 'phrase', text: 'bom dia Jarbas' }, actions: [{ kind: 'briefing' }] },
   { id: 'tres-palmas', name: 'Três palmas', enabled: false, trigger: { kind: 'claps3' }, actions: [{ kind: 'speak', text: 'Pois não.' }, { kind: 'briefing' }] },
 ]) as readonly Routine[];
 
@@ -58,7 +57,7 @@ export class RoutineStore {
     }
     const r = RoutinesFile.safeParse(parsed);
     if (r.success) {
-      const problems = routineProblems(r.data.routines);
+      const problems = routineProblems(r.data.routines, { exactPhrases: true });
       if (problems.length === 0) {
         this.#asidePending = false;
         return { routines: r.data.routines, fresh: false };
