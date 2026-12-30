@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOCK_REQUEST_TYPES, MAX_TAGGED_ID, RENDERER_TYPES_FOR, SESSION_REQUEST_TYPES, WINDOW_KINDS, allowsDockRequest, allowsIslandRequest, allowsMessage, allowsSessionRequest, hudPush, hudSessionList, ownSessionList, routeResponse, tagFits, tagRequest } from '../../src/main/windows/routing';
+import { ISLAND_REQUEST_TYPES, DOCK_REQUEST_TYPES, MAX_TAGGED_ID, RENDERER_TYPES_FOR, SESSION_REQUEST_TYPES, WINDOW_KINDS, allowsDockRequest, allowsIslandRequest, allowsMessage, allowsSessionRequest, hudPush, hudSessionList, ownSessionList, routeResponse, tagFits, tagRequest } from '../../src/main/windows/routing';
 import type { UiEffect } from '../../src/renderer/state/types';
 import { type MainToRenderer, RENDERER_REQUEST_TYPES, RendererToMain as R2M, type RendererToMain } from '../../src/shared/ipc';
 
@@ -262,13 +262,30 @@ describe('set_mission_approval: the same windows as set_autonomy', () => {
 
 describe('island (island mode): the narrowest window that can still answer a card', () => {
   it('sends only its requests, the mute, the routine stop and its own window messages', () => {
-    expect([...RENDERER_TYPES_FOR.island].sort()).toEqual(['island_drag', 'island_hit', 'island_restore', 'island_size', 'request', 'routines_stop', 'voice_set']);
+    expect([...RENDERER_TYPES_FOR.island].sort()).toEqual(['island_drag', 'island_hit', 'island_restore', 'island_size', 'request', 'routines_run', 'routines_stop', 'session_focus', 'voice_set']);
     for (const t of ['output:sync', 'layout:save', 'pick-folder', 'mode_set', 'app_quit', 'dialog_open', 'frame_control', 'pc_decision', 'browser_decision', 'island_collapse']) {
       expect(RENDERER_TYPES_FOR.island.has(t as RendererToMain['type']), t).toBe(false);
     }
     expect(allowsIslandRequest('answer_permission_card')).toBe(true);
     expect(allowsIslandRequest('send_message')).toBe(false);
     expect(allowsIslandRequest('create_session')).toBe(false);
+  });
+
+  it('asks only for its lists and the two card answers: nothing about settings, autonomy, the vault, output or destructive work', () => {
+    expect([...ISLAND_REQUEST_TYPES].sort()).toEqual(['answer_permission_card', 'brain_confirm', 'list_brain_requests', 'list_memory_proposals', 'list_permission_cards', 'list_projects', 'list_sessions', 'list_tasks']);
+    for (const t of ['send_keys', 'stop_session', 'remove_worktree', 'spawn_session', 'get_autonomy', 'set_autonomy', 'get_vault_settings', 'vault_status', 'list_memories', 'list_messages', 'update_task', 'delete_task', 'resolve_memory_proposal', 'bridge_cancel', 'git_diff']) {
+      expect(allowsIslandRequest(t), t).toBe(false);
+    }
+  });
+
+  it('runs a saved routine and focuses a session, and can edit neither nor change any setting', () => {
+    const has = (t: string) => RENDERER_TYPES_FOR.island.has(t as RendererToMain['type']);
+    expect(has('routines_run')).toBe(true);
+    expect(has('session_focus')).toBe(true);
+    for (const t of ['routines_set', 'routines_delete', 'spotify_search', 'effects3d_set', 'close_to_tray_set', 'pc_engine_set', 'island_on_minimize_set', 'hud_set', 'hud_toggle', 'vision_set', 'backup_run', 'restore_confirm', 'first_run_set', 'local_model_use', 'pairing:start', 'voice_setup']) {
+      expect(has(t), t).toBe(false);
+    }
+    expect(R2M.safeParse({ type: 'routines_run', id: 'rotina-bom-dia', actions: [] }).success).toBe(false);
   });
 
   it('the island_* messages belong to it alone; only canvas, dock and HUD can collapse', () => {
@@ -280,10 +297,10 @@ describe('island (island mode): the narrowest window that can still answer a car
 
   it('receives the card, session and voice pushes and no terminal output', () => {
     const got = (msg: unknown) => allowsMessage('island', msg as MainToRenderer);
-    for (const type of ['permission_card', 'brain_request', 'session_update', 'brain_message']) expect(got({ type: 'push', msg: { type } }), type).toBe(true);
+    for (const type of ['permission_card', 'brain_request', 'session_update', 'brain_message', 'task_update']) expect(got({ type: 'push', msg: { type } }), type).toBe(true);
     for (const type of ['event', 'rule_suggestion', 'git_proposal', 'open_screen', 'conversation_update']) expect(got({ type: 'push', msg: { type } }), type).toBe(false);
-    for (const type of ['voice_state', 'routines_state', 'conn']) expect(got({ type }), type).toBe(true);
-    for (const type of ['pc_state', 'open_menu', 'hud_state']) expect(got({ type }), type).toBe(false);
+    for (const type of ['voice_state', 'routines_state', 'conn', 'hud_world']) expect(got({ type }), type).toBe(true);
+    for (const type of ['pc_state', 'open_menu', 'hud_state', 'hud_stats', 'hud_look', 'output:snapshot', 'local_model_state', 'backup_state', 'first_run_state']) expect(got({ type }), type).toBe(false);
   });
 });
 

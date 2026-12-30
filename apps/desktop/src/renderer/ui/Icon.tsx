@@ -1,6 +1,6 @@
 import type { DialogKind } from '../state/types';
 
-export type IconName = DialogKind | 'island' | 'map' | 'mode' | 'quit' | 'close';
+export type IconName = DialogKind | 'island' | 'map' | 'mode' | 'quit' | 'close' | 'play';
 
 /** One line-drawing per screen (24x24, stroked): the same mark in the Menu and in the screen's header. */
 const PATHS: Record<IconName, string> = {
@@ -31,6 +31,7 @@ const PATHS: Record<IconName, string> = {
   mode: 'M3.5 5h17v14h-17zM3.5 15.5h17M8 17.2h8',
   quit: 'M12 3.5v8M7 6.5a7.5 7.5 0 1 0 10 0',
   close: 'M6 6l12 12M18 6L6 18',
+  play: 'M8 5.5l11 6.5-11 6.5z',
 };
 
 export function Icon({ name, size = 18, className }: { name: IconName; size?: number; className?: string }) {

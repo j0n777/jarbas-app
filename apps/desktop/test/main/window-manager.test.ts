@@ -1506,7 +1506,7 @@ describe('WindowManager: island mode ("recolhido")', () => {
     const island = t.live('island')[0]!;
     expect(island.ignoreMouse).toBe(true);
     expect(island.focusCalls).toBe(0);
-    expect(island.bounds).toMatchObject({ x: 730, y: 0, w: 460 });
+    expect(island.bounds).toMatchObject({ x: 710, y: 0, w: 500 });
     expect(t.island.onChange).toHaveBeenLastCalledWith(true);
     t.wm.restore();
     expect(t.wm.collapsed).toBe(false);
@@ -1606,18 +1606,34 @@ describe('WindowManager: island mode ("recolhido")', () => {
     msg(t, island, { type: 'island_hit', on: true });
     expect(island.ignoreMouse).toBe(false);
     msg(t, island, { type: 'island_size', height: 400 });
-    expect(island.bounds).toMatchObject({ x: 730, y: 0, w: 460, h: 400 });
+    expect(island.bounds).toMatchObject({ x: 710, y: 0, w: 500, h: 400 });
     msg(t, island, { type: 'island_size', height: 40 });
-    expect(island.bounds.h).toBe(120);
+    expect(island.bounds.h).toBe(264);
     msg(t, island, { type: 'island_drag', dx: -5000, done: false });
     expect(island.bounds.x).toBe(0);
     expect(t.island.save).not.toHaveBeenCalled();
     msg(t, island, { type: 'island_drag', dx: 0, done: true });
-    expect(t.island.save).toHaveBeenCalledWith({ '1': 230 / 1920 });
+    expect(t.island.save).toHaveBeenCalledWith({ '1': 250 / 1920 });
     // the position is kept for the next collapse
     msg(t, island, { type: 'island_restore' });
     t.wm.collapse();
     expect(t.live('island')[0]!.bounds.x).toBe(0);
+  });
+
+  it('a click on a session in the island brings everything back and shows that session; an unknown one does nothing', async () => {
+    const t = setup();
+    await t.wm.start('canvas');
+    const canvas = t.byUrl('index.html')!;
+    canvas.visible = true;
+    t.wm.emit(push({ type: 'session_update', session: session('s1') }));
+    t.wm.collapse();
+    const island = t.live('island')[0]!;
+    msg(t, island, { type: 'session_focus', sessionId: 'nope' });
+    expect(t.wm.collapsed).toBe(true);
+    msg(t, island, { type: 'session_focus', sessionId: 's1' });
+    expect(t.wm.collapsed).toBe(false);
+    expect(canvas.visible).toBe(true);
+    expect(t.sentTo(canvas, 'focus_session').map((m) => (m as { msg: unknown }).msg)).toEqual([{ type: 'focus_session', sessionId: 's1' }]);
   });
 
   it('the island\'s "Menu" restores and then asks the main window to open it', async () => {

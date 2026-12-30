@@ -722,6 +722,7 @@ export class WindowManager {
         // the dock's session list, or "Ver sessão" in a task's card (the dialogs window)
         if ((e.kind === 'dock' || e.kind === 'dialogs') && this.#mode === 'system') this.#apply({ type: 'voice_target', sessionId: msg.sessionId, at: this.#now() });
         else if (e.kind === 'hud') this.#hudFocusSession(msg.sessionId);
+        else if (e.kind === 'island') this.#islandFocusSession(msg.sessionId);
         return;
       case 'hud_set':
         if (e.kind === 'canvas' || e.kind === 'dialogs') this.#hudSet(msg);
@@ -1163,6 +1164,13 @@ export class WindowManager {
   }
 
   // ---- island mode ----
+
+  /** A click on a session in the island: everything comes back first, then that session is brought to the front. */
+  #islandFocusSession(sessionId: string): void {
+    if (this.#sessions.get(sessionId)?.role !== 'worker') return;
+    this.restore({ open: true });
+    this.#hudFocusSession(sessionId);
+  }
 
   get collapsed(): boolean {
     return this.#collapsed;

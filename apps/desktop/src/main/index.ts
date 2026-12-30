@@ -42,7 +42,7 @@ import { realLocalModelDeps, runWithTimeout } from './local-model/real-deps';
 import { LocalModelService } from './local-model/service';
 import { HudStatsService, nvidiaGpuUtil } from './hud/stats';
 import { readWorldFeed } from './world/feed';
-import { WorldFeedService } from './world/service';
+import { WorldFeedService, feedDemand } from './world/service';
 import { readNews } from './routines/news';
 import { RoutineService } from './routines/routine-service';
 import { SpotifyPlayer, fakeRoutineWorld, fakeSpotifySearch } from './routines/spotify';
@@ -1000,9 +1000,10 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
   const islandStore = new IslandStore(path.join(app.getPath('userData'), 'island.json'), log);
   const islandCenters = await islandStore.load();
   const hudStats = new HudStatsService({ os, gpu: nvidiaGpuUtil(runWithTimeout), push: (stats) => void windows?.emit({ type: 'hud_stats', stats }) });
-  // "Mundo agora": fetched from endtimes.live only while the HUD is on screen
+  // "Mundo agora": fetched from endtimes.live only while the HUD or the island is on screen
   const worldFeed = new WorldFeedService({ read: (signal) => readWorldFeed((url, init) => fetch(url, init), signal), push: (world) => void windows?.emit({ type: 'hud_world', world }) });
   hudWorld = worldFeed;
+  const worldDemand = feedDemand(worldFeed);
   // e2e only (an explicit --data-dir): plan the HUD as if the primary display were the only one, whatever the monitors
   const hudSingle = process.env.JARBAS_TEST_HUD === 'single' && args.dataDir !== undefined;
   const hudScreen = electronScreen();
@@ -1015,15 +1016,15 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     hud: {
       prefs: hudPrefs,
       save: (p) => void hudStore.save(p).catch((err) => log('hud: save failed', { error: err instanceof Error ? err.name : 'unknown' })),
-      // both run only while the HUD is on screen
+      // the stats run only while the HUD is on screen; the world feed also while the island is (below)
       stats: {
         start: () => {
           hudStats.start();
-          worldFeed.start();
+          worldDemand('hud', true);
         },
         stop: () => {
           hudStats.stop();
-          worldFeed.stop();
+          worldDemand('hud', false);
         },
       },
       ...(hudSingle ? { displays: () => [hudScreen.getPrimaryDisplay()] } : {}),
@@ -1032,7 +1033,8 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
       centers: islandCenters,
       save: (c) => void islandStore.save(c).catch((err) => log('island: save failed', { error: err instanceof Error ? err.name : 'unknown' })),
       onMinimize: () => appearance.islandOnMinimize,
-      onChange: () => {
+      onChange: (collapsed) => {
+        worldDemand('island', collapsed);
         tray?.refresh();
         showPcState();
       },

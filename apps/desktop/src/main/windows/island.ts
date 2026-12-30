@@ -7,9 +7,9 @@ import type { WindowLike } from './window-manager';
  */
 
 /** The window's fixed width: it never changes, so growing and shrinking never moves the pill sideways. */
-export const ISLAND_W = 460;
+export const ISLAND_W = 500;
 /** The window's height for every state but a tall card (the pill animates inside it). */
-export const ISLAND_BASE_H = 120;
+export const ISLAND_BASE_H = 264;
 /** A card never takes more than this share of the display. */
 const ISLAND_MAX_SHARE = 0.8;
 

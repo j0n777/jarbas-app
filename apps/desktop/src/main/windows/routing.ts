@@ -33,15 +33,16 @@ export const RENDERER_TYPES_FOR: Record<WindowKind, ReadonlySet<R>> = {
   dialogs: new Set<R>(['request', 'pick-folder', 'pairing:start', 'daemon:retry', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'island_on_minimize_set', 'dialog_visible', 'session_focus', ...HUD_SETTINGS]),
   // the command panel is read-only plus focus: its read-only lists, the sessions' recent output, a click on a session and its own Esc
   hud: new Set<R>(['request', 'output:sync', 'session_focus', 'hud_close', 'island_collapse']),
-  // island mode: its cards' answers, the mic, the routine's Parar and its own window; nothing else
-  island: new Set<R>(['request', 'voice_set', 'routines_stop', 'island_restore', 'island_size', 'island_hit', 'island_drag']),
+  // island mode: its cards' answers, the mic, running a saved routine by id and its Parar, bringing a session to the front
+  // and its own window; nothing else
+  island: new Set<R>(['request', 'voice_set', 'routines_run', 'routines_stop', 'session_focus', 'island_restore', 'island_size', 'island_hit', 'island_drag']),
 };
 
 /**
- * The daemon requests the island may send: the lists behind its cards and counters, and the two answers of the cards it
- * shows (the daemon validates each again; a destructive one still needs the card's real click).
+ * The daemon requests the island may send: the lists behind its cards, counters and views, and the two answers of the cards
+ * it shows (the daemon validates each again; a destructive one still needs the card's real click).
  */
-export const ISLAND_REQUEST_TYPES: ReadonlySet<string> = new Set(['list_sessions', 'list_projects', 'list_brain_requests', 'list_permission_cards', 'list_memory_proposals', 'brain_confirm', 'answer_permission_card']);
+export const ISLAND_REQUEST_TYPES: ReadonlySet<string> = new Set(['list_sessions', 'list_projects', 'list_brain_requests', 'list_permission_cards', 'list_memory_proposals', 'list_tasks', 'brain_confirm', 'answer_permission_card']);
 export const allowsIslandRequest = (type: string): boolean => ISLAND_REQUEST_TYPES.has(type);
 
 /**
@@ -158,9 +159,9 @@ const HUD_PUSHES = new Set(['event', 'session_update', 'brain_request', 'brain_r
 /** What the HUD gets besides pushes: connection, voice and camera state, routines, the spoken lines, the saved Efeitos 3D, its own stats and camera signals. */
 const HUD = new Set<M>(['conn', 'pairing', 'appearance', 'voice_state', 'vision_state', 'routines_state', 'voice_utterance', 'voice_utterance_result', 'output:snapshot', 'hud_stats', 'hud_world', 'hud_look', 'hud_palm']);
 
-const ISLAND = new Set<M>(['conn', 'appearance', 'voice_state', 'voice_utterance', 'voice_utterance_result', 'routines_state']);
-/** The pushes the island renders: the session counter, the cards, the conversation's caption and the notices. No output. */
-const ISLAND_PUSHES = new Set(['session_update', 'brain_request', 'brain_request_resolved', 'permission_card', 'permission_card_resolved', 'brain_message', 'brain_status', 'memory_proposal', 'memory_proposal_resolved', 'paired_client']);
+const ISLAND = new Set<M>(['conn', 'appearance', 'voice_state', 'voice_utterance', 'voice_utterance_result', 'routines_state', 'hud_world']);
+/** The pushes the island renders: the sessions, the tasks, the cards, the conversation's caption and the notices. No output. */
+const ISLAND_PUSHES = new Set(['session_update', 'brain_request', 'brain_request_resolved', 'permission_card', 'permission_card_resolved', 'brain_message', 'brain_status', 'memory_proposal', 'memory_proposal_resolved', 'paired_client', 'task_update']);
 
 /** Whether a main → renderer message (never a `response`: those are routed) reaches a window of this kind. */
 export function allowsMessage(kind: WindowKind, msg: MainToRenderer, sessionId?: string): boolean {
