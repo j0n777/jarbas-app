@@ -582,6 +582,7 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
   const dispatch = useCallback((a: UiAction) => store.dispatch(a), [store]);
   const proposalTaken = useCallback((sessionId: string) => store.dispatch({ type: 'ui:git_proposal_clear', sessionId }), [store]);
   const voice = useMemo(() => voiceActions(api), [api]);
+  const collapse = useCallback(() => api.send({ type: 'island_collapse' }), [api]);
   const modeSystem = useCallback(() => api.send({ type: 'mode_set', mode: 'system' }), [api]);
   const quitApp = useCallback(() => api.send({ type: 'app_quit' }), [api]);
   const live = liveVoice(state.voice);
@@ -712,6 +713,7 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
         dismissPairedAlert={dismissPairedAlert}
         voice={voice}
         onModeSystem={modeSystem}
+        onCollapse={collapse}
         onOpenMap={openMap}
         onQuit={quitApp}
       />

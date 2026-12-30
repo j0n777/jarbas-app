@@ -6,8 +6,8 @@ import { type MainToRenderer, RendererToMain, type RendererToMain as R } from '.
 const push = (msg: unknown): MainToRenderer => ({ type: 'push', msg: msg as never });
 
 describe('HUD routing: minimal, read-only', () => {
-  it('the HUD sends only request, output:sync, session_focus and hud_close', () => {
-    expect([...RENDERER_TYPES_FOR.hud].sort()).toEqual(['hud_close', 'output:sync', 'request', 'session_focus']);
+  it('the HUD sends only request, output:sync, session_focus, hud_close and island_collapse', () => {
+    expect([...RENDERER_TYPES_FOR.hud].sort()).toEqual(['hud_close', 'island_collapse', 'output:sync', 'request', 'session_focus']);
   });
   it('session_focus is the only message that changes anything (it only brings a window forward)', () => {
     for (const t of ['layout:save', 'pick-folder', 'voice_set', 'mode_set', 'backup_run', 'routines_set', 'dialog_open', 'frame_control', 'hud_set', 'hud_toggle', 'effects3d_set', 'first_run_set']) {

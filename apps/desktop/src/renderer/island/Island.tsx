@@ -23,7 +23,7 @@ import { CameraIndicator } from '../voice/CameraIndicator';
 import { requestCameraTab } from '../voice/VisionSection';
 import { MicIndicator } from '../voice/MicIndicator';
 import { runningRoutineName } from '../routines/model';
-import { mapItem, MenuButton, MenuPopover, menuGroups, quitItem, useQuickMenu, VOICE_BADGE } from '../quick-menu/QuickMenu';
+import { collapseItem, mapItem, MenuButton, MenuPopover, menuGroups, quitItem, useQuickMenu, VOICE_BADGE } from '../quick-menu/QuickMenu';
 import { SHOW_PENDING_EVENT } from '../dialogs/pending-cards';
 import { useOpenMenuEvent } from '../quick-menu/open-menu';
 import { micView } from '../voice/model';
@@ -78,6 +78,8 @@ export interface IslandProps {
   onQuit?(): void;
   /** Menu → Capacidades → "Mapa ao vivo"; absent → no item. */
   onOpenMap?(): void;
+  /** "Recolher para a ilha" (the whole app, not this panel); absent → no item. */
+  onCollapse?(): void;
 }
 
 /** `confirm` for the island over the request channel. */
@@ -103,7 +105,7 @@ export function errText(e: unknown): string {
 /** Shown while a `paired_client` alert is pending (the daemon's own OS notification says the same). */
 export const PAIRED_ALERT_TEXT = 'Um cliente foi pareado com o Jarbas agora. Se não foi você, feche o Jarbas e reinicie.';
 
-export function Island({ state, minimized, onFocusSession, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, dismissPairedAlert, onFocusTask, archiveTask, unarchiveTask, clock = Date.now, trustedOnly = true, voice, onModeSystem, onQuit, onOpenMap }: IslandProps) {
+export function Island({ state, minimized, onFocusSession, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, dismissPairedAlert, onFocusTask, archiveTask, unarchiveTask, clock = Date.now, trustedOnly = true, voice, onModeSystem, onQuit, onOpenMap, onCollapse }: IslandProps) {
   // The clock only ticks while something time-dependent is shown (countdowns, feedback that has to go away; pending
   // proposals included: a card must stop being actionable at its expiry, then go away after the feedback).
   const now = useNow(
@@ -276,8 +278,9 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
         voiceMissing ? { voice: VOICE_BADGE } : {},
         onQuit ? quitItem(onQuit) : undefined,
         onOpenMap ? mapItem(onOpenMap) : undefined,
+        onCollapse ? collapseItem(onCollapse) : undefined,
       ),
-    [openDialog, onModeSystem, onQuit, onOpenMap, voiceMissing],
+    [openDialog, onModeSystem, onQuit, onOpenMap, onCollapse, voiceMissing],
   );
   // the Menu's global shortcut opens the island and the Menu at once
   const showMenu = menu.show;

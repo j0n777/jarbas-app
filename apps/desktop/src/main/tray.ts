@@ -11,6 +11,9 @@ export const MENU_SHORTCUT = 'CommandOrControl+Shift+M';
 /** The global shortcut that shows or hides the HUD (painel de comando): with one display it opens over the canvas and Esc closes it. */
 export const HUD_SHORTCUT = 'CommandOrControl+Shift+H';
 
+/** Island mode: every window put away, or back (the same key brings them). */
+export const ISLAND_SHORTCUT = 'CommandOrControl+Shift+I';
+
 export interface TrayItem {
   label?: string;
   type?: 'separator';
@@ -33,6 +36,8 @@ export interface TrayState {
   muted: boolean;
   /** The camera (vision) is on: the tray says so and offers to turn it off, even with every window hidden. */
   cameraOn?: boolean;
+  /** Island mode is on. */
+  collapsed?: boolean;
 }
 
 export interface TrayActions {
@@ -43,6 +48,8 @@ export interface TrayActions {
   stopCamera?(): void;
   /** "Mostrar/ocultar painel" (the HUD). */
   toggleHud?(): void;
+  /** "Recolher para a ilha" (not offered while already collapsed: "Abrir Jarbas" brings everything back). */
+  collapse?(): void;
 }
 
 /** The tray's context menu: Abrir Jarbas, Silenciar/ativar microfone, Modo canvas/sistema, Mostrar/ocultar painel, Sair do Jarbas. */
@@ -50,8 +57,10 @@ export function trayMenuTemplate(s: TrayState, a: TrayActions): TrayItem[] {
   const other: AppearanceMode = s.mode === 'canvas' ? 'system' : 'canvas';
   const stop = s.cameraOn === true && a.stopCamera ? [{ label: 'Desligar câmera', click: () => a.stopCamera?.() }] : [];
   const hud = a.toggleHud ? [{ label: 'Mostrar/ocultar painel', click: () => a.toggleHud?.() }] : [];
+  const island = a.collapse && s.collapsed !== true ? [{ label: 'Recolher para a ilha', click: () => a.collapse?.() }] : [];
   return [
     { label: 'Abrir Jarbas', click: () => a.open() },
+    ...island,
     { type: 'separator' },
     { label: s.muted ? 'Ativar microfone' : 'Silenciar microfone', enabled: s.voiceOn, click: () => a.toggleMute(!s.muted) },
     { label: other === 'system' ? 'Modo sistema' : 'Modo canvas', click: () => a.setMode(other) },

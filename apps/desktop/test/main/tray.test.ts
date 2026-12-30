@@ -33,6 +33,21 @@ describe('tray menu (Abrir, microfone, modo, Sair)', () => {
   });
 });
 
+describe('tray: island mode', () => {
+  it('"Recolher para a ilha" follows "Abrir Jarbas" and is not offered while collapsed', () => {
+    const a = { ...actions(), collapse: vi.fn() };
+    const items = trayMenuTemplate({ mode: 'canvas', voiceOn: true, muted: false }, a);
+    expect(labels(items).slice(0, 2)).toEqual(['Abrir Jarbas', 'Recolher para a ilha']);
+    items.find((i) => i.label === 'Recolher para a ilha')!.click!();
+    expect(a.collapse).toHaveBeenCalledTimes(1);
+    expect(labels(trayMenuTemplate({ mode: 'canvas', voiceOn: true, muted: false, collapsed: true }, a))).not.toContain('Recolher para a ilha');
+  });
+  it('the shortcut is Ctrl+Shift+I', async () => {
+    const { ISLAND_SHORTCUT } = await import('../../src/main/tray');
+    expect(ISLAND_SHORTCUT).toBe('CommandOrControl+Shift+I');
+  });
+});
+
 describe('tray: the HUD item', () => {
   it('"Mostrar/ocultar painel" exists only when main wires it, sits after the mode item, and toggles the HUD', () => {
     const a = { ...actions(), toggleHud: vi.fn() };

@@ -95,6 +95,7 @@ export function menuGroups(
   badges: Partial<Record<DialogKind, string>> = {},
   quit?: MenuItem,
   map?: MenuItem,
+  collapse?: MenuItem,
 ): MenuGroup[] {
   return MENU_DIALOGS.map((g) => ({
     title: g.title,
@@ -104,13 +105,16 @@ export function menuGroups(
         return { key: i.kind, icon: i.kind, label: i.label, title: MENU_HINTS[i.kind], ...(badge ? { badge } : {}), onSelect: () => openDialog(i.kind) };
       }),
       ...(g.title === 'Capacidades' && map ? [map] : []),
-      ...(g.title === 'Sistema' ? [...(mode ? [mode] : []), ...(quit ? [quit] : [])] : []),
+      ...(g.title === 'Sistema' ? [...(collapse ? [collapse] : []), ...(mode ? [mode] : []), ...(quit ? [quit] : [])] : []),
     ],
   }));
 }
 
 /** "Sair do Jarbas": the graceful quit (main's before-quit), the same as the tray's item. */
 export const quitItem = (onSelect: () => void): MenuItem => ({ key: 'quit', icon: 'quit', label: 'Sair do Jarbas', title: 'Encerra o Jarbas por completo (voz e sessões param)', onSelect });
+
+/** "Recolher para a ilha": every window put away, a small pill left at the top of the screen. */
+export const collapseItem = (onSelect: () => void): MenuItem => ({ key: 'island', icon: 'island', label: 'Recolher para a ilha', title: 'Guarda as telas e deixa só a ilha (Ctrl+Shift+I)', onSelect });
 
 /** "Mapa ao vivo": End Times Monitor (endtimes.live) in the Navegador pane. */
 export const mapItem = (onSelect: () => void): MenuItem => ({ key: 'map', icon: 'map', label: 'Mapa ao vivo', title: 'Conflitos, desastres e notícias do mundo no mapa do endtimes.live', onSelect });

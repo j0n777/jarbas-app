@@ -7,8 +7,9 @@ import type { DockPlacement } from '../dock-placement';
 import type { Log } from '../layout-store';
 import { type PolicyAction, type PolicyEvent, type SessionWin, applyPolicy, auraVisible, voiceTargets } from './policy';
 import { type HudPlan, type HudPrefs, displayLabel, hudEnabled, planHud, samePlan } from '../hud/logic';
-import { MAX_TAGGED_ID, RENDERER_TYPES_FOR, type WindowKind, allowsDockRequest, allowsHudRequest, allowsMessage, allowsSessionRequest, hudPush, hudSessionList, ownSessionList, routeResponse, tagFits, tagRequest } from './routing';
+import { MAX_TAGGED_ID, RENDERER_TYPES_FOR, type WindowKind, allowsDockRequest, allowsHudRequest, allowsIslandRequest, allowsMessage, allowsSessionRequest, hudPush, hudSessionList, ownSessionList, routeResponse, tagFits, tagRequest } from './routing';
 import { fitToDisplays } from '../window-state';
+import { ISLAND_BASE_H, type CollapseGate, dragIsland, gateWindow, islandBounds } from './island';
 import { DOCK_HEIGHT, type Rect, TILE_GAP, clampToArea, dockBounds, overlaps, sessionArea, tileRects } from './tiling';
 
 /** The canvas window's state is saved this long after the last move, resize or maximize. */
@@ -101,12 +102,17 @@ export interface WindowManagerOptions {
   createWindow(spec: WindowSpec): WindowLike;
   screen: ScreenLike;
   shortcuts: ShortcutsLike;
-  urls: { canvas: string; crash: string; dock: string; aura: string; dialogs: string; hud?: string; session(sessionId: string): string };
+  urls: { canvas: string; crash: string; dock: string; aura: string; dialogs: string; hud?: string; island?: string; session(sessionId: string): string };
   /**
    * "Painel (HUD)": the saved choice (hud.json), where to save it, the CPU/memory service (started only while the HUD is on
    * screen) and, for tests, the displays the HUD plans with (default: the screen's). Absent: no HUD at all.
    */
   hud?: { prefs: HudPrefs; save(p: HudPrefs): void; stats: { start(): void; stop(): void }; displays?(): DisplayLike[] };
+  /**
+   * Island mode ("recolhido"): the saved horizontal position per display, where to save it, the "minimizar recolhe"
+   * choice and a hook for what follows the state (the tray, the Computador bar). Absent: no island mode.
+   */
+  island?: { centers: Record<string, number>; save(centers: Record<string, number>): void; onMinimize(): boolean; onChange(collapsed: boolean): void };
   /** The native "Parar a sessão ou só fechar a janela?" (serialized by the caller). */
   askClose(title: string, parent: WindowLike): Promise<'stop' | 'close' | 'cancel'>;
   stopSession(sessionId: string): Promise<void>;
@@ -208,8 +214,17 @@ export class WindowManager {
   readonly #stopTick: () => void;
   readonly #onDisplays = () => this.#displaysChanged();
 
+  /** Island mode: on, and what comes back on restore (island.ts). */
+  #collapsed = false;
+  readonly #held = new Set<WindowLike>();
+  readonly #gate: CollapseGate = { collapsed: () => this.#collapsed, held: this.#held };
+  #islandDisplayId: number | undefined;
+  #islandHeight = ISLAND_BASE_H;
+  #islandCenters: Record<string, number>;
+
   constructor(o: WindowManagerOptions) {
     this.#o = o;
+    this.#islandCenters = { ...o.island?.centers };
     this.#hudPrefs = o.hud?.prefs ?? { display: 'auto' };
     this.#restoreDock = o.dockPlacement;
     this.#savedDock = o.dockPlacement ? JSON.stringify(o.dockPlacement) : undefined;
@@ -238,6 +253,8 @@ export class WindowManager {
   setMode(mode: AppearanceMode, force = false): Promise<void> {
     return this.#run(async () => {
       if (this.#closed || (mode === this.#mode && !this.#broken && !force)) return;
+      // choosing a mode is asking to see it: out of island mode first
+      this.restore();
       this.#closeAll();
       await this.#enter(mode);
     });
@@ -333,6 +350,7 @@ export class WindowManager {
 
   #add(spec: WindowSpec): Entry {
     const w = this.#o.createWindow(spec);
+    if (spec.kind !== 'island') gateWindow(w, this.#gate);
     const e: Entry = { kind: spec.kind, w, url: spec.url, gen: 0, ...(spec.sessionId !== undefined ? { sessionId: spec.sessionId } : {}) };
     this.#wins.set(w.contentsId, e);
     w.on('closed', () => {
@@ -367,6 +385,11 @@ export class WindowManager {
 
   #closeAll(): void {
     this.#o.shortcuts.unregisterAll();
+    this.#held.clear();
+    if (this.#collapsed) {
+      this.#collapsed = false;
+      this.#o.island?.onChange(false);
+    }
     for (const e of [...this.#wins.values()]) e.w.destroy();
     this.#wins.clear();
     this.#sessionPending.clear();
@@ -448,8 +471,8 @@ export class WindowManager {
         // A list: only its own session (by the registry id, never the page's word), no initialPrompt.
         if (reqType === 'list_sessions' && out.type === 'response' && out.ok) out = { ...out, result: ownSessionList(out.result, e.sessionId) };
       }
-      // The HUD lists every session without the initialPrompt field (list hygiene; the HUD shows recent output anyway).
-      if (e.kind === 'hud' && out.type === 'response' && out.ok) out = { ...out, result: hudSessionList(out.result) };
+      // The HUD and the island list every session without the initialPrompt field (list hygiene).
+      if ((e.kind === 'hud' || e.kind === 'island') && out.type === 'response' && out.ok) out = { ...out, result: hudSessionList(out.result) };
       e.w.send(IPC_MAIN_TO_RENDERER, out);
       return true;
     }
@@ -458,12 +481,14 @@ export class WindowManager {
       return false;
     }
     this.#observe(msg);
+    // the brain was asked to show a screen: it has to be on screen
+    if (msg.type === 'push' && msg.msg.type === 'open_screen') this.restore();
     let sent = false;
     for (const e of [...this.#wins.values()]) {
       if (e.kind === 'aura' || e.w.isDestroyed()) continue;
       if (this.#only !== undefined && e.w.contentsId !== this.#only) continue;
       if (!allowsMessage(e.kind, msg, e.sessionId)) continue;
-      e.w.send(IPC_MAIN_TO_RENDERER, e.kind === 'hud' ? hudPush(msg) : msg);
+      e.w.send(IPC_MAIN_TO_RENDERER, e.kind === 'hud' || e.kind === 'island' ? hudPush(msg) : msg);
       sent = true;
     }
     return sent;
@@ -635,6 +660,8 @@ export class WindowManager {
 
   #tick(): void {
     for (const [id, until] of this.#closeHeldUntil) if (this.#now() >= until) this.#closeHeldUntil.delete(id);
+    // hidden by island mode is not idle
+    if (this.#collapsed) return;
     const now = this.#now();
     // a window the user is in right now is not idle, however long they have been reading it
     for (const e of this.#byKind('session')) if (e.sessionId !== undefined && e.w.isFocused()) this.#apply({ type: 'activity', sessionId: e.sessionId, at: now });
@@ -712,9 +739,41 @@ export class WindowManager {
       case 'frame_control': {
         // the canvas window has no native title bar: its page draws the buttons (no other kind sends this)
         if (e.kind !== 'canvas') return;
-        if (msg.action === 'minimize') e.w.minimize();
+        if (msg.action === 'minimize') {
+          if (this.#o.island?.onMinimize()) this.collapse();
+          else e.w.minimize();
+        }
         else if (msg.action === 'toggle_maximize') e.w.toggleMaximize();
         else if (!this.#o.onCloseButton?.(e.w)) e.w.close();
+        return;
+      }
+      case 'island_collapse':
+        if (e.kind === 'canvas' || e.kind === 'dock' || e.kind === 'hud') this.collapse();
+        return;
+      case 'island_restore': {
+        if (e.kind !== 'island') return;
+        this.restore({ open: true });
+        if (msg.then === 'menu') this.emit({ type: 'open_menu' });
+        else if (msg.then === 'hud') this.showHud();
+        return;
+      }
+      case 'island_size': {
+        if (e.kind !== 'island') return;
+        this.#islandHeight = msg.height;
+        this.#placeIsland();
+        return;
+      }
+      case 'island_hit':
+        // the transparent area around the pill lets the mouse through; over the pill it takes it
+        if (e.kind === 'island') e.w.setIgnoreMouseEvents(!msg.on);
+        return;
+      case 'island_drag': {
+        if (e.kind !== 'island') return;
+        const d = this.#islandDisplay();
+        const next = dragIsland(d.workArea, e.w.getBounds(), msg.dx);
+        this.#islandCenters = { ...this.#islandCenters, [String(d.id)]: next.center };
+        e.w.setBounds(next.bounds);
+        if (msg.done) this.#o.island?.save(this.#islandCenters);
         return;
       }
       case 'app_quit':
@@ -765,6 +824,17 @@ export class WindowManager {
     if (who.kind === 'hud' && msg.type === 'request') {
       if (allowsHudRequest(msg.req.type)) return true;
       return this.#refuse(contentsId, msg.id, `windows: request ${msg.req.type} refused for the HUD`);
+    }
+    if (who.kind === 'island') {
+      // the island's only voice setting is the microphone's mute
+      if (msg.type === 'voice_set' && Object.keys(msg).some((k) => k !== 'type' && k !== 'muted')) {
+        this.#o.log('windows: voice_set other than the mute refused for the island');
+        return false;
+      }
+      if (msg.type === 'request') {
+        if (allowsIslandRequest(msg.req.type)) return true;
+        return this.#refuse(contentsId, msg.id, `windows: request ${msg.req.type} refused for the island`);
+      }
     }
     if (who.kind === 'dock' && msg.type === 'request') {
       if (allowsDockRequest(msg.req.type)) return true;
@@ -829,6 +899,8 @@ export class WindowManager {
 
   /** The voice's wake, a second instance: the canvas window (restored) or the dock. */
   focusMain(): void {
+    // island mode stays: a wake by voice grows the island, it does not bring the windows back (restore does)
+    if (this.#collapsed) return;
     const e = this.#mode === 'canvas' ? this.#byKind('canvas')[0] : this.#byKind('dock')[0];
     if (!e) return;
     if (e.w.isMinimized()) e.w.restore();
@@ -924,6 +996,7 @@ export class WindowManager {
   #displaysChanged(): void {
     if (this.#closed) return;
     this.#systemDisplaysChanged();
+    this.#placeIsland();
     // a display added or removed: the HUD's default, its display and its fallback are decided again (never off-screen)
     this.#hudSync();
   }
@@ -1012,7 +1085,7 @@ export class WindowManager {
       // never takes the keyboard: the user is working on the other display
       e.w.showInactive();
     }
-    this.#o.hud.stats.start();
+    if (!this.#collapsed) this.#o.hud.stats.start();
     this.#emitHudState();
   }
 
@@ -1031,6 +1104,11 @@ export class WindowManager {
   /** The shortcut, the tray and the dialog's button: with 2+ displays the saved switch flips; with one the overlay opens or closes (never saved). */
   toggleHud(): void {
     if (!this.#o.hud || this.#closed) return;
+    // asked for while collapsed: the user wants to see it, not to flip what is hidden
+    if (this.#collapsed) {
+      this.restore();
+      return this.showHud();
+    }
     const displays = this.#hudDisplays();
     if (displays.length >= 2) {
       this.#hudPrefs = { ...this.#hudPrefs, enabled: !hudEnabled(this.#hudPrefs, displays.length) };
@@ -1039,6 +1117,11 @@ export class WindowManager {
       this.#hudOverlay = !this.#hudOverlay;
     }
     this.#hudSync();
+  }
+
+  /** The HUD on screen (the island's "painel"): nothing changes when it already is. */
+  showHud(): void {
+    if (this.#byKind('hud').length === 0) this.toggleHud();
   }
 
   /** What the "Painel (HUD)" dialog shows. */
@@ -1077,6 +1160,83 @@ export class WindowManager {
     if (this.#mode === 'system') return this.#apply({ type: 'voice_target', sessionId, at: this.#now() });
     this.focusMain();
     this.#byKind('canvas')[0]?.w.send(IPC_MAIN_TO_RENDERER, { type: 'focus_session', sessionId } satisfies MainToRenderer);
+  }
+
+  // ---- island mode ----
+
+  get collapsed(): boolean {
+    return this.#collapsed;
+  }
+
+  /** Every window on screen is put away (sessions, voice and routines go on) and the island shows. */
+  collapse(): void {
+    const url = this.#o.urls.island;
+    if (this.#closed || this.#collapsed || !this.#o.island || !url || !this.hasMainWindow()) return;
+    this.#islandDisplayId = this.#workDisplayId();
+    this.#collapsed = true;
+    for (const e of this.#wins.values()) {
+      if (e.w.isDestroyed() || !e.w.isVisible() || e.w.isMinimized()) continue;
+      e.w.hide();
+      this.#held.add(e.w);
+    }
+    this.#o.hud?.stats.stop();
+    this.#islandHeight = ISLAND_BASE_H;
+    const d = this.#islandDisplay();
+    const island = this.#add({ kind: 'island', url, bounds: islandBounds(d.workArea, this.#islandHeight, this.#islandCenters[String(d.id)]), displayId: d.id });
+    island.w.onCloseRequest(() => this.restore({ open: true }));
+    // a page that keeps crashing is destroyed by the factory: never left with no window at all (restore() and close()
+    // leave island mode before destroying it, so their own destroy does nothing here)
+    island.w.on('closed', () => {
+      if (this.#collapsed) this.restore({ open: true });
+    });
+    island.w.setIgnoreMouseEvents(true);
+    island.w.keepOnTop();
+    island.w.showInactive();
+    this.#o.island.onChange(true);
+  }
+
+  /**
+   * Out of island mode: what was on screen comes back, and only that. `open`: the user asked for the Jarbas itself, so
+   * the main window comes up even if it was not on screen (closed to the tray).
+   */
+  restore({ open = false }: { open?: boolean } = {}): void {
+    if (!this.#collapsed) {
+      if (open) this.focusMain();
+      return;
+    }
+    this.#collapsed = false;
+    const back = [...this.#wins.values()].filter((e) => this.#held.has(e.w) && !e.w.isDestroyed());
+    this.#held.clear();
+    for (const e of this.#byKind('island')) e.w.destroy();
+    for (const e of back) {
+      // show() keeps a maximized canvas maximized; the rest comes back without taking the keyboard
+      if (e.kind === 'canvas' || e.kind === 'dialogs' || (e.kind === 'hud' && this.#hudOverlay)) e.w.show();
+      else e.w.showInactive();
+    }
+    this.#dockOnTop();
+    if (this.#byKind('hud').length > 0) this.#o.hud?.stats.start();
+    // the time away does not count: no session window is minimized for it
+    const now = this.#now();
+    for (const p of [...this.#policy]) this.#apply({ type: 'activity', sessionId: p.sessionId, at: now });
+    this.#hudSync();
+    this.#o.island?.onChange(false);
+    if (open || back.some((e) => e.kind === 'canvas' || e.kind === 'dock')) this.focusMain();
+  }
+
+  toggleIsland(): void {
+    if (this.#collapsed) this.restore();
+    else this.collapse();
+  }
+
+  #islandDisplay(): DisplayLike {
+    return this.#o.screen.getAllDisplays().find((d) => d.id === this.#islandDisplayId) ?? this.#o.screen.getPrimaryDisplay();
+  }
+
+  #placeIsland(): void {
+    const e = this.#byKind('island')[0];
+    if (!e) return;
+    const d = this.#islandDisplay();
+    e.w.setBounds(islandBounds(d.workArea, this.#islandHeight, this.#islandCenters[String(d.id)]));
   }
 
   /** App quit: everything goes; no shortcut, no listener, no tick survives. */

@@ -18,7 +18,8 @@ import { taskCounts } from '../../tasks/model';
 import type { VoiceActions } from '../../voice/actions';
 import { CameraIndicator } from '../../voice/CameraIndicator';
 import { MicIndicator } from '../../voice/MicIndicator';
-import { MenuButton, MenuPopover, menuGroups, quitItem, useQuickMenu, VOICE_BADGE } from '../../quick-menu/QuickMenu';
+import { Icon } from '../../ui/Icon';
+import { collapseItem, MenuButton, MenuPopover, menuGroups, quitItem, useQuickMenu, VOICE_BADGE } from '../../quick-menu/QuickMenu';
 import { useOpenMenuEvent } from '../../quick-menu/open-menu';
 import { micView } from '../../voice/model';
 import { OrbMini, OrbPanel, useOrbView } from '../../orb/OrbDock';
@@ -48,6 +49,8 @@ export interface DockBarProps {
   dismissPairedAlert(): void;
   /** "Canvas" (the Menu's last item): back to the canvas mode (mode_set). */
   onCanvasMode(): void;
+  /** "Recolher para a ilha": the bar's button and the Menu's item; absent → neither. */
+  onCollapse?(): void;
   /** "Sair do Jarbas" (app_quit), in the Menu's Sistema group; absent → no item. */
   onQuit?(): void;
   /** "Tentar novamente" after the supervisor gave up (conn error): daemon:retry. */
@@ -67,7 +70,7 @@ export interface DockBarProps {
  * (Jarbas requests, memory proposals, Claude's notices, the paired alert) dropping below it. Every text is React text
  * from the sanitized store. The window's size follows the content (DockApp measures and sends dock_resize).
  */
-export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, focusSession, dismissPairedAlert, onCanvasMode, onQuit, onRetry, voice, pc, onPcDecision, onPcStop, clock = Date.now, trustedOnly = true }: DockBarProps) {
+export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, focusSession, dismissPairedAlert, onCanvasMode, onCollapse, onQuit, onRetry, voice, pc, onPcDecision, onPcStop, clock = Date.now, trustedOnly = true }: DockBarProps) {
   const now = useNow(
     (n) =>
       state.approvals.length > 0 ||
@@ -143,8 +146,8 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
   const orb = useOrbView(state);
   const voiceMissing = micView(state.voice)?.unavailable === true;
   const groups = useMemo(
-    () => menuGroups(openDialog, { key: 'mode', icon: 'mode', label: 'Canvas', title: 'Voltar ao modo canvas', onSelect: onCanvasMode }, voiceMissing ? { voice: VOICE_BADGE } : {}, onQuit ? quitItem(onQuit) : undefined),
-    [openDialog, onCanvasMode, onQuit, voiceMissing],
+    () => menuGroups(openDialog, { key: 'mode', icon: 'mode', label: 'Canvas', title: 'Voltar ao modo canvas', onSelect: onCanvasMode }, voiceMissing ? { voice: VOICE_BADGE } : {}, onQuit ? quitItem(onQuit) : undefined, undefined, onCollapse ? collapseItem(onCollapse) : undefined),
+    [openDialog, onCanvasMode, onCollapse, onQuit, voiceMissing],
   );
   // the Menu's global shortcut
   const showMenu = menu.show;
@@ -206,6 +209,11 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
         <button type="button" className="jk-action jk-primary" aria-label="Nova sessão" title="Nova sessão" onClick={() => openDialog('new_session')}>
           <span aria-hidden="true">＋ </span>Nova sessão
         </button>
+        {onCollapse && (
+          <button type="button" className="jk-action" aria-label="Recolher para a ilha" title="Recolher para a ilha (Ctrl+Shift+I)" onClick={onCollapse}>
+            <Icon name="island" />
+          </button>
+        )}
         <MenuButton menu={menu} className="jk-action jk-menu-btn" />
       </div>
       {pc && <PcBar pc={pc} onDecision={(id, click) => onPcDecision?.(id, click)} onStop={() => onPcStop?.()} />}

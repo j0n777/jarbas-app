@@ -179,10 +179,10 @@ const confirmation = (sessionId: string) => push({ type: 'brain_request', reques
 const voice = (phase: string, mic: string): MainToRenderer => ({ type: 'voice_state', state: { phase, mic, enabled: true, muted: false, engines: { whisper: 'ready', piper: 'ready', wake: 'ready' }, settings: {} as never, items: [], devices: { inputs: [], outputs: [] } } as never });
 // real file: URLs of this OS (isRendererUrl compares resolved paths; a bare file:///r/… is not a path on Windows)
 const pageOf = (p: string) => pathToFileURL(path.resolve('/r', p)).href;
-const URLS = { canvas: pageOf('index.html'), crash: pageOf('crash.html'), dock: pageOf('dock.html'), aura: pageOf('aura.html'), dialogs: pageOf('dialogs.html'), session: (id: string) => `${pageOf('session.html')}?id=${id}` };
+const URLS = { island: pageOf('island.html'), canvas: pageOf('index.html'), crash: pageOf('crash.html'), dock: pageOf('dock.html'), aura: pageOf('aura.html'), dialogs: pageOf('dialogs.html'), session: (id: string) => `${pageOf('session.html')}?id=${id}` };
 
 type Answer = 'stop' | 'close' | 'cancel';
-function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: Answer | (() => Promise<Answer>); dockPlacement?: DockPlacement; canvasWindow?: { x: number; y: number; w: number; h: number; maximized: boolean }; closeButton?: (w: WindowLike) => boolean } = {}) {
+function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: Answer | (() => Promise<Answer>); dockPlacement?: DockPlacement; canvasWindow?: { x: number; y: number; w: number; h: number; maximized: boolean }; closeButton?: (w: WindowLike) => boolean; onMinimize?: boolean } = {}) {
   const dockSaves: DockPlacement[] = [];
   const canvasSaves: { x: number; y: number; w: number; h: number; maximized: boolean }[] = [];
   const windows: FakeWindow[] = [];
@@ -191,6 +191,7 @@ function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: An
   let now = 1_000_000;
   const ticks: (() => void)[] = [];
   const logs: string[] = [];
+  const island = { centers: {} as Record<string, number>, save: vi.fn(), onMinimize: () => o.onMinimize ?? false, onChange: vi.fn() };
   /** What the daemon answers to list_sessions (mutable), whether that call throws, which window kind fails to create once. */
   const daemon = { sessions: o.sessions ?? [], listThrows: false, failCreate: undefined as string | undefined };
   const listSessions = vi.fn(async () => {
@@ -202,6 +203,7 @@ function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: An
   const onQuitRequest = vi.fn();
   const onLoaded = vi.fn();
   const wm = new WindowManager({
+    island,
     createWindow: (spec) => {
       if (daemon.failCreate === spec.kind) {
         daemon.failCreate = undefined;
@@ -234,7 +236,7 @@ function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: An
   const live = (kind?: string) => windows.filter((w) => !w.destroyed && (kind === undefined || w.spec.kind === kind));
   const byUrl = (part: string) => windows.find((w) => !w.destroyed && w.url.includes(part));
   const sentTo = (w: FakeWindow, type: string) => w.sent.filter((s) => (s.msg as { type: string }).type === type);
-  return { dockSaves, canvasSaves, wm, windows, live, byUrl, sentTo, screen, shortcuts, daemon, listSessions, stopSession, askClose, onQuitRequest, onLoaded, logs, ticks, advance: (ms: number) => void (now += ms), now: () => now };
+  return { island, dockSaves, canvasSaves, wm, windows, live, byUrl, sentTo, screen, shortcuts, daemon, listSessions, stopSession, askClose, onQuitRequest, onLoaded, logs, ticks, advance: (ms: number) => void (now += ms), now: () => now };
 }
 
 describe('WindowManager: modes (spec §1: runtime switch, no relaunch)', () => {
@@ -1485,5 +1487,181 @@ describe('WindowManager: review fixes (round 1)', () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe('WindowManager: island mode ("recolhido")', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const visible = (t: ReturnType<typeof setup>) => t.live().filter((w) => w.visible && !w.minimized).map((w) => w.spec.kind);
+  const msg = (t: ReturnType<typeof setup>, w: FakeWindow, m: unknown) => t.wm.onWindows(m as never, w.contentsId);
+
+  it('canvas: collapse hides the canvas and shows a click-through island without taking the focus; restore brings it back', async () => {
+    const t = setup();
+    await t.wm.start('canvas');
+    const canvas = t.byUrl('index.html')!;
+    canvas.visible = true;
+    t.wm.collapse();
+    expect(t.wm.collapsed).toBe(true);
+    expect(visible(t)).toEqual(['island']);
+    const island = t.live('island')[0]!;
+    expect(island.ignoreMouse).toBe(true);
+    expect(island.focusCalls).toBe(0);
+    expect(island.bounds).toMatchObject({ x: 730, y: 0, w: 460 });
+    expect(t.island.onChange).toHaveBeenLastCalledWith(true);
+    t.wm.restore();
+    expect(t.wm.collapsed).toBe(false);
+    expect(visible(t)).toEqual(['canvas']);
+    expect(island.destroyed).toBe(true);
+    expect(t.island.onChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('system: only what was on screen comes back (a minimized session window and the hidden dialogs stay as they were)', async () => {
+    const t = setup({ sessions: [session('s1'), session('s2')] });
+    await t.wm.start('system');
+    const [s1, s2] = t.live('session') as [FakeWindow, FakeWindow];
+    s2.minimize();
+    t.wm.collapse();
+    expect(visible(t)).toEqual(['island']);
+    expect(s2.minimized).toBe(true);
+    t.wm.restore();
+    expect(t.byUrl('dock.html')!.visible).toBe(true);
+    expect(s1.visible).toBe(true);
+    expect(s2.minimized).toBe(true);
+    expect(s2.restoreCalls).toBe(0);
+    expect(t.byUrl('dialogs.html')!.visible).toBe(false);
+  });
+
+  it('nothing shows or takes the focus while collapsed: a wake, a new session window and the voice aura wait for the restore', async () => {
+    const t = setup({ displays: [D1] });
+    await t.wm.start('system');
+    t.wm.collapse();
+    const focusBefore = t.byUrl('dock.html')!.focusCalls;
+    t.wm.focusMain();
+    t.wm.emit(update(session('s9')));
+    t.wm.emit(voice('listening', 'listening'));
+    await settle();
+    expect(visible(t)).toEqual(['island']);
+    expect(t.byUrl('dock.html')!.focusCalls).toBe(focusBefore);
+    t.wm.restore();
+    expect(t.byUrl('session.html?id=s9')!.visible).toBe(true);
+    expect(t.live('aura')[0]!.visible).toBe(true);
+    // an aura that stopped while collapsed does not come back
+    t.wm.collapse();
+    t.wm.emit(voice('off', 'off'));
+    t.wm.restore();
+    expect(t.live('aura')[0]!.visible).toBe(false);
+  });
+
+  it('the hiding is no user minimize, and the time collapsed does not minimize the session windows', async () => {
+    const t = setup({ sessions: [session('s1')] });
+    await t.wm.start('system');
+    t.wm.collapse();
+    t.advance(IDLE_MINIMIZE_MS * 2);
+    for (const tick of t.ticks) tick();
+    t.wm.restore();
+    for (const tick of t.ticks) tick();
+    const w = t.live('session')[0]!;
+    expect(w.minimized).toBe(false);
+    expect(w.visible).toBe(true);
+  });
+
+  it('the canvas minimize button collapses when the preference is on, and minimizes when it is off', async () => {
+    for (const onMinimize of [true, false]) {
+      // (the other tests keep it off: frame_control minimizes, as before island mode)
+      const t = setup({ onMinimize });
+      await t.wm.start('canvas');
+      const canvas = t.byUrl('index.html')!;
+      canvas.visible = true;
+      msg(t, canvas, { type: 'frame_control', action: 'minimize' });
+      expect(t.wm.collapsed).toBe(onMinimize);
+      expect(canvas.minimized).toBe(!onMinimize);
+    }
+  });
+
+  it('a canvas closed to the tray stays hidden on restore, unless the user asks for the Jarbas', async () => {
+    const t = setup();
+    await t.wm.start('canvas');
+    const canvas = t.byUrl('index.html')!;
+    canvas.visible = false;
+    t.wm.collapse();
+    t.wm.restore();
+    expect(canvas.visible).toBe(false);
+    t.wm.collapse();
+    t.wm.restore({ open: true });
+    expect(canvas.visible).toBe(true);
+    expect(canvas.focused).toBe(true);
+  });
+
+  it('island_restore, island_hit, island_size and island_drag come from the island only', async () => {
+    const t = setup();
+    await t.wm.start('canvas');
+    const canvas = t.byUrl('index.html')!;
+    canvas.visible = true;
+    t.wm.collapse();
+    const island = t.live('island')[0]!;
+    msg(t, canvas, { type: 'island_restore' });
+    msg(t, canvas, { type: 'island_hit', on: true });
+    expect(t.wm.collapsed).toBe(true);
+    expect(canvas.ignoreMouse).toBe(false);
+    msg(t, island, { type: 'island_hit', on: true });
+    expect(island.ignoreMouse).toBe(false);
+    msg(t, island, { type: 'island_size', height: 400 });
+    expect(island.bounds).toMatchObject({ x: 730, y: 0, w: 460, h: 400 });
+    msg(t, island, { type: 'island_size', height: 40 });
+    expect(island.bounds.h).toBe(120);
+    msg(t, island, { type: 'island_drag', dx: -5000, done: false });
+    expect(island.bounds.x).toBe(0);
+    expect(t.island.save).not.toHaveBeenCalled();
+    msg(t, island, { type: 'island_drag', dx: 0, done: true });
+    expect(t.island.save).toHaveBeenCalledWith({ '1': 230 / 1920 });
+    // the position is kept for the next collapse
+    msg(t, island, { type: 'island_restore' });
+    t.wm.collapse();
+    expect(t.live('island')[0]!.bounds.x).toBe(0);
+  });
+
+  it('the island\'s "Menu" restores and then asks the main window to open it', async () => {
+    const t = setup();
+    await t.wm.start('canvas');
+    const canvas = t.byUrl('index.html')!;
+    canvas.visible = true;
+    t.wm.collapse();
+    msg(t, t.live('island')[0]!, { type: 'island_restore', then: 'menu' });
+    expect(t.wm.collapsed).toBe(false);
+    expect(t.sentTo(canvas, 'open_menu')).toHaveLength(1);
+  });
+
+  it('a mode change, a brain "open this screen" and an island that dies all leave island mode', async () => {
+    const t = setup();
+    await t.wm.start('canvas');
+    t.byUrl('index.html')!.visible = true;
+    t.wm.collapse();
+    t.wm.emit(push({ type: 'open_screen', screen: 'memories' }));
+    expect(t.wm.collapsed).toBe(false);
+    t.wm.collapse();
+    t.live('island')[0]!.destroy();
+    expect(t.wm.collapsed).toBe(false);
+    expect(t.byUrl('index.html')!.visible).toBe(true);
+    t.wm.collapse();
+    t.wm.setMode('system');
+    await settle();
+    expect(t.wm.collapsed).toBe(false);
+    expect(t.live('island')).toEqual([]);
+  });
+
+  it('the island is admitted only its own requests, and no voice setting but the mute', async () => {
+    const t = setup();
+    await t.wm.start('canvas');
+    t.byUrl('index.html')!.visible = true;
+    t.wm.collapse();
+    const island = t.live('island')[0]!;
+    const admits = (m: unknown) => t.wm.admits({ kind: 'island' }, m as RendererToMain, island.contentsId);
+    expect(admits({ type: 'voice_set', muted: true })).toBe(true);
+    expect(admits({ type: 'voice_set', enabled: true })).toBe(false);
+    expect(admits({ type: 'voice_set', muted: false, enabled: true })).toBe(false);
+    expect(admits({ type: 'request', id: 'a', req: { type: 'brain_confirm' } })).toBe(true);
+    for (const type of ['create_session', 'send_message', 'set_autonomy', 'answer_rule_suggestion', 'kill_session']) {
+      expect(admits({ type: 'request', id: 'b', req: { type } }), type).toBe(false);
+    }
   });
 });

@@ -5,8 +5,8 @@ import type { MainToRenderer, RendererToMain } from '../../shared/ipc';
  * request is tagged with its window so the answer finds its way back, and which main → renderer messages each kind
  * receives. The aura is not on this channel at all (aura-ipc.ts, read-only).
  */
-export type WindowKind = 'canvas' | 'dock' | 'aura' | 'session' | 'dialogs' | 'hud';
-export const WINDOW_KINDS: readonly WindowKind[] = ['canvas', 'dock', 'aura', 'session', 'dialogs', 'hud'];
+export type WindowKind = 'canvas' | 'dock' | 'aura' | 'session' | 'dialogs' | 'hud' | 'island';
+export const WINDOW_KINDS: readonly WindowKind[] = ['canvas', 'dock', 'aura', 'session', 'dialogs', 'hud', 'island'];
 
 type R = RendererToMain['type'];
 const VOICE: R[] = ['voice_set', 'voice_download', 'voice_stop_speaking', 'voice_setup'];
@@ -26,14 +26,23 @@ const HUD_SETTINGS: R[] = ['hud_set', 'hud_toggle'];
 
 /** What each window kind may send (checked in main before Bridge.handleRenderer; the schemas stay strict after it). */
 export const RENDERER_TYPES_FOR: Record<WindowKind, ReadonlySet<R>> = {
-  canvas: new Set<R>(['request', 'layout:save', 'layout:load', 'pick-folder', 'pairing:start', 'daemon:retry', 'output:sync', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'app_quit', 'frame_control', 'browser_decision', ...HUD_SETTINGS]),
-  dock: new Set<R>(['request', 'pairing:start', 'daemon:retry', 'voice_set', 'voice_stop_speaking', 'mode_set', 'app_quit', 'dialog_open', 'dock_resize', 'session_focus', 'pc_decision', 'pc_stop']),
+  canvas: new Set<R>(['request', 'layout:save', 'layout:load', 'pick-folder', 'pairing:start', 'daemon:retry', 'output:sync', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'island_on_minimize_set', 'island_collapse', 'app_quit', 'frame_control', 'browser_decision', ...HUD_SETTINGS]),
+  dock: new Set<R>(['request', 'pairing:start', 'daemon:retry', 'voice_set', 'voice_stop_speaking', 'mode_set', 'app_quit', 'dialog_open', 'dock_resize', 'session_focus', 'pc_decision', 'pc_stop', 'island_collapse']),
   aura: new Set<R>(),
   session: new Set<R>(['request', 'output:sync', 'session:whoami']),
-  dialogs: new Set<R>(['request', 'pick-folder', 'pairing:start', 'daemon:retry', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'dialog_visible', 'session_focus', ...HUD_SETTINGS]),
+  dialogs: new Set<R>(['request', 'pick-folder', 'pairing:start', 'daemon:retry', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'island_on_minimize_set', 'dialog_visible', 'session_focus', ...HUD_SETTINGS]),
   // the command panel is read-only plus focus: its read-only lists, the sessions' recent output, a click on a session and its own Esc
-  hud: new Set<R>(['request', 'output:sync', 'session_focus', 'hud_close']),
+  hud: new Set<R>(['request', 'output:sync', 'session_focus', 'hud_close', 'island_collapse']),
+  // island mode: its cards' answers, the mic, the routine's Parar and its own window; nothing else
+  island: new Set<R>(['request', 'voice_set', 'routines_stop', 'island_restore', 'island_size', 'island_hit', 'island_drag']),
 };
+
+/**
+ * The daemon requests the island may send: the lists behind its cards and counters, and the two answers of the cards it
+ * shows (the daemon validates each again; a destructive one still needs the card's real click).
+ */
+export const ISLAND_REQUEST_TYPES: ReadonlySet<string> = new Set(['list_sessions', 'list_projects', 'list_brain_requests', 'list_permission_cards', 'list_memory_proposals', 'brain_confirm', 'answer_permission_card']);
+export const allowsIslandRequest = (type: string): boolean => ISLAND_REQUEST_TYPES.has(type);
 
 /**
  * The daemon requests the HUD may send: the lists it shows (sessions, projects for their names, the pending cards, the
@@ -149,6 +158,10 @@ const HUD_PUSHES = new Set(['event', 'session_update', 'brain_request', 'brain_r
 /** What the HUD gets besides pushes: connection, voice and camera state, routines, the spoken lines, the saved Efeitos 3D, its own stats and camera signals. */
 const HUD = new Set<M>(['conn', 'pairing', 'appearance', 'voice_state', 'vision_state', 'routines_state', 'voice_utterance', 'voice_utterance_result', 'output:snapshot', 'hud_stats', 'hud_world', 'hud_look', 'hud_palm']);
 
+const ISLAND = new Set<M>(['conn', 'appearance', 'voice_state', 'voice_utterance', 'voice_utterance_result', 'routines_state']);
+/** The pushes the island renders: the session counter, the cards, the conversation's caption and the notices. No output. */
+const ISLAND_PUSHES = new Set(['session_update', 'brain_request', 'brain_request_resolved', 'permission_card', 'permission_card_resolved', 'brain_message', 'brain_status', 'memory_proposal', 'memory_proposal_resolved', 'paired_client']);
+
 /** Whether a main → renderer message (never a `response`: those are routed) reaches a window of this kind. */
 export function allowsMessage(kind: WindowKind, msg: MainToRenderer, sessionId?: string): boolean {
   // the brain's proposed commit message fills the Mudanças panel of the main window: no other window gets it
@@ -166,6 +179,8 @@ export function allowsMessage(kind: WindowKind, msg: MainToRenderer, sessionId?:
       return DIALOGS.has(msg.type);
     case 'hud':
       return msg.type === 'push' ? HUD_PUSHES.has(msg.msg.type) : HUD.has(msg.type);
+    case 'island':
+      return msg.type === 'push' ? ISLAND_PUSHES.has(msg.msg.type) : ISLAND.has(msg.type);
     case 'session': {
       if (msg.type === 'conn' || msg.type === 'appearance') return true;
       if (msg.type === 'session_id' || msg.type === 'output:snapshot') return msg.sessionId === sessionId;
