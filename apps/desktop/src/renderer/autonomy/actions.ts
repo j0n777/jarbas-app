@@ -9,6 +9,7 @@ export const autonomyActions = (rpc: Rpc) => ({
   set: async (projectRoot: string | null, level: AutonomyLevel | null, acknowledgeRisk: boolean) =>
     AutonomyState.parse(await rpc.request({ type: 'set_autonomy', projectRoot, level, ...(acknowledgeRisk ? { acknowledgeRisk: true } : {}) }, LONG_RPC_MS)),
   setMission: async (projectRoot: string, enabled: boolean) => AutonomyState.parse(await rpc.request({ type: 'set_mission_approval', projectRoot, enabled })),
+  setVoiceRisk: async (enabled: boolean) => AutonomyState.parse(await rpc.request({ type: 'set_voice_risk', enabled })),
   setDecider: async (decider: MissionDecider | null) => AutonomyState.parse(await rpc.request({ type: 'set_mission_decider', decider })),
 });
 export type AutonomyActions = ReturnType<typeof autonomyActions>;

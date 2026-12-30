@@ -4,6 +4,7 @@ import {
   classifyLearnable,
   classifyTool,
   describeRisk,
+  spokenRisk,
   inspectCommand,
   type Learnable,
   type LearnedRule,
@@ -38,6 +39,13 @@ export const NEEDS_NUMBER = 'diga confirmo e o número';
 /** Session tools that only look: the whole "sem risco" list besides a Bash command the classifier calls safe and a read-only-named MCP tool. */
 const READ_ONLY_SESSION_TOOLS: ReadonlySet<string> = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebSearch']);
 
+/** What a spoken answer gets back. Jarbas says it, so none of them ends with the words that would release a card. */
+export const VOICE_ALLOWED = 'Autorizado.';
+export const VOICE_REFUSED = 'Recusado.';
+export const VOICE_CARD_GONE = 'esse pedido já terminou';
+export const VOICE_WHICH = 'diga o pedido e o número';
+export const voiceNeedsPhrase = (n: number): string => `pedido destrutivo: diga autorizo o pedido ${n}, com o número, para liberar`;
+
 export const voiceCardNeedsClick = (n: number): string => `o pedido #${n} precisa do clique no botão do cartão`;
 
 export interface PermissionCardsOptions {
@@ -51,6 +59,10 @@ export interface PermissionCardsOptions {
   style(): PermissionStyle;
   /** After a rule is learned: the daemon re-runs the gate over the project's other open cards (see closeByRule). */
   reevaluate(projectRoot: string): void;
+  /** "Aceitar minha voz também em pedido destrutivo"; absent: off. */
+  voiceRisk?: () => boolean;
+  /** Whose session asks, for the spoken line; absent: Claude. */
+  agentOf?: (sessionId: string) => 'claude' | 'codex';
   /** The Jarbas' own paths, so a command that touches them is never learnable. */
   protectedPaths?: () => readonly string[];
   ttlMs?: number;
@@ -139,6 +151,23 @@ function lowRisk(tool: string, input: Record<string, unknown>, risk: ConfirmRisk
   return false;
 }
 
+/** What is asked, to be said after "quer": fixed words by tool and classification, nothing the session wrote. */
+function asksOf(tool: string, input: Record<string, unknown>, risk: ConfirmRisk | undefined, l: Learnable): string {
+  if (tool === 'Bash') {
+    const risky = spokenRisk(commandOf(input));
+    if (risky !== undefined) return risky;
+    if (risk !== undefined) return 'rodar um comando destrutivo';
+    return l.kind === 'never' && (l.code === 'paths' || l.code === 'cwd') ? 'rodar um comando que mexe fora da pasta do projeto' : 'rodar um comando';
+  }
+  if (risk !== undefined) return 'fazer uma ação destrutiva';
+  if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit' || tool === 'NotebookEdit') return 'editar arquivos';
+  if (tool === 'WebFetch') return 'abrir uma página na internet';
+  if (tool === 'WebSearch') return 'buscar na internet';
+  if (READ_ONLY_SESSION_TOOLS.has(tool)) return 'ler arquivos';
+  if (tool.startsWith('mcp__')) return 'usar uma ferramenta externa';
+  return 'usar uma ferramenta';
+}
+
 function offerOf(kind: LearnedRule['kind'], value: string, prefix = false): LearnOffer {
   if (kind === 'tool_domain') return { kind, label: `buscar em ${value}`.slice(0, 200) };
   if (kind === 'mcp_tool') return { kind, label: value.slice(0, 200) };
@@ -186,6 +215,7 @@ export class PermissionCards {
     const style = this.opts.style();
     const learn = risk === undefined && style !== 'decide' ? this.learnOf(req.tool, learnable) : undefined;
     const createdAt = this.now();
+    const voice = risk === undefined ? 'yes' : risk.kind === 'destructive' && this.opts.voiceRisk?.() === true ? 'phrase' : 'click';
     const card: PermissionCard = {
       id: randomBytes(16).toString('hex'),
       number: this.opts.nextNumber(),
@@ -195,6 +225,7 @@ export class PermissionCards {
       ...(req.title !== undefined ? { title: req.title.slice(0, 200) } : {}),
       ...(risk !== undefined ? { risk } : {}),
       ...(risk === undefined && !lowRisk(req.tool, req.input, risk) ? { careful: true as const } : {}),
+      spoken: { agent: this.opts.agentOf?.(req.sessionId) ?? 'claude', asks: asksOf(req.tool, req.input, risk, learnable), voice },
       ...(learn !== undefined ? { learn } : {}),
       style,
       createdAt,
@@ -292,6 +323,30 @@ export class PermissionCards {
     this.audit('permission_answered', { requestId: target.card.id, by: 'user', via, decision: approve ? 'once' : 'deny' });
     this.finish(target.card.id, approve ? 'allow_once' : 'deny');
     return { notice: approve ? `pedido #${n} liberado` : `pedido #${n} recusado`, applied: true };
+  }
+
+  /**
+   * The user's spoken answer (voice_card_answer). A no always refuses. A yes allows once and never teaches a rule: any
+   * card without risk; a destructive one only with the switch on and the full phrase ("autorizo o pedido N"); an
+   * unreadable one never. `only` (a bare word after a wake) needs exactly one open card. Anything else changes nothing.
+   */
+  answerVoice(number: number, yes: boolean, form: 'bound' | 'only' | 'numbered' | 'phrase'): { notice: string; applied: boolean } {
+    const target = [...this.byId.values()].find((p) => p.card.number === number);
+    const riskSwitch = this.opts.voiceRisk?.() === true;
+    const refused = (notice: string, code: string): { notice: string; applied: boolean } => {
+      this.audit('permission_voice_refused', { ...(target ? { requestId: target.card.id } : {}), code, riskSwitch });
+      return { notice, applied: false };
+    };
+    if (!target) return refused(VOICE_CARD_GONE, 'gone');
+    if (form === 'only' && this.byId.size !== 1) return refused(VOICE_WHICH, 'ambiguous');
+    const risk = target.card.risk;
+    if (yes && risk !== undefined) {
+      if (!riskSwitch || risk.kind !== 'destructive') return refused(voiceCardNeedsClick(number), 'click_only');
+      if (form !== 'phrase') return refused(voiceNeedsPhrase(number), 'phrase_required');
+    }
+    this.audit('permission_answered', { requestId: target.card.id, by: 'user', via: 'voice', decision: yes ? 'once' : 'deny', riskSwitch });
+    this.finish(target.card.id, yes ? 'allow_once' : 'deny');
+    return { notice: yes ? VOICE_ALLOWED : VOICE_REFUSED, applied: true };
   }
 
   /** Is a card with this visible number open? (the daemon routes `confirmo N` / `recuso N` by it) */

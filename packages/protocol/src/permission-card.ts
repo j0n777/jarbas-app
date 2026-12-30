@@ -29,6 +29,14 @@ export const PermissionCard = z
     risk: ConfirmRisk.optional(),
     /** Not destructive, but not known to be read-only either: click-arming and no Enter in the UI; a bare "sim" never answers it. */
     careful: z.literal(true).optional(),
+    /**
+     * What Jarbas says about the card: the daemon's own classification, never text of the session. `voice`: `yes` any
+     * spoken yes allows it once; `phrase` only "autorizo o pedido N"; `click` the voice never allows it.
+     */
+    spoken: z
+      .object({ agent: z.enum(['claude', 'codex']), asks: z.string().min(1).max(160), voice: z.enum(['yes', 'phrase', 'click']) })
+      .strict()
+      .optional(),
     learn: z.object({ exact: LearnOffer, prefix: LearnOffer.optional() }).strict().optional(),
     style: PermissionStyle,
     createdAt: z.number().int(),

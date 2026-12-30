@@ -25,6 +25,8 @@ export interface AutonomyServiceOptions {
   log?: (msg: string, extra?: Record<string, unknown>) => void;
   /** "Aprovação por missão": shown with the levels, and forgotten with the project. */
   mission?: Pick<MissionService, 'state' | 'forget'>;
+  /** "Aceitar minha voz também em pedido destrutivo", kept by the daemon. Absent: off and unchangeable. */
+  voiceRisk?: { get(): boolean; set(on: boolean): void };
 }
 
 /**
@@ -51,7 +53,15 @@ export class AutonomyService {
   state(): AutonomyState {
     const { global, projects } = this.#o.repo.state();
     const registered = new Set(this.#o.projects.list().map((p) => p.root));
-    return { global, projects: Object.fromEntries(Object.entries(projects).filter(([root]) => registered.has(root))), ...this.#o.mission?.state() };
+    return { global, projects: Object.fromEntries(Object.entries(projects).filter(([root]) => registered.has(root))), ...this.#o.mission?.state(), ...(this.#o.voiceRisk?.get() === true ? { voiceRisk: true as const } : {}) };
+  }
+
+  /** The voice switch of destructive permission cards. The interface lets only a real click turn it on. */
+  setVoiceRisk(enabled: boolean): AutonomyState {
+    if (!this.#o.voiceRisk) throw new Error('indisponível neste daemon');
+    this.#o.voiceRisk.set(enabled);
+    this.#o.audit('voice_risk_changed', { enabled });
+    return this.#changed();
   }
 
   /** The level for a registered project's root (null, or an unregistered root: the global default). */

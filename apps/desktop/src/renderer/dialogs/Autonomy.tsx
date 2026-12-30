@@ -30,6 +30,10 @@ export const RISK_ITEMS: readonly string[] = [
 export const RISK_TEXT = `${RISK_ITEMS.join(' ')} Use só em projetos em que você confia.`;
 
 export const MISSION_LABEL = 'Aprovação por missão';
+export const VOICE_RISK_LABEL = 'Aceitar minha voz também em pedido destrutivo';
+/** What the switch does (apps/jarbasd permission-cards.answerVoice); change them together. */
+export const VOICE_RISK_TEXT =
+  'Desligado, a voz libera só pedido sem risco, e destrutivo espera o clique. Ligado, um pedido destrutivo também é liberado se você disser “autorizo o pedido” e o número; um “sim” solto nunca libera. Comando ilegível continua só no clique. Quem estiver perto do microfone, ou um áudio tocando, também pode dizer essa frase.';
 /** What the switch does (apps/jarbasd mission-service, packages/core permission-gate); change them together. */
 export const MISSION_TEXT =
   'Libera sozinho só o comando inofensivo, dentro do projeto e sem rede, que bate com o que você pediu à sessão pelo Jarbas. Destrutivo, dúvida ou erro sempre esperam o seu clique.';
@@ -137,6 +141,19 @@ export function AutonomyDialog({ state, actions, hermes, onClose, trustedOnly = 
     setBusy(true);
     setError(undefined);
     actions.setMission(root, enabled).then(
+      () => setBusy(false),
+      (err: unknown) => {
+        setBusy(false);
+        setError(errMsg(err));
+      },
+    );
+  };
+  // like the mission switch: a real mouse click turns it on; turning it off is free
+  const toggleVoiceRisk = (e: MouseEvent<HTMLInputElement>, enabled: boolean) => {
+    if (busy || (enabled && !isRealClick(e, trustedOnly))) return;
+    setBusy(true);
+    setError(undefined);
+    actions.setVoiceRisk(enabled).then(
       () => setBusy(false),
       (err: unknown) => {
         setBusy(false);
@@ -258,6 +275,21 @@ export function AutonomyDialog({ state, actions, hermes, onClose, trustedOnly = 
               })}
             </ul>
           )}
+          <div className="jdlg-field">
+            <label className="jdlg-check">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={VOICE_RISK_LABEL}
+                checked={a.voiceRisk === true}
+                readOnly
+                disabled={busy}
+                onClick={(e) => toggleVoiceRisk(e, a.voiceRisk !== true)}
+              />
+              {VOICE_RISK_LABEL}
+            </label>
+            <span className="jdlg-hint">{VOICE_RISK_TEXT}</span>
+          </div>
           <details className="jdlg-more">
             <summary>Ver todas as travas</summary>
             <div className="jdlg-more-body">

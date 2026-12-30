@@ -397,6 +397,29 @@ export function requestPhrase(r: { number?: number; action: RequestAction; risk?
   return `${REQUEST_LEAD} ${label}: ${action ? action(title) : 'uma ação'}; confirmo ou recuso?`;
 }
 
+/** A session's permission card as the voice needs it. `asks` and `agent` are the daemon's own words, never the session's. */
+export interface VoiceCard {
+  id: string;
+  number: number;
+  /** The session's title (untrusted): spoken only through speakTitle. */
+  title?: string;
+  spoken: { agent: 'claude' | 'codex'; asks: string; voice: 'yes' | 'phrase' | 'click' };
+}
+
+/**
+ * The one line of a permission card. The words that release a destructive card are never at its end, so a microphone that
+ * caught the tail of the line could not take them for an answer.
+ */
+export function cardPhrase(c: VoiceCard): string {
+  // a title that looks like a path is left out: no path is ever read
+  const title = typeof c.title === 'string' && !c.title.includes('/') && !c.title.includes('\\') ? speakTitle(c.title) : undefined;
+  const who = `${c.spoken.agent === 'codex' ? 'Codex' : 'Claude Code'}${title ? `, na sessão ${title},` : ''}`;
+  const head = `${REQUEST_LEAD} ${requestLabel(c.number)}: ${who} quer ${c.spoken.asks}`;
+  if (c.spoken.voice === 'yes') return `${head}; autoriza ou não?`;
+  if (c.spoken.voice === 'phrase') return `${head}. É destrutivo: para autorizar diga autorizo o pedido ${c.number}, com o número. Autoriza ou não?`;
+  return `${head}. Para autorizar, só com o clique no cartão; para recusar, diga não.`;
+}
+
 /** The expiry notice has its own lead-in: only a real, confirmable request is "Jarbas pede". */
 export const EXPIRED_LEAD = 'Jarbas avisa:';
 

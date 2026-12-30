@@ -58,6 +58,7 @@ describe('RendererToMain', () => {
       { type: 'set_autonomy', projectRoot: null, level: 'perguntar' },
       { type: 'set_mission_approval', projectRoot: 'C:\\p', enabled: true },
       { type: 'set_mission_decider', decider: { kind: 'hermes', profile: 'default' } },
+      { type: 'set_voice_risk', enabled: true },
       { type: 'list_external_sessions', provider: 'claude' },
       { type: 'import_session', provider: 'claude', externalId: '0f3c1b2a-7d4e-4a5b-9c6d-1e2f3a4b5c6d', title: 't' },
       { type: 'handoff_summary', provider: 'claude-chat', externalId: 'c1' },
@@ -153,6 +154,10 @@ describe('RendererToMain', () => {
       { type: 'set_mission_approval', projectRoot: 'C:\\p', enabled: 'true' },
       { type: 'set_mission_approval', projectRoot: 'C:\\p', enabled: true, confirmed: true },
       { type: 'set_mission_decider', decider: { kind: 'codex' } },
+      { type: 'set_voice_risk', enabled: 'true' },
+      { type: 'set_voice_risk', enabled: true, confirmed: true },
+      // a card answer by voice is main's own: the renderer has no such request
+      { type: 'voice_card_answer', number: 1, yes: true, form: 'bound' },
       { type: 'set_mission_decider', decider: { kind: 'hermes', profile: '../x' } },
     ]) {
       expect(RendererToMain.safeParse({ type: 'request', id: 'r1', req }).success, JSON.stringify(req)).toBe(false);

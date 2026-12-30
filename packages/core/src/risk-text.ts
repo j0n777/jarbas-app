@@ -285,3 +285,26 @@ export function describeRisk(line: string): RiskText | undefined {
     may: 'Pode apagar ou sobrescrever dados sem como desfazer.',
   };
 }
+
+/**
+ * The same reading as `describeRisk`, to be said aloud: a fixed phrase that completes "quer …" and takes no name, path,
+ * host or branch from the command. Undefined for a safe line.
+ */
+export function spokenRisk(line: string): string | undefined {
+  const inspection = inspectCommand(line);
+  const v = inspection.verdict;
+  if (v.kind === 'safe') return undefined;
+  if (v.kind === 'unparseable') return 'rodar um comando que não consigo analisar';
+  for (const c of inspection.commands) {
+    const program = programOf(c);
+    if (describeCommand(c) === undefined) continue;
+    if (RM_PROGRAMS.has(program)) return 'apagar arquivos ou pastas, sem lixeira';
+    if (program === 'git') return 'rodar um comando do git que apaga ou reescreve dados';
+    if (NET_PROGRAMS.has(program)) return 'mandar um pedido que altera ou apaga dados num servidor';
+    if (KILL_PROGRAMS.has(program)) return 'encerrar programas';
+    return 'mover ou copiar arquivos por cima de outros';
+  }
+  if (redirectText(inspection.commands)) return 'gravar em um arquivo que pode já existir';
+  if (v.reasons.some((r) => r.startsWith('SQL destrutivo'))) return 'rodar um comando que apaga dados do banco';
+  return 'rodar um comando destrutivo';
+}

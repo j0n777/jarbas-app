@@ -16,6 +16,9 @@ apelidos:
   - mais automático
   - deixar sempre liberado
   - permite
+  - autorizo
+  - aprovar por voz
+  - aceitar minha voz também em pedido destrutivo
   - o claude está esperando minha resposta
   - aprovação por missão
   - aprovar por missão
@@ -39,11 +42,25 @@ O **estilo de uso** só decide o que o Jarbas aprende: "Eu decido, ele me avisa"
 
 ## Como usar por voz
 
-Para um pedido comum, diga "permite" (se for o único cartão aberto) ou "confirmo N" / "recuso N" com o número do cartão; isso vale só como **Permitir uma vez**, nunca como regra. Com mais de um cartão aberto, "permite" não faz nada e o Jarbas pede o número. Pedido destrutivo, pedido que mexe fora da pasta do projeto ou que muda de pasta, e edição de arquivos: a voz nunca libera, só o clique. "Sempre" nunca é por voz nem por texto digitado. Uma rotina nunca responde um cartão.
+Com a voz ligada, o Jarbas avisa em voz alta quando um cartão sobra para você (regras e aprovação por missão já passaram por ele): "Jarbas pede: pedido 7: Claude Code, na sessão Loja, quer editar arquivos; autoriza ou não?". Ele diz o agente, o nome da sessão, o tipo de pedido em palavras dele mesmo e o número. Nunca lê o comando, o caminho, o endereço nem outro texto escrito pela sessão. Com vários cartões, avisa um de cada vez: o próximo só depois que o anterior for respondido ou terminar. Um cartão que termina antes da fala não é anunciado.
+
+Depois da fala abre a escuta de sempre, sem precisar da palavra de ativação, e a resposta vale só para o cartão que acabou de ser anunciado. A frase inteira precisa ser uma destas:
+
+- **Sim**: "sim", "autorizo", "sim, autorizo", "pode", "pode sim", "pode fazer", "permito", "permite", "aprovo", "aprovado", "libera", "confirmo", "confirma", "manda ver".
+- **Não**: "não", "não autorizo", "não pode", "nega", "nego", "recuso", "recusa", "não permito", "não aprovo", "negado".
+- **Com número**: "autorizo o três", "não autorizo o três", "confirmo 3", "recuso 3".
+
+Qualquer outra coisa ("sim, mas…", "não sei", uma frase mais longa) não vale: nada muda, o Jarbas diz que não entendeu e o cartão continua lá. "cancela" e "para" continuam parando a escuta, nunca recusam um cartão. Fora dessa escuta, "Jarbas, autorizo" vale só se houver exatamente um cartão aberto e ele já tiver sido anunciado; senão o Jarbas pede o número.
+
+O sim pela voz vale como **Permitir uma vez**, nunca como regra, e libera qualquer cartão sem "⚠ destrutivo", inclusive edição de arquivos (também de arquivos de configuração do agente, como `.claude` e `.mcp.json`), comando fora da pasta do projeto e ferramenta externa (MCP). O não sempre vale, até num pedido destrutivo.
+
+**Pedido destrutivo.** Por padrão, só o clique libera. Em Menu → Voz e autonomia → Autonomia há a chave **Aceitar minha voz também em pedido destrutivo**, desligada por padrão e ligada só com clique do mouse (voz, texto digitado, rotina e o cérebro não ligam). Ligada, o pedido destrutivo só é liberado pela frase com o número: "autorizo o pedido 7" ou "confirmo 7"; um "sim" solto nunca libera, e o Jarbas diz a frase ao anunciar. Comando ilegível e conexão nova continuam só no clique, com a chave ligada ou não. Ligue sabendo que quem estiver perto do microfone, ou um áudio tocando, também pode dizer a frase.
+
+Enquanto o Jarbas fala, o microfone não transcreve, então a própria fala dele não responde o cartão. Só a fala dita na escuta ou depois de "Jarbas" (ou das palmas) responde um cartão. Texto digitado na conversa segue as regras de antes (abaixo); rotina, cérebro, saída de sessão e agente externo nunca respondem. "Sempre" nunca é por voz nem por texto digitado. A auditoria registra que a resposta foi por voz, a decisão e se a chave estava ligada, sem as palavras ditas.
 
 ## Como usar pela interface
 
-- Clique em **Permitir uma vez**, **Sempre neste projeto** ou **Recusar** no cartão. **Permitir uma vez** num pedido comum vale na hora, com o clique ou com Enter; "sim" (dito na escuta que abre depois da fala do Jarbas, ou digitado) também vale quando há um só pedido aberto. Num pedido destrutivo, só o clique real do mouse libera (Enter, Espaço, voz e texto não), depois de uma pequena pausa e de rolar o texto até o fim. Os botões "Sempre neste projeto" guardam uma regra e por isso mantêm sempre o clique real e a pausa. Recusar funciona pelo teclado.
+- Clique em **Permitir uma vez**, **Sempre neste projeto** ou **Recusar** no cartão. **Permitir uma vez** num pedido comum vale na hora, com o clique ou com Enter; "sim" digitado também vale quando há um só pedido aberto e ele é inofensivo (edição de arquivos e comando fora da pasta, não; pela voz, veja acima). Num pedido destrutivo, o clique real do mouse libera (Enter, Espaço e texto não; a voz só com a chave acima), depois de uma pequena pausa e de rolar o texto até o fim. Os botões "Sempre neste projeto" guardam uma regra e por isso mantêm sempre o clique real e a pausa. Recusar funciona pelo teclado.
 - Pedido destrutivo ou ilegível aparece com "⚠ destrutivo", o que faz e o que pode acontecer, e só tem **Permitir uma vez** e **Recusar**: sem "Sempre", e só o clique do mouse libera.
 - Menu → Trabalho → Projetos (aba Regras): abaixo dos "Comandos liberados" fica a lista **Regras aprendidas**, com o tipo (comando exato, comando com argumentos simples, site, ferramenta MCP), o texto, a data e a origem (pelo cartão ou pela sugestão). **Remover** tira a regra na hora. O seletor **Estilo de uso** troca o estilo.
 - Primeiros passos: o passo **Estilo de uso** (veja a página primeiros-passos).

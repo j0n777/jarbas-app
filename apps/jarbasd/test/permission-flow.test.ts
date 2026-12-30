@@ -467,3 +467,108 @@ describe('a bare "sim" / "não" (Lote D: no number when exactly one request is o
     expect(d.audit.list().filter((e) => e.action === 'typed_confirmation')).toHaveLength(0);
   });
 });
+
+describe('a permission card answered aloud (voice_card_answer)', () => {
+  type Ctl = TestClient;
+  const say = async (ctl: Ctl, number: number, yes: boolean, form: 'bound' | 'only' | 'numbered' | 'phrase' = 'bound') =>
+    ((await ctl.request({ type: 'voice_card_answer', number, yes, form })) as { notice: string }).notice;
+  const answered = (d: RunningDaemon) => d.audit.list().filter((e) => e.action === 'permission_answered').map((e) => JSON.parse(String(e.detail)));
+
+  it('a card says, in the daemon\'s own words, who asks and what: no command, path or host', async () => {
+    const { d, s, ctl, token } = await boot();
+    const calls = [];
+    const expected: [string, Record<string, unknown>, string, string][] = [
+      ['Bash', { command: 'pnpm test' }, 'rodar um comando', 'yes'],
+      ['Write', { file_path: '/x/segredo.ts', content: 'a' }, 'editar arquivos', 'yes'],
+      ['Bash', { command: 'rm -rf zzpasta' }, 'apagar arquivos ou pastas, sem lixeira', 'click'],
+      ['Bash', { command: 'curl -X DELETE https://api.exemplo.com/zz' }, 'mandar um pedido que altera ou apaga dados num servidor', 'click'],
+    ];
+    for (const [i, [tool, input, asks, voice]] of expected.entries()) {
+      const mark = ctl!.messages.length;
+      calls.push(hook(d.port, s.id, token, tool, input, `tu${i}`));
+      expect((await cardOf(ctl!, mark)).spoken).toEqual({ agent: 'claude', asks, voice });
+    }
+    for (const c of calls) c.abort();
+  });
+
+  it('a yes releases a careful card (a file edit) once, audited by voice with no words; no rule is learned', async () => {
+    const { d, s, ctl, token, project } = await boot();
+    const call = hook(d.port, s.id, token, 'Write', { file_path: path.join(project, '..', 'zz.ts'), content: 'a' }, 'tu1');
+    const card = await cardOf(ctl!);
+    expect(card.careful).toBe(true);
+    expect(await say(ctl!, card.number, true)).toBe('Autorizado.');
+    expect(decisionOf(await call.done)).toMatchObject({ decision: 'allow' });
+    expect(answered(d)).toEqual([{ requestId: card.id, by: 'user', via: 'voice', decision: 'once', riskSwitch: false }]);
+    expect(JSON.stringify(d.audit.list())).not.toContain('zz.ts');
+    // the same answer again, for a card that ended, changes nothing
+    expect(await say(ctl!, card.number, true)).toBe('esse pedido já terminou');
+  });
+
+  it('a no always refuses, a destructive card included', async () => {
+    const { d, s, ctl, token } = await boot();
+    const call = hook(d.port, s.id, token, 'Bash', { command: 'rm -rf build' }, 'tu1');
+    const card = await cardOf(ctl!);
+    expect(await say(ctl!, card.number, false)).toBe('Recusado.');
+    expect(decisionOf(await call.done)).toMatchObject({ decision: 'deny' });
+  });
+
+  it('"only" (a bare word after a wake) needs exactly one open card; a number that is no card changes nothing', async () => {
+    const { d, s, ctl, token } = await boot();
+    const a = hook(d.port, s.id, token, 'Bash', { command: 'pnpm test' }, 'tu1');
+    const ca = await cardOf(ctl!);
+    const mark = ctl!.messages.length;
+    const b = hook(d.port, s.id, token, 'Bash', { command: 'pnpm lint' }, 'tu2');
+    await cardOf(ctl!, mark);
+    expect(await say(ctl!, ca.number, true, 'only')).toBe('diga o pedido e o número');
+    expect(await say(ctl!, 9999, true, 'numbered')).toBe('esse pedido já terminou');
+    expect(await ctl!.request({ type: 'list_permission_cards' })).toHaveLength(2);
+    a.abort();
+    b.abort();
+  });
+
+  it('switch off: no form of yes releases a destructive card', async () => {
+    const { d, s, ctl, token } = await boot();
+    const call = hook(d.port, s.id, token, 'Bash', { command: 'rm -rf build' }, 'tu1');
+    const card = await cardOf(ctl!);
+    for (const form of ['bound', 'only', 'numbered', 'phrase'] as const) expect(await say(ctl!, card.number, true, form)).toContain('clique');
+    expect(await settled(call.done)).toBe(false);
+    call.abort();
+  });
+
+  it('switch on: only the full phrase releases a destructive card; an unreadable one stays click only; typed and brain_say keep refusing', async () => {
+    const { d, s, ctl, token } = await boot();
+    expect(await ctl!.request({ type: 'set_voice_risk', enabled: true })).toMatchObject({ voiceRisk: true });
+    const call = hook(d.port, s.id, token, 'Bash', { command: 'rm -rf build' }, 'tu1');
+    const card = await cardOf(ctl!);
+    expect(card.spoken?.voice).toBe('phrase');
+    for (const form of ['bound', 'only', 'numbered'] as const) expect(await say(ctl!, card.number, true, form)).toContain(`autorizo o pedido ${card.number}`);
+    for (const origin of ['voice', 'voice_followup', 'routine', undefined] as const) {
+      await ctl!.request({ type: 'brain_say', text: `confirmo ${card.number}`, ...(origin ? { origin } : {}) });
+    }
+    expect(await settled(call.done)).toBe(false);
+
+    const mark = ctl!.messages.length;
+    const unreadable = hook(d.port, s.id, token, 'Bash', { command: 'echo "aberto' }, 'tu2');
+    const u = await cardOf(ctl!, mark);
+    expect(u.risk?.kind).toBe('unparseable');
+    expect(u.spoken?.voice).toBe('click');
+    expect(await say(ctl!, u.number, true, 'phrase')).toContain('clique');
+
+    expect(await say(ctl!, card.number, true, 'phrase')).toBe('Autorizado.');
+    expect(decisionOf(await call.done)).toMatchObject({ decision: 'allow' });
+    expect(answered(d).at(-1)).toMatchObject({ via: 'voice', decision: 'once', riskSwitch: true });
+    unreadable.abort();
+  });
+
+  it('the switch is off by default, survives as state, is audited as a code and refused to the read token', async () => {
+    const { d, ctl, open } = await boot();
+    expect(await ctl!.request({ type: 'get_autonomy' })).not.toHaveProperty('voiceRisk');
+    const reader = await open(d.readToken);
+    await expect(reader.request({ type: 'set_voice_risk', enabled: true })).rejects.toThrow('forbidden');
+    await expect(reader.request({ type: 'voice_card_answer', number: 1, yes: true, form: 'bound' })).rejects.toThrow('forbidden');
+    await ctl!.request({ type: 'set_voice_risk', enabled: true });
+    expect(await ctl!.request({ type: 'get_autonomy' })).toMatchObject({ voiceRisk: true });
+    expect(await ctl!.request({ type: 'set_voice_risk', enabled: false })).not.toHaveProperty('voiceRisk');
+    expect(d.audit.list().filter((e) => e.action === 'voice_risk_changed').map((e) => JSON.parse(String(e.detail)))).toEqual(expect.arrayContaining([{ enabled: true }, { enabled: false }]));
+  });
+});

@@ -142,6 +142,52 @@ export function spokenBare(text: string): 'sim' | 'nao' | undefined {
   return undefined;
 }
 
+/** A spoken answer to a session's permission card. `n` absent: a bare word. */
+export interface CardAnswer {
+  yes: boolean;
+  n?: number;
+  /** `phrase`: "autorizo o pedido N" / "confirmo N", the only forms that may release a destructive card. */
+  form: 'bare' | 'numbered' | 'phrase';
+}
+
+const CARD_YES: ReadonlySet<string> = new Set([
+  'sim', 'autorizo', 'sim autorizo', 'pode', 'pode sim', 'pode fazer', 'permito', 'permite', 'aprovo', 'aprovado', 'libera', 'confirmo', 'confirma', 'manda ver',
+]);
+const CARD_NO: ReadonlySet<string> = new Set(['nao', 'nao autorizo', 'nao pode', 'nega', 'nego', 'recuso', 'recusa', 'nao permito', 'nao aprovo', 'negado']);
+/** The two yes phrases the transcriber usually writes with a comma; no other comma is accepted. */
+const CARD_COMMA: ReadonlyMap<string, string> = new Map([['sim, autorizo', 'sim autorizo'], ['pode, sim', 'pode sim']]);
+/** verb (+ "o" or "o pedido") + number. */
+const CARD_NUMBERED = /^(nao autorizo|autorizo|confirmo|recuso)(?: (o pedido|o))? (#?[a-z0-9]+)$/;
+
+/** A card number: one PT-BR word up to 20, or up to 4 ASCII digits (the numbers grow with use). */
+function cardNumber(word: string): number | undefined {
+  const d = word.startsWith('#') ? word.slice(1) : word;
+  if (/^[1-9][0-9]{0,3}$/.test(d)) return Number(d);
+  return word.startsWith('#') ? undefined : numberWord(word);
+}
+
+/**
+ * The whole utterance as an answer to a permission card, from a closed list, in the same strict alphabet as the numbered
+ * form. Anything longer, mixed or doubtful is undefined: it answers nothing. "cancela" and "para" are not here on
+ * purpose (they stop the turn).
+ */
+export function spokenCardAnswer(text: string): CardAnswer | undefined {
+  if (typeof text !== 'string' || text.length > CONFIRM_INPUT_MAX) return undefined;
+  const folded = foldText(text).replace(/^ +|[ .!?…]+$/g, '');
+  const body = spokenBody(CARD_COMMA.get(folded) ?? text);
+  if (body === undefined) return undefined;
+  if (CARD_YES.has(body)) return { yes: true, form: 'bare' };
+  if (CARD_NO.has(body)) return { yes: false, form: 'bare' };
+  const m = CARD_NUMBERED.exec(body);
+  if (!m) return undefined;
+  const [, verb, middle, word] = m as unknown as [string, string, string | undefined, string];
+  const n = cardNumber(word);
+  if (n === undefined) return undefined;
+  const yes = verb === 'autorizo' || verb === 'confirmo';
+  const phrase = (verb === 'autorizo' && middle === 'o pedido') || (verb === 'confirmo' && middle === undefined);
+  return { yes, n, form: phrase ? 'phrase' : 'numbered' };
+}
+
 /** The only text the controller may forward for a spoken confirmation: `confirmo 3` / `recuso 3`, digits only. */
 export function spokenConfirmText(c: SpokenConfirm): string {
   return `${c.kind} ${c.n}`;

@@ -31,7 +31,7 @@ Contam como destrutivos, em qualquer nível de autonomia: apagar ou sobrescrever
 
 ## Como usar por voz
 
-O Jarbas lê o pedido em voz alta começando por "Jarbas pede:" e o número. Se há **um só** pedido esperando e ele não é destrutivo, basta responder na escuta que abre logo depois do que o Jarbas falou: "sim", "pode", "confirma", "confirmo" ou "manda ver" para aprovar; "não", "recusa" ou "recuso" para recusar (a palavra solta, sem mais nada na frase; "cancela" para a escuta e deixa o pedido esperando até expirar). Fora dessa escuta, ou com dois ou mais pedidos abertos, vale o número. Para um pedido comum, responda "confirmo N" ou "recuso N", com N de 1 a 20, em número ou por extenso, podendo começar pela palavra de ativação na mesma fala ("Jarbas, confirmo três" ou "Ei Jarbas, confirmo três"). Só essa forma exata é aceita: outra saudação na frente ("olá Jarbas", "ok Jarbas") também é recusada; qualquer variação ("confirmo três destrutivo", palavras a mais, número fora da faixa) é recusada com um aviso falado e não vai ao cérebro. Para pedidos destrutivos ou ilegíveis a voz nunca confirma: o Jarbas avisa que precisa do clique no botão do cartão. Uma rotina também nunca confirma nem recusa pedidos.
+O Jarbas lê o pedido em voz alta começando por "Jarbas pede:" e o número. Se há **um só** pedido esperando e ele não é destrutivo, basta responder na escuta que abre logo depois do que o Jarbas falou: "sim", "pode", "confirma", "confirmo" ou "manda ver" para aprovar; "não", "recusa" ou "recuso" para recusar (a palavra solta, sem mais nada na frase; "cancela" para a escuta e deixa o pedido esperando até expirar). Fora dessa escuta, ou com dois ou mais pedidos abertos, vale o número. Para um pedido comum, responda "confirmo N" ou "recuso N", com N de 1 a 20, em número ou por extenso, podendo começar pela palavra de ativação na mesma fala ("Jarbas, confirmo três" ou "Ei Jarbas, confirmo três"). Só essa forma exata é aceita: outra saudação na frente ("olá Jarbas", "ok Jarbas") também é recusada; qualquer variação ("confirmo três destrutivo", palavras a mais, número fora da faixa) é recusada com um aviso falado e não vai ao cérebro. Para pedidos destrutivos ou ilegíveis do Jarbas a voz nunca confirma: o Jarbas avisa que precisa do clique no botão do cartão. (O cartão de permissão de uma sessão tem as próprias regras de voz: página permissoes.) Uma rotina também nunca confirma nem recusa pedidos.
 
 ## Como usar pela interface
 
@@ -46,7 +46,7 @@ O Jarbas não consegue aprovar nada por conta própria e não pede que você dig
 
 ## Perguntas frequentes
 
-**Posso confirmar por voz?** Só pedidos comuns: "sim" quando há um só pedido (na escuta logo depois da fala do Jarbas), ou "confirmo N" / "recuso N". Destrutivo, não: nem por voz nem digitando nem com Enter, só o clique no cartão; o Jarbas responde "pedido destrutivo: só pelo clique no cartão".
+**Posso confirmar por voz?** Só pedidos comuns: "sim" quando há um só pedido (na escuta logo depois da fala do Jarbas), ou "confirmo N" / "recuso N". Destrutivo, não: nem por voz nem digitando nem com Enter, só o clique no cartão (a exceção é a permissão de uma sessão com a chave de voz ligada, página permissoes); o Jarbas responde "pedido destrutivo: só pelo clique no cartão".
 
 **Digitei "confirmo N destrutivo" e nada aconteceu.** Essa forma não existe mais; clique em Confirmar no cartão.
 
@@ -54,4 +54,4 @@ O Jarbas não consegue aprovar nada por conta própria e não pede que você dig
 
 **Por que o Confirmar não clica?** Num pedido destrutivo ele precisa de clique do mouse e de uns instantes parado, e se o texto for longo, de rolar até o fim antes. Num pedido comum vale na hora; se não vale, veja se o cartão já expirou.
 
-**O que é "permissão" da sessão?** É outro cartão: quando o Claude de uma sessão pede permissão, aparece "Claude pede permissão #N" na ilha, com Permitir uma vez, Sempre neste projeto e Recusar (página permissoes). Se o Jarbas não estiver aberto para mostrar o cartão, ou ele expirar em 90 segundos, você responde no terminal da sessão, como antes.
+**O que é "permissão" da sessão?** É outro cartão: quando o Claude de uma sessão pede permissão, aparece "Claude pede permissão #N" na ilha, com Permitir uma vez, Sempre neste projeto e Recusar. O Jarbas também avisa em voz alta e você pode responder falando (página permissoes). Se o Jarbas não estiver aberto para mostrar o cartão, ou ele expirar em 90 segundos, você responde no terminal da sessão, como antes.

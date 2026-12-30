@@ -763,6 +763,15 @@ export class Bridge {
     return r.data;
   }
 
+  /**
+   * A spoken answer to a permission card: a number, yes or no and how it was said, never a transcript. Main's VoiceService
+   * only: the renderer's request list does not hold the type. Not connected: rejects.
+   */
+  async answerCard(answer: { number: number; yes: boolean; form: 'bound' | 'only' | 'numbered' | 'phrase' }): Promise<BrainSayResult> {
+    const r = BrainSayResult.safeParse(await this.#controlClient().request({ type: 'voice_card_answer', ...answer }));
+    return r.success ? r.data : null;
+  }
+
   /** The catalog the daemon's router may choose from; a failing catalog is an empty one (never a failed send). */
   #catalog(): RouterCatalogEntry[] {
     try {

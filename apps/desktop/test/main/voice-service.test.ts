@@ -61,6 +61,7 @@ const SETTINGS = {
 interface SetupOptions {
   sayVoice?: (text: string, opts?: { followUp?: boolean }) => Promise<BrainSayResult>;
   listSessions?: () => Promise<{ id: string; title: string }[]>;
+  answerCard?: (a: { number: number; yes: boolean; form: string }) => Promise<BrainSayResult>;
   enabled?: boolean;
   fake?: boolean;
   extra?: Partial<VoiceServiceOptions>;
@@ -100,6 +101,7 @@ function setup(o: SetupOptions = {}) {
       sayVoice: o.sayVoice ?? (async (text, opts) => (said.push(text), sentAs.push(opts?.followUp === true), null)),
       listSessions: o.listSessions ?? (async () => []),
       brainStop: async () => void stops++,
+      answerCard: o.answerCard ?? (async () => null),
       voiceEvent: async (event, detail) => void events.push({ event, detail }),
       send: (m) => {
         if (o.sendOk && !o.sendOk()) return false;
@@ -385,6 +387,22 @@ describe('VoiceService (fake engines)', () => {
     t.svc.onPush({ type: 'brain_request_resolved', requestId: 'r1', approved: false, by: 'timeout' } as ServerMessage);
     const before = t.plays().length;
     await vi.waitFor(() => expect(t.plays().length).toBeGreaterThan(before), { timeout: 10_000 });
+  });
+
+  it('a permission card is announced; a spoken "sim" in the window goes to the daemon as a card answer, never as text', async () => {
+    const answers: unknown[] = [];
+    const sentAsText: string[] = [];
+    const t = setup({
+      answerCard: async (a) => (answers.push(a), { notice: 'Autorizado.' }),
+      sayVoice: async (text) => (sentAsText.push(text), null),
+    });
+    await ready(t);
+    t.svc.onPush({ type: 'permission_card', card: { id: 'c1', number: 7, sessionId: 's1', tool: 'Bash', summary: 'pnpm test', style: 'balanced', createdAt: 1, expiresAt: 2, spoken: { agent: 'codex', asks: 'rodar um comando', voice: 'yes' } } } as ServerMessage);
+    t.transcript('Sim, autorizo.');
+    await vi.waitFor(() => expect(t.last()).toMatchObject({ phase: 'listening' }), { timeout: 10_000 });
+    speak(t, 0.6);
+    await vi.waitFor(() => expect(answers).toEqual([{ number: 7, yes: true, form: 'bound' }]), { timeout: 10_000 });
+    expect(sentAsText).toEqual([]);
   });
 
   it('a brain_request arriving while listening is spoken only after the turn closes (never into the mic)', async () => {
