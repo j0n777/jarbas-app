@@ -26,6 +26,7 @@ apelidos:
   - codex pede permissão
   - gemini pede permissão
   - antigravity pede permissão
+  - opencode pede permissão
 onde: Ilha ou dock: cartão "Claude pede permissão"; Menu → Trabalho → Projetos (aba Regras) (regras aprendidas e estilo de uso)
 quem: [interface, voz]
 cobre:
@@ -77,7 +78,7 @@ Enquanto o Jarbas fala, o microfone não transcreve, então a própria fala dele
 
 **Aprovação por missão.** É um interruptor por projeto, desligado por padrão, em Menu → Voz e autonomia → Autonomia ("Missão", na linha do projeto). Ligar só vale com clique do mouse; voz, texto digitado, rotina e o cérebro não ligam. Só vale para projeto registrado (sessão aberta numa subpasta não conta) e fica parado no nível Planejar.
 
-Ligado, um comando de uma sessão Claude Code, Codex ou Gemini (Antigravity) roda sem cartão quando as duas coisas valem: as travas fixas já o consideram inofensivo (dentro do projeto, sem programa de rede, sem segredos, nada destrutivo ou ilegível, sem código passado na própria linha, como `node -e`, e sem palavras de publicação como deploy ou publish) e quem decide responde que ele serve ao que você pediu àquela sessão. Dúvida, erro ou demora: o cartão de sempre. Destrutivo sempre pede o seu clique.
+Ligado, um comando de uma sessão Claude Code, Codex, Gemini (Antigravity) ou OpenCode roda sem cartão quando as duas coisas valem: as travas fixas já o consideram inofensivo (dentro do projeto, sem programa de rede, sem segredos, nada destrutivo ou ilegível, sem código passado na própria linha, como `node -e`, e sem palavras de publicação como deploy ou publish) e quem decide responde que ele serve ao que você pediu àquela sessão. Dúvida, erro ou demora: o cartão de sempre. Destrutivo sempre pede o seu clique.
 
 Busca de texto (Grep) numa pasta do projeto passa sem consulta quando o Jarbas percorre a pasta e não encontra arquivo com cara de segredo (como `.env` e chaves) nem atalho para fora. Pasta grande demais para conferir vai para o cartão.
 
@@ -96,6 +97,8 @@ A janela da sessão mostra a contagem, por exemplo "12 liberados · 1 com você"
 **No Codex.** O Jarbas só liga o seu hook quando a sessão abre com a opção ligada: reabra as sessões já abertas. Na primeira vez, o próprio Codex mostra a tela "Hooks need review" e você precisa confiar no hook do Jarbas (o Jarbas nunca responde essa tela). Com o hook, os pedidos do Codex passam pelas mesmas travas, regras do projeto e nível de autonomia e viram cartão "Codex pede permissão". Sem a opção, o Codex pergunta na própria janela, como antes. No Windows, comando fora da raiz do projeto ou com sintaxe do PowerShell que o Jarbas não lê sempre pede cartão. Desligar a opção para de liberar pela missão na hora; uma sessão Codex já aberta com o hook continua mostrando cartões até ser reaberta.
 
 **No Gemini (Antigravity, comando `agy`).** Também só com a opção ligada, em sessões abertas a partir daí. O Jarbas dá ao `agy` uma pasta própria (dentro dos dados do Jarbas) com o hook; nada é escrito no seu projeto nem na configuração do `agy`. Os pedidos passam pelas mesmas travas, regras, nível e missão, e os cartões dizem "Gemini (Antigravity) pede permissão". O hook é chamado em **toda** ferramenta do `agy`: ler, buscar e editar dentro do projeto passa pelas regras; o que o Jarbas não sabe mapear (subagentes, mandar texto a uma tarefa em andamento, busca na web, MCP, perguntas do próprio agente) vira cartão. Só a atualização da lista de passos do próprio agente não vira. Liberado pelo Jarbas, o `agy` executa sem perguntar; recusado, ele não executa. Sem resposta no cartão, ou com o Jarbas fora do ar, o `agy` segue a verificação de permissão dele, como sempre. No Windows os comandos rodam em PowerShell: fora da raiz do projeto, com sintaxe que o Jarbas não lê, ou com `%` ou `^`, sempre cartão. Depois de um comando que muda de pasta, os seguintes pedem cartão até a sessão ser reaberta. Uma sessão com o hook pode ser retomada depois que o Jarbas reinicia.
+
+**No OpenCode (versão 2).** Também só com a opção ligada, em sessões abertas a partir daí. O Jarbas sobe um servidor só daquela sessão (neste computador, com senha que só existe na memória), no qual toda ferramenta pergunta, e responde "uma vez" ou "recusar"; nunca "sempre", e nada é escrito no seu projeto nem na configuração do OpenCode. Os cartões passam pelas mesmas travas, regras, nível e missão. Ler, buscar e editar dentro do projeto passa pelas regras; o que o Jarbas não sabe mapear (subagentes, pasta fora do projeto, MCP, web) vira cartão; a lista de passos e as perguntas do próprio agente passam direto. Sem resposta no cartão, a pergunta do próprio OpenCode continua na janela e você responde lá. Os cartões do OpenCode ainda não são falados. Se o projeto tem configuração própria do OpenCode (`opencode.json`, `opencode.jsonc` ou pasta `.opencode`), ou se a sua configuração libera tudo sem perguntar, a sessão abre como OpenCode normal, com um aviso na janela. **Atenção:** o OpenCode normal, por padrão, não pede permissão para nada.
 
 ## Limites e segurança
 
