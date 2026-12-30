@@ -7,7 +7,7 @@
 **O seu PC, com alguém no comando.**
 
 Assistente por voz e texto, em português do Brasil, que orquestra<br>
-**Claude Code · Codex · Gemini CLI · Hermes · Antigravity** numa tela só, na sua máquina.
+**Claude Code · Codex · Gemini · OpenCode · Hermes** numa tela só, na sua máquina.
 
 ![Windows 10 e 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a84ff?style=for-the-badge)
 ![Estado: alfa](https://img.shields.io/badge/estado-alfa-ff9f0a?style=for-the-badge)
@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/ded1d33c-9d65-4fa9-af5b-846937efc316
 
 https://github.com/user-attachments/assets/8ad07161-ad21-44f2-a6f8-73a8942996f3
 
-**Jarbas** is a voice and text assistant for Windows that runs Claude Code, Codex, Gemini CLI, Hermes and Antigravity side by side, each in its own CLI. The interface and the voice are in Brazilian Portuguese only for now. Early alpha, source available for noncommercial use.
+**Jarbas** is a voice and text assistant for Windows that runs Claude Code, Codex, Gemini, OpenCode and Hermes side by side, each in its own CLI. The interface and the voice are in Brazilian Portuguese only for now. Early alpha, source available for noncommercial use.
 
 </details>
 
@@ -71,9 +71,10 @@ Cada sessão abre o programa oficial do agente, instalado e conectado por você,
 |---|---|---|
 | Claude Code | `claude` | os pedidos de permissão viram cartões do Jarbas; dá para retomar sessões |
 | Codex (OpenAI) | `codex` | o próprio Codex pede as permissões (cartões do Jarbas só com a aprovação por missão ligada); dá para retomar sessões quando o programa aceita |
-| Gemini CLI | `gemini` | o próprio programa pede as permissões; com conta Google pessoal, o programa recusa o login e pede chave de API ou o Antigravity |
+| Gemini CLI (antigo) | `gemini` | o próprio programa pede as permissões; com conta Google pessoal, o programa recusa o login e pede chave de API ou o Antigravity |
 | Hermes | `hermes` | além da sessão, há uma [ponte](docs/wiki/hermes.md) para perguntas |
-| Antigravity | `agy` | o próprio programa pede as permissões |
+| Gemini (Antigravity) | `agy` | o próprio programa pede as permissões (cartões do Jarbas só com a aprovação por missão ligada) |
+| OpenCode 2 | `opencode` | experimental; por padrão ele não pergunta nada, e com a aprovação por missão ligada os pedidos passam pelo Jarbas |
 | Shell | PowerShell | terminal comum |
 
 Você pode deixar vários abertos ao mesmo tempo, cada um num ramo isolado do git, e pedir por voz ou texto o que cada um deve fazer. Veja [docs/wiki/sessoes.md](docs/wiki/sessoes.md).
@@ -84,7 +85,7 @@ Você pode deixar vários abertos ao mesmo tempo, cada um num ramo isolado do gi
 
 O que precisa de clique depende do nível de [autonomia](docs/wiki/autonomia.md), que só você muda. O destrutivo precisa sempre.
 
-**Aprovação por missão** (opcional, por projeto): comando inofensivo do Claude Code ou do Codex que bate com o que você pediu à sessão roda sem cartão; quem confere é o Hermes ou o Claude, sem ferramentas. [Como funciona e o que não faz](docs/wiki/permissoes.md).
+**Aprovação por missão** (opcional, por projeto): comando inofensivo do Claude Code, do Codex, do Gemini (Antigravity) ou do OpenCode que bate com o que você pediu à sessão roda sem cartão; quem confere é o Hermes ou o Claude, sem ferramentas. [Como funciona e o que não faz](docs/wiki/permissoes.md).
 
 ## 🚀 Instalar
 
