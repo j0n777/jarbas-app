@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RETRY_PAD_SAMPLES, padForRetry, readsAsAnswer } from '../src/short-answer';
+import { RETRY_PAD_SAMPLES, padForRetry, readsAsAnswer, secondHearingCounts } from '../src/short-answer';
 
 describe('readsAsAnswer', () => {
   it('knows the answers of the closed lists, with or without the wake word', () => {
@@ -8,6 +8,23 @@ describe('readsAsAnswer', () => {
 
   it('is false for anything else', () => {
     for (const t of ['', 'Senga', 'Não alto ali.', 'Pausa a música.', 'Confirmou o quadro.', 'Sim, mas depois.']) expect(readsAsAnswer(t), t).toBe(false);
+  });
+});
+
+describe('secondHearingCounts', () => {
+  it('a first hearing that held back is never turned into a yes', () => {
+    for (const first of ['Não alto ali.', 'nao auto riso', 'Recusou.', 'Sim, mas depois.', 'Espera aí', 'Negou']) {
+      for (const yes of ['Autorizo.', 'Sim.', 'Confirmo dois.', 'Permito.', 'Jarbas, autorizo.']) expect(secondHearingCounts(first, yes), `${first} -> ${yes}`).toBe(false);
+      expect(secondHearingCounts(first, 'Não autorizo.'), first).toBe(true);
+    }
+  });
+
+  it('an empty or unrelated first hearing takes any answer, and nothing but an answer', () => {
+    for (const first of ['', 'Senga', 'Alto riso']) {
+      expect(secondHearingCounts(first, 'Autorizo.')).toBe(true);
+      expect(secondHearingCounts(first, 'Recuso.')).toBe(true);
+      expect(secondHearingCounts(first, 'Abre a pasta.')).toBe(false);
+    }
   });
 });
 

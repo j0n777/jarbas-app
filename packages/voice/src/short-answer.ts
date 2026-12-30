@@ -1,10 +1,28 @@
 import { spokenBare, spokenCardAnswer, spokenConfirm, spokenPermit } from './commands';
+import { foldText } from './text';
 import { confirmBody, parseWhisperOutput, stripWakeWord } from './whisper-output';
+
+const readings = (text: string): string[] => {
+  const said = parseWhisperOutput(text);
+  return [said, confirmBody(said), stripWakeWord(said)];
+};
+const saysYes = (s: string): boolean => spokenCardAnswer(s)?.yes === true || spokenConfirm(s)?.kind === 'confirmo' || spokenBare(s) === 'sim' || spokenPermit(s);
 
 /** Whether the parser knows this transcript as an answer (yes or no), with or without the wake word. */
 export function readsAsAnswer(text: string): boolean {
-  const said = parseWhisperOutput(text);
-  return [said, confirmBody(said), stripWakeWord(said)].some((s) => !!(spokenCardAnswer(s) || spokenConfirm(s) || spokenBare(s)) || spokenPermit(s));
+  return readings(text).some((s) => saysYes(s) || !!(spokenCardAnswer(s) || spokenConfirm(s) || spokenBare(s)));
+}
+
+/** A word that refuses, stops or puts a condition, in a first hearing that was otherwise unreadable. */
+const HOLDS_BACK = /(?:^|[^a-z])(?:nao|nem|nunca|jamais|neg[a-z]*|recus[a-z]*|cancel[a-z]*|par[ae]|espera[a-z]*|calma|mas|depois|so)(?![a-z])/;
+
+/**
+ * Whether the second hearing may stand in for the first: it must be an answer, and it is never a yes when the first one
+ * held back ("Não alto ali." heard again as "Autorizo.").
+ */
+export function secondHearingCounts(first: string, second: string): boolean {
+  if (!readsAsAnswer(second)) return false;
+  return !readings(second).some(saysYes) || !HOLDS_BACK.test(foldText(first));
 }
 
 /** 300 ms at 16 kHz. */

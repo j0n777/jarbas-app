@@ -37,6 +37,7 @@ import {
   whisperTimeoutMs,
   padForRetry,
   readsAsAnswer,
+  secondHearingCounts,
 } from '@jarbas/voice';
 import type { AudioToMain, MainToAudio } from '../../shared/audio-ipc';
 import type { MainToRenderer, VoiceRendererMessage } from '../../shared/ipc';
@@ -1460,7 +1461,7 @@ export class VoiceService {
     // a short answer the engine could not read is heard once more with padding; only an answer replaces the first text
     if (info?.answering && info.voiceMs < SHORT_ANSWER_MAX_VOICE_MS && r.ok && !readsAsAnswer(r.text) && !signal.aborted) {
       const again = await this.#fastDecode(padForRetry(pcm), stage, signal);
-      if (again.ok && readsAsAnswer(again.text)) return again.text;
+      if (again.ok && secondHearingCounts(r.text, again.text)) return again.text;
     }
     if (r.ok && /[\p{L}\p{N}]/u.test(r.text)) return r.text;
     if (signal.aborted || (!r.ok && r.reason === 'aborted')) throw new Error('tinyasr: aborted');
