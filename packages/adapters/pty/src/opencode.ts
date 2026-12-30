@@ -10,8 +10,9 @@ import type { PtyPreset } from './presets';
 
 /*
  * OpenCode 2 (`@opencode/cli`). With the mission approval on, the session runs against a server of its own where every tool
- * call asks (`experimental.tool.auto` denied: nothing is allowed without a question, denials stay denials, "always" grants
- * are ignored). The Jarbas answers with `once` or `reject` only; no answer leaves OpenCode's own prompt on screen.
+ * call asks, three times over: `experimental.tool.auto` denied, ordinary `ask` rules for every agent (denials stay
+ * denials), and a check of what the server says it loaded. A tripwire stops the session if a tool runs without asking all
+ * the same. The Jarbas answers with `once` or `reject` only; no answer leaves OpenCode's own prompt on screen.
  */
 
 /** What the daemon does with a tool call of an OpenCode session (the session manager's hook entry points). */
@@ -20,6 +21,8 @@ export interface OpencodeHost {
   postToolUse(sessionId: string, payload: HookToolPayload): void;
   postToolUseFailure(sessionId: string, payload: HookToolPayload): void;
   stop(sessionId: string, payload: HookStopPayload): void;
+  /** A tool ran without asking: the mission approval is over for this session. */
+  tripped(sessionId: string, tool: string): void;
 }
 
 export interface OpencodeDeps {
@@ -31,6 +34,8 @@ export interface OpencodeDeps {
   startServer?: (o: OpencodeServerOptions) => Promise<OpencodeServer>;
   /** Default: the user's home folder (project configuration is looked for below it). */
   home?: string;
+  /** Pause between the reads that wait for a server to finish loading. Default 250 ms. */
+  settleMs?: number;
 }
 
 export interface OpencodePreset extends PtyPreset {
@@ -114,6 +119,87 @@ export function overridesPolicy(configEntries: unknown): boolean {
   );
 }
 
+interface Rule {
+  action: string;
+  resource: string;
+  effect: string;
+}
+interface AgentRules {
+  id: string;
+  permissions: Rule[];
+}
+const ASK_ALL: Rule = { action: '*', resource: '*', effect: 'ask' };
+const same = (a: unknown, b: Rule[]) => JSON.stringify(list(a).map((r) => [obj(r).action, obj(r).resource, obj(r).effect])) === JSON.stringify(b.map((r) => [r.action, r.resource, r.effect]));
+
+/** `/api/agent`'s answer as the rules in effect for each agent; undefined when any of it cannot be read. */
+function agentRules(agents: unknown): AgentRules[] | undefined {
+  const out: AgentRules[] = [];
+  for (const raw of list(Array.isArray(agents) ? agents : obj(agents).data)) {
+    const id = str(obj(raw).id);
+    const given = obj(raw).permissions;
+    if (!id || !Array.isArray(given)) return undefined;
+    const permissions: Rule[] = [];
+    for (const rule of given) {
+      const { action, resource, effect } = obj(rule);
+      if (typeof action !== 'string' || typeof resource !== 'string' || (effect !== 'allow' && effect !== 'ask' && effect !== 'deny')) return undefined;
+      permissions.push({ action, resource, effect });
+    }
+    out.push({ id, permissions });
+  }
+  return out.length === 0 ? undefined : out;
+}
+
+/**
+ * The ask rules for the session's server, from what each agent may do without them. The last matching rule wins: after the
+ * catch-all `ask`, each agent gets its own list again with every `allow` turned into `ask`, so a denial stays a denial.
+ */
+export function askingConfig(agents: unknown): { permissions: Rule[]; agents: Record<string, { permissions: Rule[] }> } | undefined {
+  const rules = agentRules(agents);
+  if (!rules) return undefined;
+  return {
+    permissions: [ASK_ALL],
+    agents: Object.fromEntries(rules.map((a) => [a.id, { permissions: a.permissions.map((r) => (r.effect === 'allow' ? { ...r, effect: 'ask' } : r)) }])),
+  };
+}
+
+/**
+ * True when, in every agent, our rules are in effect: our list is there as given, nothing after it allows, and no denial
+ * before it is left out of it (the catch-all inside would turn it into a question).
+ */
+export function asksEverything(agents: unknown, ours: Record<string, { permissions: Rule[] }>): boolean {
+  const key = (r: Rule) => JSON.stringify([r.action, r.resource, r.effect]);
+  const rules = agentRules(agents);
+  return (
+    rules !== undefined &&
+    rules.every((a) => {
+      const block = ours[a.id]?.permissions.map(key);
+      if (!block) return false;
+      const given = a.permissions.map(key);
+      const at = given.findLastIndex((_, i) => block.every((rule, j) => given[i + j] === rule));
+      return (
+        at >= 0 &&
+        a.permissions.slice(at + block.length).every((r) => r.effect !== 'allow') &&
+        a.permissions.slice(0, at).every((r) => r.effect !== 'deny' || block.includes(key(r)))
+      );
+    })
+  );
+}
+
+type ServerConfig = typeof SERVER_POLICY & NonNullable<ReturnType<typeof askingConfig>>;
+
+/** The server says it read our policies and every one of our rules: not only that nothing overrides them. */
+function wasLoaded(configEntries: unknown, ours: ServerConfig): boolean {
+  return list(configEntries).some((entry) => {
+    const info = obj(obj(entry).info);
+    const policies = list(info.policies);
+    return (
+      ours.policies.every((p) => policies.some((q) => obj(q).action === p.action && obj(q).resource === p.resource && obj(q).effect === p.effect)) &&
+      same(info.permissions, ours.permissions) &&
+      Object.entries(ours.agents).every(([id, a]) => same(obj(obj(info.agents)[id]).permissions, a.permissions))
+    );
+  });
+}
+
 export interface OpencodeRequest {
   id: string;
   sessionID: string;
@@ -186,14 +272,57 @@ interface Pending {
 
 const RECONNECT_MS = 500;
 
+const SETTLE_MS = 250;
+const SETTLE_SAME = 4;
+const SETTLE_READS = 60;
+
+/**
+ * A server loads a folder after the first request about it, a piece at a time (2.7: empty, then partial, then whole after
+ * about 0.7 s). Reads until the answer passes `ready` and stops changing; undefined when it never does.
+ */
+async function settled(server: OpencodeServer, route: string, ready: (answer: unknown) => boolean, pause: number): Promise<unknown> {
+  let last = '';
+  let same = 0;
+  for (let read = 0; read < SETTLE_READS; read++) {
+    const answer = await server.api('GET', route);
+    const text = JSON.stringify(answer) ?? '';
+    same = ready(answer) && text === last ? same + 1 : 0;
+    last = text;
+    if (same >= SETTLE_SAME - 1) return answer;
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
+  return undefined;
+}
+
+/** Tools with nothing to ask for themselves: what `execute` calls inside asks on its own. */
+const NEVER_ASK = new Set(['execute', 'cd', 'cancel', 'classify']);
+/** A shell line OpenCode finds no command in, so never asks about: a lone change of folder or a plain literal assignment. */
+const NO_COMMAND = /^\s*(?:(?:cd|chdir|set-location|push-location|pushd|popd|pop-location)(?:\s+(?:[\w.:\\/~-]+|'[^'\r\n]*'|"[^"$`\r\n]*"))?|\$\w+\s*=\s*(?:\d+|'[^'\r\n]*'|"[^"$`\r\n]*"))\s*$/i;
+
+interface Call {
+  name?: string;
+  input?: Obj;
+  asked?: boolean;
+}
+
 /** Follows one server's permission requests and answers them through the daemon. */
 export class OpencodeBridge {
   private readonly stopped = new AbortController();
   private readonly pending = new Map<string, Pending>();
   private readonly locations = new Set<string>();
+  /** Tool calls in progress, by session and call id. */
+  private readonly calls = new Map<string, Call>();
+  private tripped = false;
 
   constructor(
-    private readonly o: { sessionId: string; directory: string; server: OpencodeServer; host: () => OpencodeHost | undefined; rootId?: string },
+    private readonly o: {
+      sessionId: string;
+      directory: string;
+      server: OpencodeServer;
+      host: () => OpencodeHost | undefined;
+      rootId?: string;
+      say: (line: string) => void;
+    },
   ) {
     this.rootId = o.rootId;
     this.locations.add(o.directory);
@@ -262,6 +391,8 @@ export class OpencodeBridge {
     if (e.type === 'session.created') {
       const id = str(data.sessionID);
       if (this.rootId === undefined && id && data.parentID === undefined && isOpencodeSessionId(id)) this.rootId = id;
+    } else if (typeof e.type === 'string' && e.type.startsWith('session.tool.')) {
+      this.onTool(e.type, data);
     } else if (e.type === 'permission.asked') {
       const request = parseRequest(data);
       if (!request) return;
@@ -278,8 +409,62 @@ export class OpencodeBridge {
     }
   }
 
+  private call(session: unknown, id: string): Call {
+    const key = `${String(session)} ${id}`;
+    let call = this.calls.get(key);
+    if (!call) this.calls.set(key, (call = {}));
+    return call;
+  }
+
+  /** The tripwire: a tool that starts running or finishes with no request seen for it was not asked about. */
+  private onTool(type: string, data: Obj): void {
+    const id = str(data.id);
+    if (id === undefined) return;
+    const call = this.call(data.sessionID, id);
+    if (type === 'session.tool.input.started') call.name = str(data.name);
+    else if (type === 'session.tool.called') call.input = obj(data.input);
+    else if (type === 'session.tool.progress' || type === 'session.tool.success') {
+      // `executed`: the model provider ran it on its side, nothing ran here
+      if (data.executed !== true && !call.asked && !this.quiet(call)) void this.trip(String(data.sessionID), call.name ?? 'desconhecida');
+      if (type === 'session.tool.success') this.calls.delete(`${String(data.sessionID)} ${id}`);
+    } else if (type === 'session.tool.failed') this.calls.delete(`${String(data.sessionID)} ${id}`);
+  }
+
+  private quiet(call: Call): boolean {
+    if (call.name === undefined) return false;
+    if (NEVER_ASK.has(call.name) || HARMLESS.has(call.name)) return true;
+    const command = str(call.input?.command);
+    return call.name === 'shell' && command !== undefined && NO_COMMAND.test(command);
+  }
+
+  /** Interrupts every time; the user is told, and the daemon records it, the first time only. */
+  private async trip(sessionId: string, tool: string): Promise<void> {
+    const first = !this.tripped;
+    this.tripped = true;
+    if (first) {
+      for (const p of this.pending.values()) p.controller.abort();
+      this.pending.clear();
+      this.o.host()?.tripped(this.o.sessionId, tool);
+    }
+    let stopped = true;
+    for (const id of new Set([sessionId, this.rootId])) {
+      if (id === undefined || !isOpencodeSessionId(id)) continue;
+      try {
+        await this.o.server.api('POST', `/api/session/${id}/interrupt`, {});
+      } catch {
+        stopped = false;
+      }
+    }
+    if (!first) return;
+    this.o.say(
+      `Jarbas: o OpenCode usou a ferramenta "${tool.slice(0, 60)}" sem pedir permissão. ${stopped ? 'Interrompi o que ele estava fazendo' : 'Não consegui interromper: pare a sessão agora'}. ` +
+        'A aprovação por missão está desligada nesta sessão. O que for rápido pode terminar antes de eu interromper: confira o que foi feito e feche a sessão.',
+    );
+  }
+
   private async answer(request: OpencodeRequest, location: string): Promise<void> {
-    if (this.pending.has(request.id)) return;
+    if (request.source) this.call(request.sessionID, request.source.id).asked = true;
+    if (this.tripped || this.pending.has(request.id)) return;
     const entry: Pending = { controller: new AbortController() };
     this.pending.set(request.id, entry);
     try {
@@ -427,21 +612,48 @@ export class OpencodeAdapter extends ClaudePtyAdapter {
     try {
       const file = await this.find();
       if (!file) return; // the launch reports it
-      const server = await (deps.startServer ?? startOpencodeServer)({
-        file,
-        cwd: directory,
-        env: {
-          ...(this.context().baseEnv as Record<string, string>),
-          OPENCODE_CONFIG_CONTENT: JSON.stringify(SERVER_POLICY),
-          OPENCODE_DISABLE_PROJECT_CONFIG: '1',
-        },
-      });
-      const bridge = new OpencodeBridge({ sessionId: this.info.id, directory, server, host: () => deps.host(), ...(rootId ? { rootId } : {}) });
+      const at = encodeURIComponent(directory);
+      const run = (config: object) =>
+        (deps.startServer ?? startOpencodeServer)({
+          file,
+          cwd: directory,
+          env: {
+            ...(this.context().baseEnv as Record<string, string>),
+            OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
+            OPENCODE_DISABLE_PROJECT_CONFIG: '1',
+          },
+        });
+      const agents = `/api/agent?location%5Bdirectory%5D=${at}`;
+      const pause = deps.settleMs ?? SETTLE_MS;
+      // a first server, only to read what each agent may do without our rules
+      const probe = await run(SERVER_POLICY);
+      let rules: ReturnType<typeof askingConfig>;
       try {
-        const config = await server.api('GET', `/api/config?location%5Bdirectory%5D=${encodeURIComponent(directory)}`);
+        rules = askingConfig(await settled(probe, agents, (a) => askingConfig(a) !== undefined, pause));
+      } finally {
+        await probe.close();
+      }
+      if (!rules) return skip('não consegui ler as permissões dos agentes do OpenCode');
+      const ours: ServerConfig = { ...SERVER_POLICY, ...rules };
+      const server = await run(ours);
+      const bridge = new OpencodeBridge({
+        sessionId: this.info.id,
+        directory,
+        server,
+        host: () => deps.host(),
+        say: (line) => this.emit({ type: 'output', stream: 'system', text: line }),
+        ...(rootId ? { rootId } : {}),
+      });
+      try {
+        const ready = await settled(server, agents, (a) => asksEverything(a, ours.agents), pause);
+        const config = await server.api('GET', `/api/config?location%5Bdirectory%5D=${at}`);
         if (!Array.isArray(config) || overridesPolicy(config)) {
           await bridge.close();
           return skip('a configuração do OpenCode libera ferramentas sem perguntar');
+        }
+        if (ready === undefined || !wasLoaded(config, ours)) {
+          await bridge.close();
+          return skip('o OpenCode não confirmou que carregou as regras do Jarbas');
         }
         await bridge.start();
       } catch (err) {

@@ -926,6 +926,11 @@ export class SessionManager {
   }
 
   /** Claude Stop hook: the turn ended, so no asked tool will still run. */
+  /** An agent the daemon watches ran a tool without asking: on record (the adapter stopped it and told the user). */
+  hookTripwire(sessionId: string, tool: string): void {
+    this.deps.audit.record('system', 'mission_tripwire', { sessionId, tool: tool.slice(0, 60) });
+  }
+
   hookStop(sessionId: string, raw: HookStopPayload): void {
     const live = this.activeLive(sessionId);
     if (!live) return;

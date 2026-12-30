@@ -215,6 +215,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
         manager && {
           preToolUse: (id, payload, signal) => manager!.hookPreToolUse(id, payload, signal),
           postToolUse: (id, payload) => manager!.hookPostToolUse(id, payload),
+          tripped: (id, tool) => manager!.hookTripwire(id, tool),
           postToolUseFailure: (id, payload) => manager!.hookPostToolUseFailure(id, payload),
           stop: (id, payload) => manager!.hookStop(id, payload),
         },

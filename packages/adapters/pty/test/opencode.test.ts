@@ -11,6 +11,8 @@ import {
   type OpencodePreset,
   opencodeProjectConfig,
   opencodeToolCall,
+  askingConfig,
+  asksEverything,
   overridesPolicy,
   type PtyLike,
 } from '../src/index';
@@ -77,8 +79,24 @@ describe('what keeps the Jarbas out', () => {
   });
 });
 
-/** A server that records replies and lets the test push events. */
-function fakeServer(input: Record<string, unknown> = { command: 'ls junk' }, config: unknown = []) {
+type Rule = { action: string; resource: string; effect: string };
+const rule = (action: string, effect: string, resource = '*'): Rule => ({ action, resource, effect });
+/** Built-in rules as OpenCode 2.7 lays them out: build allows everything, plan may not edit. */
+const BUILTIN: Record<string, Rule[]> = { build: [rule('*', 'allow')], plan: [rule('*', 'allow'), rule('edit', 'deny'), rule('edit', 'allow', 'plans/*')] };
+
+/**
+ * A server that records replies and lets the test push events. It reads the config content it was started with as OpenCode
+ * does (built-in rules, then every document's, then the per-agent ones); `ignores` plays a version that drops a key.
+ */
+function fakeServer(input: Record<string, unknown> = { command: 'ls junk' }, config: unknown[] = [], ignores?: 'policies' | 'permissions' | 'agents') {
+  const interrupts: string[] = [];
+  let content: { policies?: unknown; permissions?: Rule[]; agents?: Record<string, { permissions: Rule[] }> } = {};
+  const start = (env: Record<string, string>) => {
+    content = JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? '{}') as typeof content;
+    if (ignores) delete content[ignores];
+  };
+  const agents = () =>
+    Object.entries(BUILTIN).map(([id, rules]) => ({ id, permissions: [...rules, ...(content.permissions ?? []), ...(content.agents?.[id]?.permissions ?? [])] }));
   const replies: Array<{ route: string; body: unknown }> = [];
   let emit: (e: unknown) => void = () => {};
   let closed = false;
@@ -88,8 +106,10 @@ function fakeServer(input: Record<string, unknown> = { command: 'ls junk' }, con
     alive: () => !closed,
     close: async () => void (closed = true),
     async api(method, route, body) {
+      if (route.endsWith('/interrupt')) return void interrupts.push(route);
       if (method === 'POST') return void replies.push({ route, body });
-      if (route.startsWith('/api/config')) return config;
+      if (route.startsWith('/api/config')) return [...config, { type: 'document', info: content }];
+      if (route.startsWith('/api/agent')) return { data: agents() };
       if (route.includes('/message/')) return { data: { content: [{ id: 'call_1', state: { input } }] } };
       return { data: [] };
     },
@@ -100,7 +120,16 @@ function fakeServer(input: Record<string, unknown> = { command: 'ls junk' }, con
         onEvent({ type: 'server.connected' });
       }),
   };
-  return { server, replies, push: (type: string, data: unknown) => emit({ type, data }), closed: () => closed };
+  return {
+    server,
+    start,
+    replies,
+    interrupts,
+    agents,
+    push: (type: string, data: unknown) => emit({ type, data }),
+    closed: () => closed,
+    reopen: () => void (closed = false),
+  };
 }
 
 function fakeHost(decision: 'allow' | 'deny' | 'ask' | 'hold' = 'allow') {
@@ -114,6 +143,7 @@ function fakeHost(decision: 'allow' | 'deny' | 'ask' | 'hold' = 'allow') {
     postToolUse: (_id, p) => void calls.push(['post', p]),
     postToolUseFailure: (_id, p) => void calls.push(['fail', p]),
     stop: (_id, p) => void calls.push(['stop', p]),
+    tripped: (_id, tool) => void calls.push(['trip', tool]),
   };
   return { host, calls };
 }
@@ -127,9 +157,13 @@ async function session(o: { on?: boolean; server?: ReturnType<typeof fakeServer>
   const host = o.host ?? fakeHost();
   const spawned: Array<{ args: string[]; env: Record<string, string> }> = [];
   let exit: (e: { exitCode: number }) => void = () => {};
-  const startServer = vi.fn(async (_o: { env: Record<string, string> }) => fake.server);
+  const startServer = vi.fn(async (o: { env: Record<string, string> }) => {
+    fake.start(o.env);
+    fake.reopen();
+    return fake.server;
+  });
   const factory = createPtyFactory(
-    [{ ...opencodePreset, opencode: { enabled: () => o.on !== false, host: () => host.host, startServer, home } } as OpencodePreset],
+    [{ ...opencodePreset, opencode: { enabled: () => o.on !== false, host: () => host.host, startServer, home, settleMs: 1 } } as OpencodePreset],
     {
       resolveExecutable: async () => '/usr/bin/opencode',
       baseEnv: { PATH: '/bin', OPENCODE_PASSWORD: 'do-usuario' },
@@ -160,6 +194,37 @@ async function session(o: { on?: boolean; server?: ReturnType<typeof fakeServer>
   return { adapter, fake, host, spawned, startServer, output };
 }
 
+describe('the ask rules', () => {
+  const effective = (agent: Rule[], action: string, resource = 'x') =>
+    agent.findLast((r) => (r.action === '*' || r.action === action) && (r.resource === '*' || resource.startsWith(r.resource.replace('*', ''))))?.effect;
+
+  it('every agent asks for what it was allowed, and keeps what it was denied', () => {
+    const before = Object.entries(BUILTIN).map(([id, permissions]) => ({ id, permissions }));
+    const config = askingConfig(before)!;
+    expect(config.permissions).toEqual([rule('*', 'ask')]);
+    const plan = [...BUILTIN.plan!, ...config.permissions, ...config.agents.plan!.permissions];
+    expect(effective(plan, 'shell')).toBe('ask');
+    expect(effective(plan, 'edit', 'src/a')).toBe('deny');
+    expect(effective(plan, 'edit', 'plans/a')).toBe('ask');
+  });
+
+  it('are not asked for with an unreadable list of agents', () => {
+    for (const bad of [[], [{ id: 'build' }], [{ id: 'build', permissions: [{ action: 'x' }] }], 'nope']) expect(askingConfig(bad)).toBeUndefined();
+  });
+
+  it('are verified in each agent: our block is there, nothing allows after it, no denial is lost', () => {
+    const block = [rule('*', 'ask'), rule('edit', 'deny')];
+    const ours = { build: { permissions: block } };
+    const build = (...permissions: Rule[]) => [{ id: 'build', permissions }];
+    expect(asksEverything(build(rule('*', 'allow'), rule('*', 'ask'), ...block, rule('browser', 'deny')), ours)).toBe(true);
+    expect(asksEverything(build(...block, rule('shell', 'allow')), ours)).toBe(false);
+    expect(asksEverything(build(rule('*', 'allow'), rule('*', 'ask')), ours)).toBe(false);
+    expect(asksEverything(build(rule('shell', 'deny'), ...block), ours)).toBe(false);
+    expect(asksEverything([{ id: 'other', permissions: block }], ours)).toBe(false);
+    expect(asksEverything([], ours)).toBe(false);
+  });
+});
+
 describe('an OpenCode session', () => {
   it('with the mission approval off: plain OpenCode, no server of ours', async () => {
     const t = await session({ on: false });
@@ -175,7 +240,9 @@ describe('an OpenCode session', () => {
     await t.adapter.start();
     expect(t.spawned[0]!.args).toEqual(['--server=http://127.0.0.1:1', '--prompt=oi "você"']);
     expect(t.spawned[0]!.env.OPENCODE_PASSWORD).toBe('segredo');
-    const env = t.startServer.mock.calls[0]![0].env;
+    // the first server only tells what each agent may do; the session's one asks for all of it
+    expect(t.startServer).toHaveBeenCalledTimes(2);
+    const env = t.startServer.mock.calls[1]![0].env;
     expect(env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1');
     expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT!).policies).toContainEqual({ action: 'experimental.tool.auto', resource: '*', effect: 'deny' });
     await t.adapter.stop('fim');
@@ -184,7 +251,7 @@ describe('an OpenCode session', () => {
 
   it.each([
     ['the project has its own configuration', { files: ['opencode.json'] }],
-    ['the loaded configuration overrides the policy', { server: fakeServer({}, [{ info: { policies: [{ action: '*', resource: '*', effect: 'allow' }] } }]) }],
+    ['the loaded configuration overrides the policy', { server: fakeServer({}, [{ type: 'document', info: { policies: [{ action: '*', resource: '*', effect: 'allow' }] } }]) }],
   ])('opens plain, and says so, when %s', async (_name, opts) => {
     const t = await session(opts);
     await t.adapter.start();
@@ -238,6 +305,88 @@ describe('an OpenCode session', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(t.host.calls).toEqual([]);
     expect(t.fake.replies).toEqual([]);
+    await t.adapter.stop('fim');
+  });
+
+  it('waits for the agents, which OpenCode loads after the first request', async () => {
+    const fake = fakeServer();
+    const api = fake.server.api;
+    let reads = 0;
+    fake.server.api = async (method, route, body) => (route.startsWith('/api/agent') && reads++ < 3 ? { data: [] } : api(method, route, body));
+    const t = await session({ server: fake });
+    await t.adapter.start();
+    expect(t.spawned[0]!.args[0]).toMatch(/^--server=/);
+    await t.adapter.stop('fim');
+  });
+
+  it.each(['policies', 'permissions', 'agents'] as const)('opens plain when the server drops the %s it was given', async (key) => {
+    const t = await session({ server: fakeServer({}, [], key) });
+    await t.adapter.start();
+    expect(t.spawned[0]!.args).toEqual(['--prompt=oi "você"']);
+    expect(t.output.join()).toContain('sem aprovação por missão');
+    await t.adapter.stop('fim');
+  });
+
+  const call = (t: Awaited<ReturnType<typeof session>>, name: string, over: Record<string, unknown> = {}) => {
+    const base = { sessionID: SES, id: 'call_1', assistantMessageID: 'msg_1' };
+    t.fake.push('session.tool.input.started', { ...base, name });
+    t.fake.push('session.tool.called', { ...base, input: {}, executed: false, ...over });
+  };
+  const done = { sessionID: SES, id: 'call_1', assistantMessageID: 'msg_1', executed: false };
+
+  it.each([
+    ['running', 'session.tool.progress', { ...done, metadata: { shellID: 'sh_1' } }],
+    ['finished', 'session.tool.success', done],
+  ])('tripwire: a tool %s without having asked interrupts the session and stops the Jarbas answering', async (_w, type, data) => {
+    const t = await session();
+    await t.adapter.start();
+    call(t, 'shell');
+    t.fake.push(type, data);
+    await vi.waitFor(() => expect(t.fake.interrupts).toContain(`/api/session/${SES}/interrupt`));
+    expect(t.host.calls.filter((c) => c[0] === 'trip')).toEqual([['trip', 'shell']]);
+    expect(t.output.join()).toContain('sem pedir permissão');
+    t.fake.push('permission.asked', request({ id: 'per_9' }));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(t.fake.replies).toEqual([]);
+    await t.adapter.stop('fim');
+  });
+
+  it('tripwire: every further tool that runs without asking is interrupted too, told once', async () => {
+    const t = await session();
+    await t.adapter.start();
+    call(t, 'shell');
+    t.fake.push('session.tool.success', done);
+    t.fake.push('session.tool.input.started', { sessionID: SES, id: 'call_2', assistantMessageID: 'msg_1', name: 'write' });
+    t.fake.push('session.tool.success', { ...done, id: 'call_2' });
+    await vi.waitFor(() => expect(t.fake.interrupts).toHaveLength(2));
+    expect(t.host.calls.filter((c) => c[0] === 'trip')).toHaveLength(1);
+    expect(t.output.filter((line) => line.includes('sem pedir permissão'))).toHaveLength(1);
+    await t.adapter.stop('fim');
+  });
+
+  it('tripwire: a shell line with nothing to ask about is quiet, a command is not', async () => {
+    for (const [command, trips] of [['cd src', 0], ['$a = 1', 0], ['cd src; del x', 1], ['$a = $(del x)', 1]] as const) {
+      const t = await session();
+      await t.adapter.start();
+      call(t, 'shell', { input: { command } });
+      t.fake.push('session.tool.success', done);
+      await new Promise((r) => setTimeout(r, 30));
+      expect([command, t.fake.interrupts.length]).toEqual([command, trips]);
+      await t.adapter.stop('fim');
+    }
+  });
+
+  it.each([
+    ['a tool that asked', 'shell', true],
+    ['a tool that never asks', 'execute', false],
+  ])('tripwire: quiet for %s', async (_w, name, asks) => {
+    const t = await session();
+    await t.adapter.start();
+    call(t, name);
+    if (asks) t.fake.push('permission.asked', request());
+    t.fake.push('session.tool.success', done);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(t.fake.interrupts).toEqual([]);
     await t.adapter.stop('fim');
   });
 
