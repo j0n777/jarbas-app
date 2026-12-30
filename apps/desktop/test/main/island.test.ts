@@ -105,6 +105,13 @@ describe('the world feed demand', () => {
     expect(running).toBe(true);
     demand('hud', false);
     expect(running).toBe(false);
+    // an open Mundo view of the canvas or the dock holds it, and lets it go when closed
+    demand('canvas', true);
+    demand('dock', true);
+    demand('canvas', false);
+    expect(running).toBe(true);
+    demand('dock', false);
+    expect(running).toBe(false);
     demand('hud', false);
     demand('island', true);
     expect(running).toBe(true);

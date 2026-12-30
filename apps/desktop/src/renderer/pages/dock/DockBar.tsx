@@ -26,6 +26,15 @@ import { OrbMini, OrbPanel, useOrbView } from '../../orb/OrbDock';
 import { PcBar, type PcBarState } from '../../dock/PcBar';
 import { AutonomyStatusChip, CountsText } from '../../island/CountsText';
 import { CONN_LABEL, type ConnInfo } from '../page-host';
+import { DeskHub, HubButton } from '../../hud-kit/DeskHub';
+import { useHidden, useHubTab, useMinute } from '../../hud-kit/Hub';
+import { useIdleMotion } from '../../hud-kit/useIdleMotion';
+import { useSavedEffects3d } from '../../orb/effects3d';
+import { useReducedMotion } from '../../orb/hooks';
+import type { JarbasApi } from '../../../shared/ipc';
+import { clockLabel } from '../hud/model';
+import { SessionsView, TasksView } from '../island/HubViews';
+import { islandTone } from '../island/model';
 import '../../island/island.css';
 import '../../appearance/appearance.css';
 import './dock-bar.css';
@@ -62,6 +71,8 @@ export interface DockBarProps {
   onPcStop?(): void;
   clock?: () => number;
   trustedOnly?: boolean;
+  /** For the hub's Mundo (watched only while open) and Rotinas. */
+  api?: JarbasApi;
 }
 
 /**
@@ -70,7 +81,7 @@ export interface DockBarProps {
  * (Jarbas requests, memory proposals, Claude's notices, the paired alert) dropping below it. Every text is React text
  * from the sanitized store. The window's size follows the content (DockApp measures and sends dock_resize).
  */
-export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, focusSession, dismissPairedAlert, onCanvasMode, onCollapse, onQuit, onRetry, voice, pc, onPcDecision, onPcStop, clock = Date.now, trustedOnly = true }: DockBarProps) {
+export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, focusSession, dismissPairedAlert, onCanvasMode, onCollapse, onQuit, onRetry, voice, pc, onPcDecision, onPcStop, clock = Date.now, trustedOnly = true, api }: DockBarProps) {
   const now = useNow(
     (n) =>
       state.approvals.length > 0 ||
@@ -161,12 +172,49 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
     root.style.setProperty('--jk-menu-h', `${area ? area.offsetHeight : 0}px`);
   }, [menu.open]);
 
+  // the quick panel: opened and closed only by a click (or Esc), so nothing moves on hover
+  const [hubOpen, setHubOpen] = useState(false);
+  const [tab, setTab] = useHubTab('jarbas.dock.tab', 'sessoes');
+  // a card waits for an answer: it takes the panel's place
+  const cardsFirst = state.pairedAlert !== undefined || items.length > 0 || pitems.length > 0 || permItems.length > 0;
+  const muted = state.voice?.muted === true;
+  const tone = islandTone({ attention, voice: orb.state === 'idle' && state.voice?.phase === 'thinking' ? 'thinking' : orb.state, waiting: counts.waiting, muted });
+  const still = useSavedEffects3d() === 'desligado';
+  const hidden = useHidden();
+  const reduced = useReducedMotion();
+  useIdleMotion(rootRef, !still && !hidden && !reduced && tone !== 'muted');
+  const minute = useMinute(clock);
+  const time = clockLabel(new Date(minute)).time;
+
   return (
-    <div ref={rootRef} className={`jk-root${attention ? ' has-attention' : ''}`} data-ui="dock-bar">
+    <div
+      ref={rootRef}
+      className={`jk-root ip-kit${attention ? ' has-attention' : ''}`}
+      data-ui="dock-bar"
+      data-tone={tone}
+      data-still={still ? '' : undefined}
+      data-hidden={hidden ? '' : undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && hubOpen) setHubOpen(false);
+      }}
+    >
       <BridgeWaitAnnouncer waits={state.bridgeWaits} />
-      <div className="jk-bar">
+      <div className="jk-bar ip-glass">
         <div className="jx-grip" title="Arrastar o dock" aria-hidden="true" />
         <OrbMini view={orb} onOpen={onCanvasMode} />
+        <button
+          type="button"
+          className="jk-clock ip-clock"
+          aria-label={`${time}. ${hubOpen ? 'Fechar' : 'Abrir'} o painel rápido`}
+          aria-expanded={hubOpen && !cardsFirst && !menu.open}
+          aria-disabled={cardsFirst || undefined}
+          title={cardsFirst ? 'Há um pedido esperando resposta' : 'Painel rápido'}
+          onClick={() => {
+            if (!cardsFirst) setHubOpen((o) => !o);
+          }}
+        >
+          {time}
+        </button>
         {connected ? (
           <button
             type="button"
@@ -219,6 +267,32 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
       {pc && <PcBar pc={pc} onDecision={(id, click) => onPcDecision?.(id, click)} onStop={() => onPcStop?.()} />}
       <BridgeWaitRows waits={state.bridgeWaits} {...(cancelWait ? { onCancel: cancelWait } : {})} clock={clock} />
       <OrbPanel view={orb} onOpen={onCanvasMode} />
+      {hubOpen && !cardsFirst && !menu.open && (
+        <div className="jk-hub ip-glass">
+          <DeskHub
+            state={state}
+            tab={tab}
+            onTab={setTab}
+            tone={tone}
+            now={minute}
+            counts={counts}
+            api={api}
+            hidden={hidden}
+            trustedOnly={trustedOnly}
+            clock={clock}
+            controls={
+              <>
+                <HubButton icon="voice" label={muted ? 'Ativar mic' : 'Silenciar'} pressed={muted} disabled={!state.voice?.enabled} onClick={() => voice?.set({ muted: !muted })} />
+                <HubButton label="Canvas" onClick={onCanvasMode} />
+                <HubButton label="Painel" onClick={() => openDialog('hud')} />
+                {onCollapse && <HubButton label="Recolher" onClick={onCollapse} />}
+              </>
+            }
+            sessions={<SessionsView sessions={Object.values(state.sessions)} now={minute} onFocus={focusSession} />}
+            tasks={<TasksView tasks={state.tasks} onOpen={() => openDialog('tasks')} />}
+          />
+        </div>
+      )}
       {menu.open && (
         <div className="jk-menu-area">
           <MenuPopover menu={menu} groups={groups} className="jk-menu" />

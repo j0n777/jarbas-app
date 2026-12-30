@@ -474,6 +474,8 @@ export const RendererToMain = z.discriminatedUnion('type', [
   /** The HUD's own Esc: closes the single-display overlay. The HUD window alone may send it. */
   z.object({ type: z.literal('hud_close') }).strict(),
   z.object({ type: z.literal('session:whoami') }).strict(),
+  /** A "Mundo" view of the canvas or the dock is open (`on`) or was closed: the world feed runs only while one is. */
+  z.object({ type: z.literal('world_watch'), on: z.boolean() }).strict(),
   /** The canvas window's own controls (it has no native frame): minimize, maximize/restore, close. The action only; the canvas window alone may send it. */
   z.object({ type: z.literal('frame_control'), action: z.enum(['minimize', 'toggle_maximize', 'close']) }).strict(),
   /** The Navegador pane's bar: the user's real click on [Clicar] (`click: true`) or [Cancelar] for the final action main is holding. Canvas only. */
@@ -508,7 +510,7 @@ export type BrowserRendererMessage = Extract<RendererToMain, { type: 'browser_de
 /** The dock's Computador bar (decision on a held desktop action, or Parar), handled by main's PcController. */
 export type PcRendererMessage = Extract<RendererToMain, { type: 'pc_decision' | 'pc_stop' }>;
 /** Plan 3E: the window messages, handed by the Bridge to main's WindowManager. */
-export type WindowsRendererMessage = Extract<RendererToMain, { type: 'dialog_open' | 'dialog_visible' | 'dock_resize' | 'session_focus' | 'session:whoami' | 'frame_control' | 'app_quit' | 'hud_set' | 'hud_toggle' | 'hud_close' | 'island_collapse' | 'island_restore' | 'island_size' | 'island_hit' | 'island_drag' }>;
+export type WindowsRendererMessage = Extract<RendererToMain, { type: 'dialog_open' | 'dialog_visible' | 'dock_resize' | 'session_focus' | 'session:whoami' | 'frame_control' | 'app_quit' | 'hud_set' | 'hud_toggle' | 'hud_close' | 'island_collapse' | 'island_restore' | 'island_size' | 'island_hit' | 'island_drag' | 'world_watch' }>;
 
 export const ConnState = z.enum(['starting', 'connecting', 'open', 'reconnecting', 'pairing', 'error', 'stopped']);
 export type ConnState = z.infer<typeof ConnState>;

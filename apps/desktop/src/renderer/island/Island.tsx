@@ -29,11 +29,24 @@ import { useOpenMenuEvent } from '../quick-menu/open-menu';
 import { micView } from '../voice/model';
 import { AutonomyStatusChip, CountsText } from './CountsText';
 import './island.css';
+import type { JarbasApi } from '../../shared/ipc';
+import { ArcReactor } from '../hud-kit/ArcReactor';
+import { DeskHub, HubButton } from '../hud-kit/DeskHub';
+import { useHidden, useHubTab, useMinute } from '../hud-kit/Hub';
+import { useIdleMotion } from '../hud-kit/useIdleMotion';
+import { useOrbView } from '../orb/OrbDock';
+import { useSavedEffects3d } from '../orb/effects3d';
+import { useReducedMotion } from '../orb/hooks';
+import { clockLabel } from '../pages/hud/model';
+import { islandTone } from '../pages/island/model';
 
 const DAY_MS = TASK_AUTO_ARCHIVE_MS / 14;
 
 /** The pointer may leave the island for this long (e.g. crossing a gap) before it collapses. */
 const COLLAPSE_DELAY_MS = 300;
+
+/** The capsule sits on the full-size canvas window, where each repaint costs more GPU: the rings step four times less often. */
+const CANVAS_TURN_MS = 2000;
 
 export interface IslandProps {
   state: UiState;
@@ -80,6 +93,8 @@ export interface IslandProps {
   onOpenMap?(): void;
   /** "Recolher para a ilha" (the whole app, not this panel); absent → no item. */
   onCollapse?(): void;
+  /** For the hub's Mundo (watched only while open) and Rotinas. */
+  api?: JarbasApi;
 }
 
 /** `confirm` for the island over the request channel. */
@@ -105,7 +120,7 @@ export function errText(e: unknown): string {
 /** Shown while a `paired_client` alert is pending (the daemon's own OS notification says the same). */
 export const PAIRED_ALERT_TEXT = 'Um cliente foi pareado com o Jarbas agora. Se não foi você, feche o Jarbas e reinicie.';
 
-export function Island({ state, minimized, onFocusSession, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, dismissPairedAlert, onFocusTask, archiveTask, unarchiveTask, clock = Date.now, trustedOnly = true, voice, onModeSystem, onQuit, onOpenMap, onCollapse }: IslandProps) {
+export function Island({ state, minimized, onFocusSession, confirm, cancelWait, resolveProposal, undoAuto, dismissAutoSaved, answerPermission, answerSuggestion, openDialog, dismissPairedAlert, onFocusTask, archiveTask, unarchiveTask, clock = Date.now, trustedOnly = true, voice, onModeSystem, onQuit, onOpenMap, onCollapse, api }: IslandProps) {
   // The clock only ticks while something time-dependent is shown (countdowns, feedback that has to go away; pending
   // proposals included: a card must stop being actionable at its expiry, then go away after the feedback).
   const now = useNow(
@@ -284,6 +299,15 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
   );
   // the Menu's global shortcut opens the island and the Menu at once
   const showMenu = menu.show;
+  const [tab, setTab] = useHubTab('jarbas.canvas.tab', 'sessoes');
+  const orb = useOrbView(state);
+  const muted = state.voice?.muted === true;
+  const tone = islandTone({ attention, voice: orb.state === 'idle' && state.voice?.phase === 'thinking' ? 'thinking' : orb.state, waiting: counts.waiting, muted });
+  const still = useSavedEffects3d() === 'desligado';
+  const hidden = useHidden();
+  const reduced = useReducedMotion();
+  useIdleMotion(root, !still && !hidden && !reduced && tone !== 'muted', CANVAS_TURN_MS);
+  const minute = useMinute(clock);
   const openMenuNow = useCallback(() => {
     setDismissed(false);
     setFocusIn(true);
@@ -327,7 +351,10 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
     <div
       ref={root}
       data-ui="island"
-      className={`ji-island${expanded ? ' is-expanded' : ''}${attention ? ' has-attention' : ''}`}
+      data-tone={tone}
+      data-still={still ? '' : undefined}
+      data-hidden={hidden ? '' : undefined}
+      className={`ji-island ip-kit ip-glass${expanded ? ' is-expanded' : ''}${attention ? ' has-attention' : ''}`}
       onMouseEnter={() => {
         clearTimeout(leaveTimer.current);
         setHover(true);
@@ -379,6 +406,10 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
       </div>
       <div className="ji-compact">
         <div className="ji-status">
+          <span className="ip-core ji-reactor" aria-hidden="true">
+            <ArcReactor size={24} />
+          </span>
+          <span className="ip-clock">{clockLabel(new Date(minute)).time}</span>
           <button
             type="button"
             className="ji-pill"
@@ -525,12 +556,6 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
               ))}
             </section>
           )}
-          {!cardsOnly && openList.length > 0 && (
-            <section aria-label="Tarefas">
-              <div className="ji-section-title">Tarefas</div>
-              <TaskList tasks={openList} state={state} now={wall} onOpen={(id) => onFocusTask?.(id)} />
-            </section>
-          )}
           {autoArchived.length > 0 && (
             <section className="ji-stale" aria-label="Tarefas arquivadas sozinhas" aria-live="polite">
               {autoArchived.map((t) => (
@@ -556,13 +581,44 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
             </section>
           )}
           {!cardsOnly && (
-            <section aria-label="Sessões">
-              <div className="ji-section-title">Sessões</div>
-              <SessionList sessions={sessions} minimized={minimizedIds} onFocusSession={onFocusSession} />
-            </section>
+            <DeskHub
+              state={state}
+              tab={tab}
+              onTab={setTab}
+              tone={tone}
+              now={minute}
+              counts={counts}
+              api={api}
+              hidden={hidden}
+              trustedOnly={trustedOnly}
+              clock={clock}
+              controls={
+                <>
+                  <HubButton icon="voice" label={muted ? 'Ativar mic' : 'Silenciar'} pressed={muted} disabled={!state.voice?.enabled} onClick={() => voice?.set({ muted: !muted })} />
+                  <HubButton label="Tarefas" onClick={() => openDialog('tasks')} />
+                  <HubButton label="Painel" onClick={() => openDialog('hud')} />
+                  {onCollapse && <HubButton label="Recolher" onClick={onCollapse} />}
+                </>
+              }
+              sessions={
+                <section aria-label="Sessões">
+                  <SessionList sessions={sessions} minimized={minimizedIds} onFocusSession={onFocusSession} />
+                </section>
+              }
+              tasks={
+                openList.length > 0 ? (
+                  <section aria-label="Tarefas">
+                    <TaskList tasks={openList} state={state} now={wall} onOpen={(id) => onFocusTask?.(id)} />
+                  </section>
+                ) : (
+                  <p className="ip-empty">Nenhuma tarefa ativa</p>
+                )
+              }
+            />
           )}
         </div>
       )}
+      <span className="ip-glint" aria-hidden="true" />
     </div>
   );
 }

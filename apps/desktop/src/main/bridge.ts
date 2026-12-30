@@ -468,6 +468,7 @@ export class Bridge {
       case 'island_size':
       case 'island_hit':
       case 'island_drag':
+      case 'world_watch':
         try {
           this.#o.onWindows?.(msg);
         } catch (e) {

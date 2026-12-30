@@ -1000,7 +1000,7 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
   const islandStore = new IslandStore(path.join(app.getPath('userData'), 'island.json'), log);
   const islandCenters = await islandStore.load();
   const hudStats = new HudStatsService({ os, gpu: nvidiaGpuUtil(runWithTimeout), push: (stats) => void windows?.emit({ type: 'hud_stats', stats }) });
-  // "Mundo agora": fetched from endtimes.live only while the HUD or the island is on screen
+  // "Mundo agora": fetched from endtimes.live only while the HUD or the island is on screen, or a canvas/dock view of it is open
   const worldFeed = new WorldFeedService({ read: (signal) => readWorldFeed((url, init) => fetch(url, init), signal), push: (world) => void windows?.emit({ type: 'hud_world', world }) });
   hudWorld = worldFeed;
   const worldDemand = feedDemand(worldFeed);
@@ -1038,6 +1038,10 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
         tray?.refresh();
         showPcState();
       },
+    },
+    onWorldWatch: (viewer, on) => {
+      worldDemand(viewer, on);
+      if (on) worldFeed.resend();
     },
     askClose: askCloseSession,
     stopSession: (id) => b.stopSession(id),

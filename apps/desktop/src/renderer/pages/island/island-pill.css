@@ -4,15 +4,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 body { color: #cfe4f5; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 12.5px; font-variant-numeric: tabular-nums; user-select: none; }
 .ip-root { display: flex; justify-content: center; align-items: flex-start; }
 
-/* The state's colour: the reactor, the rim, the glow. */
-.ip-shell { position: relative; --tone: #38d6ff; --glass: rgba(6, 12, 21, 0.96); --rim: color-mix(in srgb, var(--tone) 42%, transparent); --ease: cubic-bezier(0.22, 1.12, 0.36, 1); }
-.ip-shell[data-tone='listening'] { --tone: #47e8a0; }
-.ip-shell[data-tone='speaking'] { --tone: #9fdcff; }
-.ip-shell[data-tone='attention'] { --tone: #ffbc42; }
-.ip-shell[data-tone='error'] { --tone: #ff5f63; }
-.ip-shell[data-tone='muted'] { --tone: #74849a; }
-
 /* Concave "ears" where the capsule meets the top of the screen. */
+.ip-shell { position: relative; }
 .ip-ear { position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none; }
 .ip-ear-left { right: 100%; background: radial-gradient(circle at 0 100%, transparent 11px, var(--rim) 11.7px, var(--glass) 12.6px); }
 .ip-ear-right { left: 100%; background: radial-gradient(circle at 100% 100%, transparent 11px, var(--rim) 11.7px, var(--glass) 12.6px); }
@@ -23,59 +16,25 @@ body { color: #cfe4f5; font-family: 'Segoe UI Variable Text', 'Segoe UI', system
   max-width: calc(100vw - 30px);
   max-height: calc(100vh - 22px);
   overflow: hidden;
-  background: radial-gradient(120% 90% at 50% 0, color-mix(in srgb, var(--tone) 9%, transparent), transparent 70%), var(--glass);
-  border: 1px solid var(--rim);
-  border-top: 0;
   border-radius: 0 0 17px 17px;
-  box-shadow: 0 3px 14px color-mix(in srgb, var(--tone) 34%, transparent), 0 8px 14px rgba(0, 0, 0, 0.45), inset 0 -1px 10px color-mix(in srgb, var(--tone) 10%, transparent);
   transition: width 240ms var(--ease), height 240ms var(--ease), border-radius 240ms var(--ease);
   cursor: grab;
 }
+.ip-pill.ip-glass { border-top: 0; }
 .ip-pill:not([data-mode='rest']) { border-radius: 0 0 22px 22px; }
 .ip-pill:focus-visible { outline: 1px solid var(--tone); outline-offset: -3px; }
 .ip-content { display: flex; flex-direction: column; }
 .ip-view { display: flex; flex-direction: column; animation: ip-fade 200ms ease-out; }
-/* The light that travels along the rim: one pass at a time (useIdleMotion). */
-.ip-glint { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent 38%, color-mix(in srgb, var(--tone) 40%, #fff) 50%, transparent 62%); transform: translateX(-70%); opacity: 0; }
-.ip-root[data-glint] .ip-glint { animation: ip-glint 1.2s linear; }
 
 .ip-row { display: flex; align-items: center; gap: 9px; box-sizing: border-box; }
-.ip-label { margin: 0; font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #8db2cc; }
-.ip-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* The reactor (a button: it pins the hub). */
-.ip-core { flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--tone); cursor: pointer; }
-span.ip-core { cursor: default; }
-.ip-core:focus-visible { outline: 2px solid var(--tone); outline-offset: 1px; }
-.ip-reactor { fill: none; stroke: currentColor; overflow: visible; will-change: transform; }
-.ip-reactor g { transform-origin: 24px 24px; }
-.ip-r-halo { stroke: none; fill: currentColor; opacity: 0.14; }
-.ip-r-outer circle { stroke-width: 2.4; opacity: 0.9; }
-.ip-r-mid circle { stroke-width: 3; opacity: 0.38; }
-.ip-r-ring { stroke-width: 1; opacity: 0.75; }
-.ip-r-inner circle { stroke-width: 1.6; opacity: 0.85; }
-.ip-r-core { stroke: color-mix(in srgb, currentColor 55%, transparent); stroke-width: 3; fill: #e9fbff; }
-.ip-core[aria-pressed='true'] .ip-r-halo { opacity: 0.34; }
-/* At rest the rings step with --turn (useIdleMotion); listening or running a routine, they turn smoothly. */
-.ip-r-outer { transform: rotate(calc(var(--turn, 0) * 9deg)); }
-.ip-r-mid { transform: rotate(calc(var(--turn, 0) * -6deg)); }
-.ip-r-inner { transform: rotate(calc(var(--turn, 0) * 16deg)); }
+/* Listening or running a routine, the rings turn smoothly. */
 .ip-shell[data-mode='active'] .ip-r-outer, .ip-shell[data-mode='routine'] .ip-r-outer { animation: ip-spin 7s linear infinite; }
 .ip-shell[data-mode='active'] .ip-r-mid { animation: ip-spin 11s linear infinite reverse; }
 .ip-shell[data-mode='active'] .ip-r-inner { animation: ip-spin 3s linear infinite; }
-/* The hub is open only while it is used: its reactor turns smoothly (at rest it steps, to cost almost nothing). */
-.ip-shell[data-mode='hub'] .ip-r-outer { animation: ip-spin 24s linear infinite; }
-.ip-shell[data-mode='hub'] .ip-r-mid { animation: ip-spin 36s linear infinite reverse; }
-.ip-shell[data-mode='hub'] .ip-r-inner { animation: ip-spin 12s linear infinite; }
-.ip-shell[data-tone='muted'] .ip-reactor g { animation: none; }
-.ip-shell[data-tone='muted'] .ip-r-core { stroke: none; fill: currentColor; }
 
 /* Rest. */
 .ip-rest { justify-content: center; height: 33px; padding: 0 10px; }
-.ip-clock { font-size: 14px; font-weight: 600; letter-spacing: 0.06em; color: #eefaff; }
-.ip-badge { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 15px; color: #9fe4ff; background: rgba(56, 214, 255, 0.13); white-space: nowrap; }
-.ip-waiting { color: #ffd27a; background: rgba(255, 188, 66, 0.17); }
-.ip-tasks { color: #b6c8da; background: rgba(160, 190, 220, 0.14); }
 
 /* Voice. */
 .ip-voice { gap: 12px; height: 75px; padding: 0 16px; }
@@ -85,88 +44,9 @@ span.ip-core { cursor: default; }
 .ip-caption { flex: 1; min-width: 0; line-height: 1.35; max-height: 2.7em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #eaf6ff; }
 .ip-voice .ip-caption { flex: none; font-size: 13px; }
 .ip-partial { color: #86a1ba; }
-.ip-level { display: inline-flex; align-items: center; gap: 2px; height: 20px; }
-.ip-level i { width: 3px; height: 20px; border-radius: 2px; background: var(--tone); transform: scaleY(0.1); transition: transform 90ms linear; }
-.ip-level[data-state='speaking'] i { animation: ip-wave 0.9s ease-in-out infinite alternate; }
-.ip-level[data-state='thinking'] i { animation: ip-sweep 1.6s ease-in-out infinite; }
 
 /* Routine. */
 .ip-routine { height: 47px; padding: 0 12px; }
-
-/* Buttons. */
-.ip-controls { display: flex; justify-content: center; gap: 6px; height: 34px; align-items: flex-start; }
-.ip-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px; padding: 2px 10px; background: rgba(56, 214, 255, 0.07); color: #d5ecfb; border: 1px solid rgba(100, 180, 230, 0.26); border-radius: 9px; font: inherit; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
-.ip-btn svg { width: 14px; height: 14px; }
-.ip-btn:hover { background: rgba(56, 214, 255, 0.17); border-color: rgba(120, 210, 255, 0.55); }
-.ip-btn:focus-visible, .ip-tab:focus-visible, .ip-item:focus-visible, .ip-play:focus-visible { outline: 2px solid var(--tone); outline-offset: -1px; }
-.ip-btn:disabled { opacity: 0.45; cursor: default; }
-.ip-open { background: rgba(56, 214, 255, 0.2); border-color: #38a9e0; color: #f0fbff; font-weight: 600; }
-.ip-stop { border-color: rgba(255, 95, 99, 0.5); color: #ff9da3; background: rgba(255, 95, 99, 0.1); }
-
-/* The hub. */
-.ip-hub { display: flex; height: 235px; box-sizing: border-box; }
-.ip-rail { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-right: 1px solid rgba(100, 180, 230, 0.14); text-align: center; }
-.ip-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ip-tabs { display: flex; gap: 2px; padding: 5px 8px 0; border-bottom: 1px solid rgba(100, 180, 230, 0.14); }
-.ip-tab { flex: 1 1 auto; display: inline-flex; flex-direction: column; align-items: center; gap: 1px; padding: 2px 2px 4px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0; color: #7f9bb4; font: inherit; font-size: 10.5px; cursor: pointer; }
-.ip-tab:hover { color: #d5ecfb; background: rgba(56, 214, 255, 0.07); }
-.ip-tab[aria-selected='true'] { color: #eefaff; border-bottom-color: var(--tone); }
-.ip-tab[aria-selected='true'] svg { color: var(--tone); }
-.ip-panel { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 8px 12px; animation: ip-fade 180ms ease-out; }
-.ip-empty { margin: auto; padding: 6px; color: #7f9bb4; text-align: center; }
-.ip-extra { margin: auto 0 0; font-size: 10.5px; color: #6f8aa3; text-align: right; }
-
-/* Agora. */
-.ip-now { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-.ip-clockline { display: flex; align-items: baseline; gap: 10px; }
-.ip-time { font-size: 30px; font-weight: 300; line-height: 1; letter-spacing: 0.03em; color: #f2fbff; text-shadow: 0 0 14px color-mix(in srgb, var(--tone) 55%, transparent); }
-.ip-date { color: #9bbbd4; }
-.ip-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 6px; margin: 0; }
-.ip-stats div { padding: 3px 8px; border-radius: 8px; background: rgba(120, 180, 230, 0.07); border-left: 2px solid rgba(100, 180, 230, 0.3); min-width: 0; }
-.ip-stats dt { flex: none; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: #8db2cc; white-space: nowrap; }
-.ip-stats dd { margin: 0; font-size: 15px; font-weight: 600; color: #eefaff; }
-.ip-stats .ip-stat-next { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
-.ip-stats .ip-stat-next dd { min-width: 0; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ip-stats div[data-warn] { border-left-color: #ffbc42; }
-.ip-stats div[data-warn] dd { color: #ffd27a; }
-.ip-now .ip-controls { height: auto; }
-.ip-now .ip-btn { flex: 1 1 auto; padding: 2px 6px; }
-
-/* Lists. */
-.ip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ip-item { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 34px; padding: 3px 9px; border: 1px solid rgba(100, 180, 230, 0.13); border-radius: 9px; background: rgba(120, 180, 230, 0.055); color: inherit; font: inherit; text-align: left; }
-button.ip-item { cursor: pointer; transition: background-color 120ms, border-color 120ms; }
-button.ip-item:hover { background: rgba(56, 214, 255, 0.14); border-color: rgba(120, 210, 255, 0.45); }
-.ip-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #38d6ff; box-shadow: 0 0 7px #38d6ff; }
-.ip-dot[data-dot='waiting'] { background: #ffbc42; box-shadow: 0 0 7px #ffbc42; }
-.ip-dot[data-dot='stalled'] { background: #74849a; box-shadow: none; }
-.ip-tag { flex: none; font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #8db2cc; }
-.ip-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eaf6ff; }
-.ip-meta { flex: none; font-size: 10.5px; color: #7f9bb4; }
-.ip-meta[data-dot='waiting'] { color: #ffd27a; font-weight: 600; }
-
-/* Mundo. */
-.ip-indexes { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; white-space: nowrap; }
-.ip-gauge { display: inline-flex; align-items: center; gap: 5px; }
-.ip-gauge b { font-size: 11px; color: #eefaff; }
-.ip-pips { display: inline-flex; gap: 2px; }
-.ip-pips i { width: 5px; height: 11px; border-radius: 1px; background: rgba(120, 180, 230, 0.2); }
-.ip-pips i[data-on] { background: var(--tone); box-shadow: 0 0 5px var(--tone); }
-.ip-stale { margin-left: auto; padding: 0 6px; border-radius: 8px; font-size: 10px; color: #ffd27a; background: rgba(255, 188, 66, 0.15); white-space: nowrap; }
-.ip-news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
-.ip-news li { display: flex; flex-direction: column; padding-left: 8px; border-left: 2px solid rgba(100, 180, 230, 0.3); line-height: 1.3; }
-.ip-headline { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #eaf6ff; font-size: 12px; line-height: 1.25; }
-
-/* Rotinas. */
-.ip-routines { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
-.ip-running { display: flex; align-items: center; gap: 8px; }
-.ip-cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
-.ip-cols section { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ip-cols .ip-item { min-height: 32px; padding: 2px 5px 2px 9px; }
-.ip-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
-.ip-play { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent); background: color-mix(in srgb, var(--tone) 12%, transparent); color: var(--tone); cursor: pointer; }
-.ip-play:hover:not(:disabled) { background: color-mix(in srgb, var(--tone) 30%, transparent); }
-.ip-play:disabled { opacity: 0.35; cursor: default; }
 
 /* A card: as tall as it needs, scrolling past the screen's share main allows. It only fades: nothing about to be clicked moves. */
 .ip-pill[data-mode='attention'] { overflow-y: auto; cursor: default; transition: none; }
@@ -174,18 +54,3 @@ button.ip-item:hover { background: rgba(56, 214, 255, 0.14); border-color: rgba(
 .ip-head { padding: 8px 12px 6px; }
 .ip-pending { flex: none; }
 .ip-cards { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 10px; text-align: left; }
-
-@keyframes ip-spin { to { transform: rotate(360deg); } }
-@keyframes ip-glint { from { transform: translateX(-70%); opacity: 1; } to { transform: translateX(70%); opacity: 1; } }
-@keyframes ip-fade { from { opacity: 0; } }
-@keyframes ip-wave { from { transform: scaleY(0.15); } to { transform: scaleY(0.9); } }
-@keyframes ip-sweep { 0%, 100% { transform: scaleY(0.12); } 40% { transform: scaleY(0.55); } }
-
-/* "Efeitos 3D" leve/desligado or "reduzir movimento": no loops. A hidden window: nothing runs. */
-.ip-root[data-still] .ip-reactor g, .ip-root[data-still] .ip-level i, .ip-root[data-still] .ip-glint { animation: none !important; }
-.ip-root[data-still] .ip-level[data-state='speaking'] i { transform: scaleY(0.5); }
-.ip-root[data-hidden] * { animation-play-state: paused !important; }
-@media (prefers-reduced-motion: reduce) {
-  .ip-root * { animation: none !important; transition: none !important; }
-  .ip-level[data-state='speaking'] i { transform: scaleY(0.5); }
-}

@@ -53,7 +53,7 @@ export function DockApp({ host }: { host: PageHost }) {
     const root = document.querySelector<HTMLElement>('[data-ui="dock-bar"]');
     const bar = root?.querySelector<HTMLElement>('.jk-bar');
     if (!root || !bar) return;
-    const msg = dockResizeOf(dockContentSize({ bar, menu: root.querySelector<HTMLElement>('.jk-menu-area'), cards: root.querySelector<HTMLElement>('.jk-cards'), orb: root.querySelector<HTMLElement>('.jk-orb'), pc: root.querySelector<HTMLElement>('.jk-pc'), wait: root.querySelector<HTMLElement>('.bw') }));
+    const msg = dockResizeOf(dockContentSize({ bar, menu: root.querySelector<HTMLElement>('.jk-menu-area'), cards: root.querySelector<HTMLElement>('.jk-cards'), orb: root.querySelector<HTMLElement>('.jk-orb'), pc: root.querySelector<HTMLElement>('.jk-pc'), wait: root.querySelector<HTMLElement>('.bw'), hub: root.querySelector<HTMLElement>('.jk-hub') }));
     const key = `${msg.width}x${msg.height}`;
     if (key === last.current) return;
     last.current = key;
@@ -66,7 +66,7 @@ export function DockApp({ host }: { host: PageHost }) {
     // the root's box follows the bar, the Menu opening/closing below it and the cards coming and going
     const ro = new ResizeObserver(report);
     ro.observe(root);
-    for (const el of root.querySelectorAll<HTMLElement>('.jk-bar, .jk-pc, .bw, .jk-cards > *')) ro.observe(el);
+    for (const el of root.querySelectorAll<HTMLElement>('.jk-bar, .jk-pc, .jk-hub, .bw, .jk-cards > *')) ro.observe(el);
     return () => ro.disconnect();
   }, [report, state.approvals.length, state.proposals.length, state.autoSaved.length, state.claudeAsks.length, state.permissionCards.length, state.ruleSuggestions.length, state.pairedAlert, state.bridgeWaits.length, pc.busy, pc.confirm?.id]);
   return (
@@ -88,6 +88,7 @@ export function DockApp({ host }: { host: PageHost }) {
       onQuit={onQuit}
       onRetry={onRetry}
       voice={voice}
+      api={host.api}
       pc={pc}
       onPcDecision={onPcDecision}
       onPcStop={onPcStop}

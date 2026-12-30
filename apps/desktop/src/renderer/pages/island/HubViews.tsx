@@ -21,10 +21,8 @@ export interface NowProps {
   waiting: number;
   tasks: readonly Task[];
   routines: RoutinesState | undefined;
-  muted: boolean;
-  micEnabled: boolean;
-  onMute(): void;
-  onOpen(then?: 'menu' | 'hud'): void;
+  /** The island's own quick controls (each island offers what it can do). */
+  controls: ReactNode;
 }
 
 export function NowView(p: NowProps) {
@@ -54,21 +52,7 @@ export function NowView(p: NowProps) {
           <dd data-ui="stat-next">{next ? `${next.name} · ${next.when}` : 'nenhuma no relógio'}</dd>
         </div>
       </dl>
-      <div className="ip-controls" role="group" aria-label="Controles rápidos">
-        <button type="button" className="ip-btn" aria-pressed={p.muted} disabled={!p.micEnabled} onClick={p.onMute}>
-          <Icon name="voice" />
-          {p.muted ? 'Ativar mic' : 'Silenciar'}
-        </button>
-        <button type="button" className="ip-btn ip-open" onClick={() => p.onOpen()}>
-          Abrir Jarbas
-        </button>
-        <button type="button" className="ip-btn" onClick={() => p.onOpen('hud')}>
-          Painel
-        </button>
-        <button type="button" className="ip-btn" onClick={() => p.onOpen('menu')}>
-          Menu
-        </button>
-      </div>
+      {p.controls}
     </div>
   );
 }
@@ -104,19 +88,32 @@ export function SessionsView({ sessions, now, onFocus }: { sessions: readonly Se
   );
 }
 
-export function TasksView({ tasks }: { tasks: readonly Task[] }) {
+export function TasksView({ tasks, onOpen }: { tasks: readonly Task[]; onOpen?(id: number): void }) {
   const { rows, extra } = activeTasks(tasks, TASK_ROWS);
   if (rows.length === 0) return <Empty>Nenhuma tarefa ativa</Empty>;
   return (
     <>
       <ul className="ip-list">
-        {rows.map((r) => (
-          <li key={r.id} className="ip-item" data-ui="island-task">
-            <span className="ip-dot" data-dot={r.status === 'em andamento' ? 'running' : 'stalled'} aria-hidden="true" />
-            <span className="ip-text">{r.title}</span>
-            <span className="ip-tag">{r.status}</span>
-          </li>
-        ))}
+        {rows.map((r) => {
+          const row = (
+            <>
+              <span className="ip-dot" data-dot={r.status === 'em andamento' ? 'running' : 'stalled'} aria-hidden="true" />
+              <span className="ip-text">{r.title}</span>
+              <span className="ip-tag">{r.status}</span>
+            </>
+          );
+          return onOpen ? (
+            <li key={r.id}>
+              <button type="button" className="ip-item" data-ui="island-task" onClick={() => onOpen(r.id)}>
+                {row}
+              </button>
+            </li>
+          ) : (
+            <li key={r.id} className="ip-item" data-ui="island-task">
+              {row}
+            </li>
+          );
+        })}
       </ul>
       <Extra n={extra} />
     </>

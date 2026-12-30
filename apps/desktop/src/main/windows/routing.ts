@@ -26,8 +26,8 @@ const HUD_SETTINGS: R[] = ['hud_set', 'hud_toggle'];
 
 /** What each window kind may send (checked in main before Bridge.handleRenderer; the schemas stay strict after it). */
 export const RENDERER_TYPES_FOR: Record<WindowKind, ReadonlySet<R>> = {
-  canvas: new Set<R>(['request', 'layout:save', 'layout:load', 'pick-folder', 'pairing:start', 'daemon:retry', 'output:sync', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'island_on_minimize_set', 'island_collapse', 'app_quit', 'frame_control', 'browser_decision', ...HUD_SETTINGS]),
-  dock: new Set<R>(['request', 'pairing:start', 'daemon:retry', 'voice_set', 'voice_stop_speaking', 'mode_set', 'app_quit', 'dialog_open', 'dock_resize', 'session_focus', 'pc_decision', 'pc_stop', 'island_collapse']),
+  canvas: new Set<R>(['request', 'layout:save', 'layout:load', 'pick-folder', 'pairing:start', 'daemon:retry', 'output:sync', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'island_on_minimize_set', 'island_collapse', 'app_quit', 'frame_control', 'browser_decision', 'world_watch', ...HUD_SETTINGS]),
+  dock: new Set<R>(['request', 'pairing:start', 'daemon:retry', 'voice_set', 'voice_stop_speaking', 'mode_set', 'app_quit', 'dialog_open', 'dock_resize', 'session_focus', 'pc_decision', 'pc_stop', 'island_collapse', 'world_watch', 'routines_run', 'routines_stop']),
   aura: new Set<R>(),
   session: new Set<R>(['request', 'output:sync', 'session:whoami']),
   dialogs: new Set<R>(['request', 'pick-folder', 'pairing:start', 'daemon:retry', ...VOICE, ...VISION, ...ROUTINES, ...BACKUP, ...EXTERNAL, ...FIRST_RUN, ...LOCAL_MODEL, 'mode_set', 'close_to_tray_set', 'pc_engine_set', 'effects3d_set', 'island_on_minimize_set', 'dialog_visible', 'session_focus', ...HUD_SETTINGS]),
@@ -151,9 +151,9 @@ export function routeResponse(msg: MainToRenderer): { to: number; gen: number; m
 
 type M = MainToRenderer['type'];
 const SHARED: M[] = ['conn', 'pairing', 'push', 'voice_state', 'vision_state', 'routines_state', 'backup_state', 'external_state', 'appearance', 'first_run_state'];
-const DOCK = new Set<M>([...SHARED, 'notice', 'voice_utterance', 'voice_utterance_result', 'pc_state', 'open_menu']);
+const DOCK = new Set<M>([...SHARED, 'notice', 'voice_utterance', 'voice_utterance_result', 'pc_state', 'open_menu', 'hud_world']);
 const DIALOGS = new Set<M>([...SHARED, 'routines_refused', 'focus_task', 'open_dialog', 'close_dialog', 'hud_state', 'local_model_state', 'spotify_results']);
-const NOT_CANVAS = new Set<M>(['open_dialog', 'close_dialog', 'session_id', 'pc_state', 'hud_stats', 'hud_world', 'hud_look', 'hud_palm']);
+const NOT_CANVAS = new Set<M>(['open_dialog', 'close_dialog', 'session_id', 'pc_state', 'hud_stats', 'hud_look', 'hud_palm']);
 /** The pushes the HUD renders: sessions (and their output), the pending cards, the tasks, the conversation and the bridge waits (read-only: it cannot cancel). */
 const HUD_PUSHES = new Set(['event', 'session_update', 'brain_request', 'brain_request_resolved', 'permission_card', 'permission_card_resolved', 'task_update', 'brain_message', 'brain_status', 'bridge_wait']);
 /** What the HUD gets besides pushes: connection, voice and camera state, routines, the spoken lines, the saved Efeitos 3D, its own stats and camera signals. */

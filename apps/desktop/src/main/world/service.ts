@@ -10,9 +10,9 @@ export interface WorldFeedOptions {
   setTimeout?(fn: () => void, ms: number): () => void;
 }
 
-export type FeedViewer = 'hud' | 'island';
+export type FeedViewer = 'hud' | 'island' | 'canvas' | 'dock';
 
-/** The feed runs while the HUD or the collapsed island is on screen, and stops when neither is. */
+/** The feed runs while any viewer is on: the HUD, the collapsed island, or an open canvas/dock "Mundo" view. */
 export function feedDemand(feed: { start(): void; stop(): void }): (viewer: FeedViewer, onScreen: boolean) => void {
   const on = new Set<FeedViewer>();
   return (viewer, onScreen) => {
@@ -24,7 +24,7 @@ export function feedDemand(feed: { start(): void; stop(): void }): (viewer: Feed
 }
 
 /**
- * Fetches "Mundo agora" every 5 minutes, only between `start()` and `stop()` (the HUD or the island on screen). The next fetch is scheduled
+ * Fetches "Mundo agora" every 5 minutes, only between `start()` and `stop()` (the HUD or the island on screen, or a canvas/dock view open). The next fetch is scheduled
  * when the one before ends, so two never overlap; a failed source keeps its last good data, marked stale.
  */
 export class WorldFeedService {

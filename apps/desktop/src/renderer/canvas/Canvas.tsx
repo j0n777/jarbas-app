@@ -697,6 +697,7 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
       )}
       <Island
         state={state}
+        api={api}
         minimized={minimized}
         onFocusSession={focusSession}
         onFocusTask={focusTask}

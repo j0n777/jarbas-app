@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactorState } from '../../dock/model';
+import type { ReactorState } from '../dock/model';
 
 const BARS = 36;
 const rest = (): number[] => Array<number>(BARS).fill(0);

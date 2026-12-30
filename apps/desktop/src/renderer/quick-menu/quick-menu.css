@@ -8,8 +8,8 @@
   width: 232px;
   box-sizing: border-box;
   padding: 6px;
-  background: #080c13;
-  border: 1px solid #1d2c3e;
+  background: #060c15;
+  border: 1px solid rgba(56, 214, 255, 0.34);
   border-radius: 12px;
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
   color: #c9dcee;

@@ -202,6 +202,7 @@ function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: An
   const askClose = vi.fn(async (_title: string, _parent: WindowLike): Promise<Answer> => (typeof o.ask === 'function' ? o.ask() : (o.ask ?? 'cancel')));
   const onQuitRequest = vi.fn();
   const onLoaded = vi.fn();
+  const onWorldWatch = vi.fn();
   const wm = new WindowManager({
     island,
     createWindow: (spec) => {
@@ -222,6 +223,7 @@ function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: An
     onQuitRequest,
     ...(o.closeButton ? { onCloseButton: o.closeButton } : {}),
     onLoaded,
+    onWorldWatch,
     ...(o.dockPlacement ? { dockPlacement: o.dockPlacement } : {}),
     saveDockPlacement: (p) => void dockSaves.push(p),
     ...(o.canvasWindow ? { canvasWindow: o.canvasWindow } : {}),
@@ -236,8 +238,26 @@ function setup(o: { displays?: DisplayLike[]; sessions?: SessionInfo[]; ask?: An
   const live = (kind?: string) => windows.filter((w) => !w.destroyed && (kind === undefined || w.spec.kind === kind));
   const byUrl = (part: string) => windows.find((w) => !w.destroyed && w.url.includes(part));
   const sentTo = (w: FakeWindow, type: string) => w.sent.filter((s) => (s.msg as { type: string }).type === type);
-  return { island, dockSaves, canvasSaves, wm, windows, live, byUrl, sentTo, screen, shortcuts, daemon, listSessions, stopSession, askClose, onQuitRequest, onLoaded, logs, ticks, advance: (ms: number) => void (now += ms), now: () => now };
+  return { island, dockSaves, canvasSaves, wm, windows, live, byUrl, sentTo, screen, shortcuts, daemon, listSessions, stopSession, askClose, onQuitRequest, onLoaded, onWorldWatch, logs, ticks, advance: (ms: number) => void (now += ms), now: () => now };
 }
+
+describe('WindowManager: who is looking at "Mundo agora"', () => {
+  it('only the canvas and the dock report it; a reload or a closed window stops looking', async () => {
+    const t = setup();
+    await t.wm.start('system');
+    const dock = t.byUrl('dock.html')!;
+    t.onWorldWatch.mockClear();
+    t.wm.onWindows({ type: 'world_watch', on: true }, dock.contentsId);
+    expect(t.onWorldWatch.mock.calls).toEqual([['dock', true]]);
+    for (const other of t.live().filter((w) => w !== dock)) t.wm.onWindows({ type: 'world_watch', on: true }, other.contentsId);
+    expect(t.onWorldWatch).toHaveBeenCalledTimes(1);
+    dock.reload();
+    expect(t.onWorldWatch).toHaveBeenLastCalledWith('dock', false);
+    t.wm.onWindows({ type: 'world_watch', on: true }, dock.contentsId);
+    dock.destroy();
+    expect(t.onWorldWatch).toHaveBeenLastCalledWith('dock', false);
+  });
+});
 
 describe('WindowManager: modes (spec §1: runtime switch, no relaunch)', () => {
   it('canvas: one canvas window, no shortcut; onLoaded reports it', async () => {

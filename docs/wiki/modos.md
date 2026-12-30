@@ -32,6 +32,8 @@ cobre:
 
 **Modo sistema**: o Jarbas vira uma camada sobre o Windows. Uma barra fina no topo (o dock) mostra contagens de sessões, tarefas, autonomia, microfone, "＋ Nova sessão" e o Menu; uma aura nas bordas da tela mostra o estado da voz (vigiando, ouvindo, pensando, falando); e cada sessão ganha a sua própria janela, que o Jarbas dispõe lado a lado e traz à frente quando há um pedido de confirmação. As sessões continuam vivas ao trocar de modo.
 
+**As ilhas do canvas e do dock** têm a mesma cara do modo ilha (vidro escuro, reator na cor do estado, relógio e contadores) e o mesmo painel com as abas **Agora**, **Sessões**, **Tarefas**, **Mundo** e **Rotinas**. No canvas o painel abre ao passar o mouse na ilha (começa em Sessões); os pedidos e avisos aparecem acima das abas. No dock ele abre com um clique no relógio da barra e fecha com outro clique ou **Esc**; enquanto um pedido espera resposta, o pedido fica no lugar dele. A aba Mundo só busca os dados do endtimes.live enquanto está aberta.
+
 **Modo ilha** (recolhido): todas as telas do Jarbas saem da frente (canvas ou dock, aura, janelas de sessão, painel e diálogos) e fica só uma pílula pequena no alto da tela, sempre visível. Sessões, voz e rotinas continuam. Não é um terceiro modo: ao voltar, o modo canvas ou sistema está como você deixou, só com o que estava na tela.
 
 A ilha é uma cápsula escura presa ao alto da tela, com um reator que gira e brilha na cor do estado: ciano em repouso, verde ouvindo, azul claro falando, âmbar quando precisa de você, vermelho no erro, cinza com o microfone mudo. Ela muda de tamanho conforme o que acontece:

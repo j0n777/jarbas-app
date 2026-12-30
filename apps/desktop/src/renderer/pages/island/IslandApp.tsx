@@ -1,5 +1,5 @@
 import type { AnswerDecision } from '@jarbas/protocol';
-import { type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type FocusEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { brainConfirm, errText } from '../../island/Island';
 import { ApprovalCard } from '../../island/ApprovalCard';
 import { approvalItems, countSessions, permissionItems, permissionsTimed } from '../../island/model';
@@ -14,12 +14,13 @@ import { selectWorkerSessions } from '../../state/selectors';
 import { Icon } from '../../ui/Icon';
 import { clockLabel } from '../hud/model';
 import { voiceActions } from '../../voice/actions';
-import { ArcReactor } from './ArcReactor';
+import { ArcReactor } from '../../hud-kit/ArcReactor';
+import { Hub, useHidden, useHubTab, useMinute } from '../../hud-kit/Hub';
+import { useIdleMotion } from '../../hud-kit/useIdleMotion';
+import { Wave } from '../../hud-kit/Wave';
 import type { IslandHost } from './host';
 import { NowView, RoutinesView, SessionsView, TasksView, WorldView } from './HubViews';
-import { HUB_TABS, type HubTab, TONE_LABEL, isHubTab, islandTone, islandView, tabForKey, tasksInProgress } from './model';
-import { useIdleMotion } from './useIdleMotion';
-import { Wave } from './Wave';
+import { TONE_LABEL, islandTone, islandView, tasksInProgress } from './model';
 import '../../island/island.css';
 import './island-pill.css';
 
@@ -33,25 +34,6 @@ export const LEAVE_GRACE_MS = 250;
 export const PLAY_ARM_MS = 400;
 const TAB_KEY = 'jarbas.island.tab';
 const NO_WORLD = { subscribe: () => () => {}, get: () => undefined };
-
-function savedTab(): HubTab {
-  try {
-    const v = localStorage.getItem(TAB_KEY);
-    return isHubTab(v) ? v : 'agora';
-  } catch {
-    return 'agora';
-  }
-}
-
-/** The wall clock, refreshed often enough for HH:MM and "há N min". */
-function useMinute(clock: () => number): number {
-  const [now, setNow] = useState(clock);
-  useEffect(() => {
-    const t = setInterval(() => setNow(clock()), 5_000);
-    return () => clearInterval(t);
-  }, [clock]);
-  return now;
-}
 
 export interface IslandAppProps {
   host: IslandHost;
@@ -88,17 +70,12 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
   const [hover, setHover] = useState(false);
   const [focused, setFocused] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const [tab, setTab] = useState<HubTab>(savedTab);
+  const [tab, select] = useHubTab(TAB_KEY, 'agora');
   const minute = useMinute(clock);
   const world = useSyncExternalStore((host.world ?? NO_WORLD).subscribe, (host.world ?? NO_WORLD).get);
   // "Efeitos 3D" off: nothing loops ("reduzir movimento" is the stylesheet's); a hidden window: nothing moves
   const still = useSavedEffects3d() === 'desligado';
-  const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden');
-  useEffect(() => {
-    const onVisibility = () => setHidden(document.visibilityState === 'hidden');
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+  const hidden = useHidden();
   const counts = countSessions(selectWorkerSessions(state));
   const routine = runningRoutineName(state.routines);
   const transcribing = state.voice?.phase === 'thinking';
@@ -238,22 +215,6 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
   const inProgress = tasksInProgress(state.tasks);
   const sessions = Object.values(state.sessions);
 
-  const select = (next: HubTab) => {
-    setTab(next);
-    try {
-      localStorage.setItem(TAB_KEY, next);
-    } catch {
-      // not remembered
-    }
-  };
-  const onTabKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const next = tabForKey(tab, e.key);
-    if (!next) return;
-    e.preventDefault();
-    select(next);
-    e.currentTarget.querySelector<HTMLElement>(`#ip-tab-${next}`)?.focus();
-  };
-
   const reactor = (size: number) => (
     <button type="button" className="ip-core" aria-label={pinned ? 'Soltar o painel da ilha' : 'Fixar o painel da ilha'} aria-pressed={pinned} onClick={() => setPinned((p) => !p)}>
       <ArcReactor size={size} />
@@ -280,11 +241,11 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
 
   return (
     <div ref={root} className="ip-root" data-still={still ? '' : undefined} data-hidden={hidden ? '' : undefined}>
-      <div className="ip-shell" data-tone={tone} data-mode={island.mode}>
+      <div className="ip-shell ip-kit" data-tone={tone} data-mode={island.mode}>
         <span className="ip-ear ip-ear-left" aria-hidden="true" />
         <span className="ip-ear ip-ear-right" aria-hidden="true" />
         <div
-          className="ip-pill"
+          className="ip-pill ip-glass"
           data-hit=""
           data-ui="island-pill"
           data-mode={island.mode}
@@ -363,21 +324,16 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
               )}
               {island.controls && controls}
               {island.mode === 'hub' && (
-                <div className="ip-hub">
-                  <div className="ip-rail">
-                    {reactor(68)}
-                    <span className="ip-label" data-ui="island-state">{TONE_LABEL[tone]}</span>
-                  </div>
-                  <div className="ip-main">
-                    <div className="ip-tabs" role="tablist" aria-label="Painéis da ilha" onKeyDown={onTabKey}>
-                      {HUB_TABS.map((t) => (
-                        <button key={t.id} id={`ip-tab-${t.id}`} type="button" role="tab" className="ip-tab" aria-selected={tab === t.id} aria-controls="ip-panel" title={t.label} onClick={() => select(t.id)}>
-                          <Icon name={t.icon} size={14} />
-                          <span>{t.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div key={tab} id="ip-panel" className="ip-panel" role="tabpanel" aria-labelledby={`ip-tab-${tab}`} data-ui={`island-view-${tab}`}>
+                <Hub
+                  tab={tab}
+                  onTab={select}
+                  rail={
+                    <>
+                      {reactor(68)}
+                      <span className="ip-label" data-ui="island-state">{TONE_LABEL[tone]}</span>
+                    </>
+                  }
+                >
                       {tab === 'agora' && (
                         <NowView
                           now={minute}
@@ -385,10 +341,7 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
                           waiting={counts.waiting}
                           tasks={state.tasks}
                           routines={state.routines}
-                          muted={muted}
-                          micEnabled={state.voice?.enabled === true}
-                          onMute={() => voice.set({ muted: !muted })}
-                          onOpen={(then) => open(then)()}
+                          controls={controls}
                         />
                       )}
                       {tab === 'sessoes' && <SessionsView sessions={sessions} now={minute} onFocus={(sessionId) => host.api.send({ type: 'session_focus', sessionId })} />}
@@ -405,9 +358,7 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
                           onStop={() => host.api.send({ type: 'routines_stop' })}
                         />
                       )}
-                    </div>
-                  </div>
-                </div>
+                </Hub>
               )}
               {card && (
                 <div className="ip-row ip-head">

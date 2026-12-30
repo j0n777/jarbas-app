@@ -48,11 +48,19 @@ describe('HUD routing: minimal, read-only', () => {
     expect(RendererToMain.safeParse({ type: 'hud_toggle' }).success).toBe(true);
     expect(RendererToMain.safeParse({ type: 'hud_close' }).success).toBe(true);
   });
-  it('hud_world reaches the HUD only: never the canvas, dock, dialogs, aura or a session window; no page asks for it', () => {
+  it('hud_world reaches the islands and the HUD: never the dialogs, aura or a session window; no page can push it', () => {
     const m: MainToRenderer = { type: 'hud_world', world: { omega: 3, headlines: [], stale: false } };
-    expect(allowsMessage('hud', m)).toBe(true);
-    for (const k of ['canvas', 'dock', 'dialogs', 'aura', 'session'] as const) expect(allowsMessage(k, m, 's1'), k).toBe(false);
+    for (const k of ['hud', 'island', 'canvas', 'dock'] as const) expect(allowsMessage(k, m), k).toBe(true);
+    for (const k of ['dialogs', 'aura', 'session'] as const) expect(allowsMessage(k, m, 's1'), k).toBe(false);
     expect(RendererToMain.safeParse({ type: 'hud_world' }).success).toBe(false);
+  });
+
+  it('world_watch is the canvas and the dock only; the dock may also run and stop a saved routine, nothing else of routines', () => {
+    expect(RendererToMain.safeParse({ type: 'world_watch', on: true }).success).toBe(true);
+    for (const bad of [{ type: 'world_watch' }, { type: 'world_watch', on: 'yes' }, { type: 'world_watch', on: true, url: 'x' }]) expect(RendererToMain.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    for (const k of ['canvas', 'dock', 'dialogs', 'hud', 'island', 'session', 'aura'] as const) expect(RENDERER_TYPES_FOR[k].has('world_watch'), k).toBe(k === 'canvas' || k === 'dock');
+    for (const t of ['routines_run', 'routines_stop'] as const) expect(RENDERER_TYPES_FOR.dock.has(t), t).toBe(true);
+    for (const t of ['routines_set', 'routines_delete', 'spotify_search'] as const) expect(RENDERER_TYPES_FOR.dock.has(t), t).toBe(false);
   });
 });
 

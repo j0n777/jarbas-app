@@ -145,7 +145,7 @@ describe('OrbMini / OrbPanel (the system mode dock)', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
   it('the small orb turns amber (data-state="confirm") while a card waits; an error stays red; without a card it follows the state', () => {
-    const mini = (v: OrbView) => render(<OrbMini view={v} onOpen={() => {}} />).container.querySelector('.jd-reactor')?.getAttribute('data-state');
+    const mini = (v: OrbView) => render(<OrbMini view={v} onOpen={() => {}} />).container.querySelector('.jk-orb-core')?.getAttribute('data-state');
     expect(mini(view({ confirm: true }))).toBe('confirm');
     cleanup();
     expect(mini(view({ confirm: true, state: 'error' }))).toBe('error');
