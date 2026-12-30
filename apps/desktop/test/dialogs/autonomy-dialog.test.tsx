@@ -14,7 +14,7 @@ const flush = () => act(async () => void (await new Promise((r) => setTimeout(r,
 const project = { root: 'c:\\proj', displayRoot: 'C:\\Proj', realRoot: 'C:\\Proj', name: 'jarbas', createdAt: 1 };
 const st = (autonomy: AutonomyState | undefined): UiState => ({ ...initialState, conn: 'open', projects: [project], ...(autonomy ? { autonomy } : {}) });
 function setup(autonomy: AutonomyState | undefined, set: AutonomyActions['set'] = vi.fn(async (): Promise<AutonomyState> => autonomy ?? { global: 'perguntar', projects: {} })) {
-  const actions: AutonomyActions = { set, setMission: vi.fn(), setDecider: vi.fn() };
+  const actions: AutonomyActions = { set, setMission: vi.fn(), setDecider: vi.fn(), setVoiceRisk: vi.fn() };
   const onClose = vi.fn();
   render(<AutonomyDialog state={st(autonomy)} actions={actions} onClose={onClose} trustedOnly={false} />);
   return { set, onClose };
@@ -98,7 +98,7 @@ describe('AutonomyDialog', () => {
     const inner = { root: '/w/b/a', displayRoot: '/w/b/a', realRoot: '/w/b/a', name: 'a', createdAt: 2 };
     const set = vi.fn(async (): Promise<AutonomyState> => ({ global: 'autonomo_total', projects: { '/w/b': 'perguntar' } }));
     const autonomy: AutonomyState = { global: 'autonomo_total', projects: { '/w/b': 'perguntar' } };
-    render(<AutonomyDialog state={{ ...initialState, conn: 'open', projects: [outer, inner], autonomy }} actions={{ set, setMission: vi.fn(), setDecider: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />);
+    render(<AutonomyDialog state={{ ...initialState, conn: 'open', projects: [outer, inner], autonomy }} actions={{ set, setMission: vi.fn(), setDecider: vi.fn(), setVoiceRisk: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />);
     fireEvent.change(screen.getByRole('combobox', { name: 'Nível de a' }), { target: { value: 'autonomo_total' } });
     expect(set).not.toHaveBeenCalled();
     expect(screen.getByRole('group', { name: 'Aviso de risco' })).toBeTruthy();
@@ -109,7 +109,7 @@ describe('AutonomyDialog', () => {
 
   it("a pushed change of the pending scope's level drops the warning; a change elsewhere keeps it (final review minor)", () => {
     const set = vi.fn(async (): Promise<AutonomyState> => ({ global: 'perguntar', projects: {} }));
-    const view = (autonomy: AutonomyState) => <AutonomyDialog state={st(autonomy)} actions={{ set, setMission: vi.fn(), setDecider: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />;
+    const view = (autonomy: AutonomyState) => <AutonomyDialog state={st(autonomy)} actions={{ set, setMission: vi.fn(), setDecider: vi.fn(), setVoiceRisk: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />;
     const { rerender } = render(view({ global: 'perguntar', projects: {} }));
     fireEvent.change(ofProject(), { target: { value: 'autonomo_total' } });
     expect(screen.getByRole('group', { name: 'Aviso de risco' })).toBeTruthy();
@@ -178,7 +178,7 @@ describe('AutonomyDialog', () => {
     render(
       <AutonomyDialog
         state={{ ...initialState, conn: 'open', projects: [project, other], autonomy: { global: 'perguntar', projects: {} } }}
-        actions={{ set: vi.fn(), setMission: vi.fn(), setDecider: vi.fn() }}
+        actions={{ set: vi.fn(), setMission: vi.fn(), setDecider: vi.fn(), setVoiceRisk: vi.fn() }}
         onClose={vi.fn()}
         trustedOnly={false}
       />,
@@ -197,7 +197,7 @@ describe('AutonomyDialog', () => {
 describe('AutonomyDialog: Aprovação por missão', () => {
   const sw = () => screen.getByRole('switch', { name: 'Aprovação por missão em jarbas' }) as HTMLInputElement;
   function mission(autonomy: AutonomyState, setMission: AutonomyActions['setMission'] = vi.fn(async () => autonomy)) {
-    render(<AutonomyDialog state={st(autonomy)} actions={{ set: vi.fn(), setMission, setDecider: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />);
+    render(<AutonomyDialog state={st(autonomy)} actions={{ set: vi.fn(), setMission, setDecider: vi.fn(), setVoiceRisk: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />);
     return setMission;
   }
 
@@ -237,5 +237,36 @@ describe('AutonomyDialog: Aprovação por missão', () => {
     expect(screen.getByRole('dialog').textContent).toContain(MISSION_PLANNING);
     fireEvent.click(sw(), { detail: 1 });
     expect(setMission).not.toHaveBeenCalled();
+  });
+});
+
+describe('AutonomyDialog: a voz em pedido destrutivo', () => {
+  const name = 'Aceitar minha voz também em pedido destrutivo';
+  function view(autonomy: AutonomyState, trustedOnly: boolean) {
+    const setVoiceRisk = vi.fn(async () => autonomy);
+    render(<AutonomyDialog state={st(autonomy)} actions={{ set: vi.fn(), setMission: vi.fn(), setDecider: vi.fn(), setVoiceRisk }} onClose={vi.fn()} trustedOnly={trustedOnly} />);
+    return setVoiceRisk;
+  }
+
+  it('is off by default and a single mouse click turns it on; Enter and Space do not', () => {
+    const setVoiceRisk = view({ global: 'perguntar', projects: {} }, false);
+    const box = screen.getByRole('switch', { name }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box, { detail: 0 });
+    expect(setVoiceRisk).not.toHaveBeenCalled();
+    fireEvent.click(box, { detail: 1 });
+    expect(setVoiceRisk).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('a synthetic click never turns it on', () => {
+    const setVoiceRisk = view({ global: 'perguntar', projects: {} }, true);
+    fireEvent.click(screen.getByRole('switch', { name }), { detail: 1 });
+    expect(setVoiceRisk).not.toHaveBeenCalled();
+  });
+
+  it('turning it off is free', () => {
+    const setVoiceRisk = view({ global: 'perguntar', projects: {}, voiceRisk: true }, true);
+    fireEvent.click(screen.getByRole('switch', { name }), { detail: 0 });
+    expect(setVoiceRisk).toHaveBeenCalledExactlyOnceWith(false);
   });
 });

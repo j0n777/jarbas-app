@@ -30,7 +30,7 @@ const uiState = (routines: RoutinesState | undefined): UiState => ({ ...initialS
 
 // null = no routines_state yet (undefined would take the default list)
 function mount(routines: RoutinesState | null = { routines: samples }) {
-  const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn() } satisfies RoutineActions;
+  const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn(), search: vi.fn<RoutineActions['search']>(async () => ({ status: 'closed', tracks: [] })) } satisfies RoutineActions;
   const onClose = vi.fn();
   const r = render(<RoutinesDialog state={uiState(routines ?? undefined)} actions={actions} onClose={onClose} trustedOnly={false} />);
   const push = (n: RoutinesState) => r.rerender(<RoutinesDialog state={uiState(n)} actions={actions} onClose={onClose} trustedOnly={false} />);
@@ -291,7 +291,7 @@ describe('RoutinesDialog (spec §7)', () => {
   it('main\'s answer frees the dialog in the very render that shows it: an Escape right after routines_state closes (fix wave 1: the hold used to end one passive effect later, so an Escape in between was swallowed)', () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
-    const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn() } satisfies RoutineActions;
+    const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn(), search: vi.fn<RoutineActions['search']>(async () => ({ status: 'closed', tracks: [] })) } satisfies RoutineActions;
     const onClose = vi.fn();
     const view = (routines: RoutinesState) => <RoutinesDialog state={uiState(routines)} actions={actions} onClose={onClose} />;
     act(() => root.render(view({ routines: samples })));
@@ -320,7 +320,7 @@ const skillView = (nome: string, patch: Partial<SkillView> = {}): SkillView => (
 
 describe('RoutinesDialog: the "Rodar skill" action (Front 4)', () => {
   function mountSkills(routines: RoutinesState, skills: SkillView[]) {
-    const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn() } satisfies RoutineActions;
+    const actions = { set: vi.fn(), delete: vi.fn(), run: vi.fn(), stop: vi.fn(), search: vi.fn<RoutineActions['search']>(async () => ({ status: 'closed', tracks: [] })) } satisfies RoutineActions;
     render(<RoutinesDialog state={{ ...uiState(routines), skills }} actions={actions} onClose={vi.fn()} />);
     return actions;
   }
@@ -686,5 +686,74 @@ describe('RoutinesDialog: refused while a backup is being restored', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ligada: Três palmas' }));
     t.refuse();
     expect(screen.getByRole('alert').textContent).toBe(RESTORING_PROBLEM);
+  });
+});
+
+describe('ready routines and the music picker', () => {
+  const edit = () => {
+    const t = mount({ routines: [{ id: 'm', name: 'Música', enabled: false, trigger: { kind: 'start' }, actions: [{ kind: 'music', track: '08mG3Y1vljYA6bvDt4Wqkj', seconds: 10 }] }] });
+    fireEvent.click(btn('Editar: Música'));
+    return t;
+  };
+  const saved = (t: ReturnType<typeof mount>) => (t.actions.set.mock.calls.at(-1)![0] as Routine).actions[0];
+
+  it('offers the three, adds one switched off and opens it in the editor once main lists it', () => {
+    const t = mount({ routines: [samples[1]!] });
+    for (const name of ['Bom dia', 'Boa tarde', 'Boa noite']) expect(btn(`Adicionar: ${name}`)).toBeTruthy();
+    fireEvent.click(btn('Adicionar: Boa noite'));
+    const sent = t.actions.set.mock.calls[0]![0] as Routine;
+    expect(sent).toMatchObject({ id: 'rotina-boa-noite', enabled: false, trigger: { kind: 'phrase', text: 'boa noite' } });
+    t.push({ routines: [samples[1]!, sent] });
+    expect((field('Nome') as HTMLInputElement).value).toBe('Boa noite');
+    expect(screen.getByRole('status').textContent).toContain('criada, desligada');
+  });
+
+  it('a phrase the user already has is said on the card; nothing is sent and theirs is untouched', () => {
+    const t = mount();
+    expect(screen.getByRole('region', { name: 'Rotinas prontas' }).textContent).toContain('A sua rotina “Bom dia, Jarbas” já usa essa frase');
+    fireEvent.click(btn('Adicionar: Bom dia'));
+    expect(t.actions.set).not.toHaveBeenCalled();
+    fireEvent.click(btn('Salvar'));
+    expect(screen.getByRole('alert').textContent).toBe(ROUTINE_PROBLEM_LABEL.phrase_duplicate);
+    set('Frase', 'meu bom dia');
+    fireEvent.click(btn('Salvar'));
+    expect(t.actions.set.mock.calls[0]![0]).toMatchObject({ id: 'rotina-bom-dia', trigger: { text: 'meu bom dia' } });
+    expect(t.actions.delete).not.toHaveBeenCalled();
+  });
+
+  it('one already in the list is edited, never replaced', () => {
+    mount({ routines: [{ ...samples[1]!, id: 'rotina-boa-tarde', name: 'Minha tarde', trigger: { kind: 'start' } }] });
+    expect(screen.queryByRole('button', { name: 'Adicionar: Boa tarde' })).toBeNull();
+    fireEvent.click(btn('Editar a pronta: Boa tarde'));
+    expect((field('Nome') as HTMLInputElement).value).toBe('Minha tarde');
+  });
+
+  it('picks from the list', () => {
+    const t = edit();
+    set('Música da lista da ação 1', '4LhxdvP3lfgH3ciOyO1BX1');
+    expect(screen.getByText('Música escolhida: Aquarela (Toquinho)')).toBeTruthy();
+    fireEvent.click(btn('Salvar'));
+    expect(saved(t)).toMatchObject({ track: '4LhxdvP3lfgH3ciOyO1BX1' });
+  });
+
+  it('searches by name and keeps the chosen id', async () => {
+    const t = edit();
+    t.actions.search.mockResolvedValueOnce({ status: 'ok', tracks: [{ track: '5JP9AC0yt5Q2wtWjY9Atv9', title: 'Aquarela', artist: 'Toquinho, Carlinhos Brown' }] });
+    set('Nome da música da ação 1', 'aquarela');
+    await act(async () => void fireEvent.click(btn('Buscar no Spotify da ação 1')));
+    expect(t.actions.search).toHaveBeenCalledWith('aquarela');
+    fireEvent.click(btn('Aquarela (Toquinho, Carlinhos Brown)'));
+    fireEvent.click(btn('Salvar'));
+    expect(saved(t)).toMatchObject({ track: '5JP9AC0yt5Q2wtWjY9Atv9' });
+  });
+
+  it('says plainly when Spotify is closed, and the list and the link keep working', async () => {
+    const t = edit();
+    set('Nome da música da ação 1', 'x');
+    await act(async () => void fireEvent.click(btn('Buscar no Spotify da ação 1')));
+    expect(screen.getByRole('status').textContent).toContain('O Spotify está fechado');
+    set('Link do Spotify da ação 1', 'https://open.spotify.com/intl-pt/track/2UsFMuIbk6vnb12qj571jO?si=1');
+    fireEvent.click(btn('Salvar'));
+    expect(saved(t)).toMatchObject({ track: '2UsFMuIbk6vnb12qj571jO' });
   });
 });

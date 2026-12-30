@@ -70,6 +70,7 @@ function setup(prefs: Record<string, unknown> = {}, loadModels?: VoiceServiceOpt
       sayVoice: async () => null,
       listSessions: async () => [],
       brainStop: async () => {},
+      answerCard: async () => null,
       voiceEvent: async (event, detail) => void events.push({ event, detail }),
       send: (m) => (toRenderer.push(m), true),
     },
@@ -173,7 +174,7 @@ describe('VoiceService + the voice assistant (Plan 3B.1)', () => {
     fs.rmSync(t.prefsFile);
     fs.mkdirSync(t.prefsFile);
     t.svc.onRenderer({ type: 'voice_setup', action: 'use_default_model' });
-    await vi.waitFor(() => expect(t.logs).toContain('voice: setup action failed'));
+    await vi.waitFor(() => expect(t.logs).toContain('voice: setup action failed'), { timeout: 4000 }); // a busy file is tried again for about 1 s
     expect(t.svc.state.setup).toMatchObject({ modelKind: 'user', savedUserModel: false });
     // positive control: writable again → the change lands
     fs.rmSync(t.prefsFile, { recursive: true });

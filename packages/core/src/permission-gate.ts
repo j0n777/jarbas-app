@@ -109,6 +109,21 @@ function isExecControlPath(p: string): boolean {
   return EXEC_CONTROL_FILES.has(path.basename(p).toLowerCase());
 }
 
+/**
+ * Agent or automation configuration, or a secret: a file whose change can widen what an agent may do. Judged by the
+ * text of the path alone (either slash, any case, Windows trailing dots and streams ignored).
+ */
+export function isGuardedPath(p: string): boolean {
+  const segs = p
+    .split(/[\\/]+/)
+    .map((s) => s.replace(/^[A-Za-z]:$/, '').split(':')[0]!.replace(/[. ]+$/, '').toLowerCase())
+    .filter((s) => s !== '');
+  const base = segs.at(-1);
+  if (base === undefined) return false;
+  if (segs.some((s) => AGENT_CONFIG_DIRS.has(s) || EXEC_CONTROL_DIRS.has(s) || SECRET_DIRS.has(s) || s === '.github')) return true;
+  return AGENT_CONFIG_FILES.has(base) || EXEC_CONTROL_FILES.has(base) || SECRET_FILES.some((re) => re.test(base));
+}
+
 /** True for absolute, drive-relative (`C:x`) or home-relative paths and anything with a `..` segment. */
 function escapesProject(p: string): boolean {
   if (path.isAbsolute(p) || /^[A-Za-z]:/.test(p) || p.startsWith('~')) return true;

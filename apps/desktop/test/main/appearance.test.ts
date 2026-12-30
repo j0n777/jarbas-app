@@ -15,10 +15,10 @@ describe('AppearanceStore (<userData>/appearance.json, Plan 3E: mode)', () => {
     const file = tmpFile();
     const s = new AppearanceStore(file, () => {});
     expect(await s.load()).toEqual(DEFAULT_APPEARANCE);
-    expect(DEFAULT_APPEARANCE).toEqual({ mode: 'canvas', closeToTray: true, trayNoticed: false, effects3d: 'ligado' });
+    expect(DEFAULT_APPEARANCE).toEqual({ mode: 'canvas', closeToTray: true, trayNoticed: false, effects3d: 'ligado', islandOnMinimize: true });
     await s.save({ mode: 'system' });
-    expect(await new AppearanceStore(file, () => {}).load()).toEqual({ mode: 'system', closeToTray: true, trayNoticed: false, effects3d: 'ligado' });
-    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ mode: 'system', closeToTray: true, trayNoticed: false, effects3d: 'ligado' });
+    expect(await new AppearanceStore(file, () => {}).load()).toEqual({ mode: 'system', closeToTray: true, trayNoticed: false, effects3d: 'ligado', islandOnMinimize: true });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ mode: 'system', closeToTray: true, trayNoticed: false, effects3d: 'ligado', islandOnMinimize: true });
     expect(fs.readdirSync(path.dirname(file))).toEqual(['appearance.json']);
   });
 
@@ -26,9 +26,9 @@ describe('AppearanceStore (<userData>/appearance.json, Plan 3E: mode)', () => {
     const file = tmpFile();
     const s = new AppearanceStore(file, () => {});
     fs.writeFileSync(file, '{"mode":"system"}');
-    expect(await s.load()).toEqual({ mode: 'system', closeToTray: true, trayNoticed: false, effects3d: 'ligado' });
-    await s.save({ mode: 'canvas', closeToTray: false, trayNoticed: true, effects3d: 'ligado' });
-    expect(await new AppearanceStore(file, () => {}).load()).toEqual({ mode: 'canvas', closeToTray: false, trayNoticed: true, effects3d: 'ligado' });
+    expect(await s.load()).toEqual({ mode: 'system', closeToTray: true, trayNoticed: false, effects3d: 'ligado', islandOnMinimize: true });
+    await s.save({ mode: 'canvas', closeToTray: false, trayNoticed: true, effects3d: 'ligado', islandOnMinimize: true });
+    expect(await new AppearanceStore(file, () => {}).load()).toEqual({ mode: 'canvas', closeToTray: false, trayNoticed: true, effects3d: 'ligado', islandOnMinimize: true });
     fs.writeFileSync(file, '{"mode":"canvas","closeToTray":"yes"}');
     expect(await s.load()).toEqual(DEFAULT_APPEARANCE);
   });
@@ -163,9 +163,9 @@ describe('renderer appearance (mode)', () => {
     const a = createAppearance(api);
     const seen = vi.fn();
     a.subscribe(seen);
-    expect(a.getState()).toEqual({ mode: 'canvas', closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado' });
+    expect(a.getState()).toEqual({ mode: 'canvas', closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado', islandOnMinimize: true });
     listener?.({ type: 'appearance', mode: 'system' });
-    expect(a.getState()).toEqual({ mode: 'system', closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado' });
+    expect(a.getState()).toEqual({ mode: 'system', closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado', islandOnMinimize: true });
     listener?.({ type: 'conn', state: 'open' });
     expect(seen).toHaveBeenCalledTimes(1);
     a.setMode('system');

@@ -21,6 +21,7 @@ import {
   type GgmlModel,
   SpeechQueue,
   type SpeechSource,
+  type SpokenCardAnswer,
   type Synth,
   type VoiceItemSpec,
   VoiceController,
@@ -68,6 +69,8 @@ export interface AudioWindowLike {
 /** The parts of the Bridge the voice uses: main's own control client and the renderer channel. */
 export interface VoiceBridge {
   sayVoice(text: string, opts?: { followUp?: boolean }): Promise<BrainSayResult>;
+  /** A spoken answer to a permission card (voice_card_answer). */
+  answerCard(answer: SpokenCardAnswer): Promise<BrainSayResult>;
   /** The daemon's sessions (control connection): their titles name the sessions in request phrases. */
   listSessions(): Promise<readonly { id: string; title: string }[]>;
   brainStop(): Promise<void>;
@@ -97,6 +100,8 @@ export interface VoiceServiceOptions {
   fetch: FetchLike;
   /** The main window to the front and focused (spec §2 step 4). */
   focusMain(): void;
+  /** The spoken island commands: put the windows away (`true`) or bring them back. */
+  island?(collapse: boolean): void;
   log: Log;
   clock?: Clock;
   /**
@@ -224,6 +229,8 @@ export class VoiceService {
   #playEndsAt = 0;
   #playTimer: (() => void) | undefined;
   #speaking = false;
+  /** Chunks of speech handed to the player: how a sentence that produced no audio is told apart. */
+  #played = 0;
   #devices: VoiceState['devices'] = { inputs: [], outputs: [] };
   #windowOpen = false;
   readonly #problems = new Map<ProblemKey, string>();
@@ -343,6 +350,7 @@ export class VoiceService {
       },
       onCrash: () => {
         this.#piperDown = true;
+        this.#controller.speechFailed();
         this.#auditEngine('piper', 'crash');
         this.#problem('piper', 'o motor de fala parou; reiniciando');
       },
@@ -400,11 +408,16 @@ export class VoiceService {
         },
         send: (text, _signal, info) => this.#send(text, info?.followUp === true),
         speak: (text, source) => this.#speak(text, source),
+        answerCard: async (answer) => {
+          const notice = (await this.#o.bridge.answerCard(answer))?.notice;
+          return notice !== undefined ? { notice: safeCut(notice, 500) } : undefined;
+        },
         stopSpeaking: () => this.#stopSpeaking(),
         onUserStop: () => this.#o.routines?.stop?.(),
         brainStop: () => this.#o.bridge.brainStop(),
         playSound: () => this.#o.audio.send({ type: 'chime' }),
         focusWindow: () => this.#o.focusMain(),
+        island: (collapse) => this.#o.island?.(collapse),
         // Deliberately a no-op: the hidden window's own player drives the clap detector's playback gate (and its echo
         // tail) from what it actually plays, which is more exact than main's view; the controller's call stays for
         // engines without that player (tests, other hosts).
@@ -796,6 +809,16 @@ export class VoiceService {
         this.#requestNumbers.set(msg.request.id, msg.request.number);
         this.#controller.request(msg.request, msg.request.sessionId ? this.#titles.get(msg.request.sessionId) : undefined);
         return;
+      case 'permission_card': {
+        const c = msg.card;
+        const title = this.#titles.get(c.sessionId) ?? c.title;
+        // without the daemon's spoken words (an older daemon) the card stays click only
+        if (c.spoken) this.#controller.cardOpened({ id: c.id, number: c.number, spoken: c.spoken, ...(title !== undefined ? { title } : {}) });
+        return;
+      }
+      case 'permission_card_resolved':
+        this.#controller.cardClosed(msg.requestId);
+        return;
       case 'brain_request_resolved': {
         const n = this.#requestNumbers.get(msg.requestId);
         this.#requestNumbers.delete(msg.requestId);
@@ -810,7 +833,9 @@ export class VoiceService {
 
   /** The control connection closed: no wait can be reported as ended any more. */
   onDaemonDisconnected(): void {
-    if (!this.#closed) this.#controller.waitsCleared();
+    if (this.#closed) return;
+    this.#controller.waitsCleared();
+    this.#controller.cardsCleared();
   }
 
   /** The hidden window died (renderer gone / main-frame load failure): reopened with backoff (spec §7). */
@@ -1439,6 +1464,23 @@ export class VoiceService {
    * or fails to take the sentence, Piper speaks it instead: the voice never goes silent for lack of Kokoro.
    */
   readonly #synth: Synth = async (sentence, signal) => {
+    // a sentence cut, failed or silent was not heard: the controller must not take a card line as said. The cut is told
+    // as it happens, never after: by then another line may be waiting.
+    const cut = (): void => this.#controller.speechFailed();
+    signal.addEventListener('abort', cut, { once: true });
+    const before = this.#played;
+    try {
+      await this.#say(sentence, signal);
+    } catch (e) {
+      if (!signal.aborted) this.#controller.speechFailed();
+      throw e;
+    } finally {
+      signal.removeEventListener('abort', cut);
+    }
+    if (!signal.aborted && this.#played === before) this.#controller.speechFailed();
+  };
+
+  readonly #say: Synth = async (sentence, signal) => {
     if (this.#useKokoro() && (await this.#startKokoro())) {
       try {
         return await this.#kokoro.synth(sentence, signal);
@@ -1471,6 +1513,7 @@ export class VoiceService {
   #play(pcm: Int16Array, sampleRate: number): void {
     if (this.#closed || !this.#windowOpen) return;
     this.#noteFirstAudio();
+    this.#played++;
     const MAX = 48_000 * 20;
     const robot = this.#settings.speechRobot ?? 0;
     for (let i = 0; i < pcm.length; i += MAX) this.#o.audio.send({ type: 'play', pcm: pcm.subarray(i, i + MAX), sampleRate, ...(robot > 0 ? { robot } : {}) });

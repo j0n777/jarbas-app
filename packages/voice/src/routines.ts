@@ -45,15 +45,28 @@ export interface RoutineLike {
   actions?: readonly { kind: string; text?: string }[];
 }
 
-/** The id of the first enabled phrase routine equal (after folding) to the transcript; never a prefix match. */
+/**
+ * A folded phrase without the assistant's name at either end ("jarbas bom dia", "ei jarbas bom dia" and "bom dia jarbas" are "bom dia"):
+ * what two phrases are compared by. A phrase that is only the name stays as it is.
+ */
+export function phraseKey(folded: string): string {
+  const words = folded.split(' ');
+  if (words.length > 2 && (words[0] === 'ei' || words[0] === 'oi') && words[1] === 'jarbas') words.splice(0, 2);
+  else if (words.length > 1 && words[0] === 'jarbas') words.shift();
+  if (words.length > 1 && words[words.length - 1] === 'jarbas') words.pop();
+  return words.join(' ');
+}
+
+/**
+ * The id of the first enabled phrase routine equal (after folding) to the transcript, else equal once the assistant's name is left out
+ * of both; always the whole utterance, never a part of it.
+ */
 export function matchPhrase(text: string, routines: readonly RoutineLike[]): string | undefined {
   const heard = foldPhrase(text);
   if (heard.length === 0) return undefined;
-  for (const r of routines) {
-    if (!r.enabled || r.trigger.kind !== 'phrase' || typeof r.trigger.text !== 'string') continue;
-    if (foldPhrase(r.trigger.text) === heard) return r.id;
-  }
-  return undefined;
+  const phrases = routines.flatMap((r) => (r.enabled && r.trigger.kind === 'phrase' && typeof r.trigger.text === 'string' ? [{ id: r.id, folded: foldPhrase(r.trigger.text) }] : []));
+  const key = phraseKey(heard);
+  return (phrases.find((p) => p.folded === heard) ?? phrases.find((p) => phraseKey(p.folded) === key))?.id;
 }
 
 /**
@@ -141,9 +154,10 @@ export function isConfirmLike(text: string): boolean {
  * The list limits of spec §2, over the whole list (disabled routines included): at most 20, unique ids, phrases with
  * 1–5 words after folding, unique after folding and never a reserved one (a local command or a confirmation), at most
  * one claps3 and one start trigger. The first routine keeps its phrase/trigger; the later duplicate is reported.
+ * Phrases are compared without the assistant's name (phraseKey).
  * A `brain_say` action whose text reads as a confirmation (isConfirmLike) is brain_say_reserved (once per routine).
  */
-export function routineProblems(routines: readonly RoutineLike[]): RoutineProblem[] {
+export function routineProblems(routines: readonly RoutineLike[], o: { exactPhrases?: boolean } = {}): RoutineProblem[] {
   const out: RoutineProblem[] = [];
   if (routines.length > ROUTINES_LIMIT) out.push({ code: 'too_many' });
   const ids = new Set<string>();
@@ -159,9 +173,13 @@ export function routineProblems(routines: readonly RoutineLike[]): RoutineProble
       const words = f.length === 0 ? [] : f.split(' ');
       if (words.length === 0) out.push({ code: 'phrase_empty', id: r.id });
       else if (words.length > ROUTINE_PHRASE_WORDS) out.push({ code: 'phrase_words', id: r.id });
-      else if (isReserved(words)) out.push({ code: 'phrase_reserved', id: r.id });
-      else if (phrases.has(f)) out.push({ code: 'phrase_duplicate', id: r.id });
-      else phrases.add(f);
+      else {
+        // `exactPhrases`: the rule a file already on disk was saved under (the name counted); loading never gets stricter
+        const key = o.exactPhrases ? f : phraseKey(f);
+        if (isReserved(words) || isReserved(key.split(' '))) out.push({ code: 'phrase_reserved', id: r.id });
+        else if (phrases.has(key)) out.push({ code: 'phrase_duplicate', id: r.id });
+        else phrases.add(key);
+      }
     } else if (t.kind === 'claps3') {
       if (claps3) out.push({ code: 'claps3_duplicate', id: r.id });
       claps3 = true;

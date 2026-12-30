@@ -36,7 +36,8 @@ O indicador de microfone na ilha (ou no dock do modo sistema) mostra: desligado,
 - Pedido na mesma respiração ("Jarbas, que horas são?" sem pausa): vale só até 12 palavras e 6 segundos. Fala mais longa depois de "Jarbas" (uma frase de vídeo, de TV ou de outras pessoas) não vira comando: o Jarbas abre uma escuta normal e você precisa fazer a pausa e pedir.
 - Comandos locais, atendidos pelo app sem passar pelo cérebro, aceitos sozinhos ou depois de "Jarbas" ou "ei Jarbas": "parar", "para", "pare", "stop", "chega" ou "silêncio" interrompem a fala; "cancela", "cancelar", "esquece", "para tudo" ou "pode parar" interrompem a fala e param o cérebro; "repete" fala a última resposta de novo. Só valem quando a frase inteira é o comando: "Jarbas, para" para, mas "para o servidor" é conversa e vai ao cérebro. Com o Jarbas falando, "Jarbas, para" dito mais alto que a voz dele também o interrompe.
 - Música e volume ("pausa a música", "próxima", "aumenta o volume", "abre o Spotify e procura…") têm página própria: midia.
-- "confirmo N" e "recuso N" respondem a pedidos comuns (página confirmacoes). Pela voz nunca se libera um pedido destrutivo nem se muda a autonomia.
+- "confirmo N" e "recuso N" respondem a pedidos comuns (página confirmacoes). Pela voz nunca se muda a autonomia.
+- Quando uma sessão pede uma permissão que sobra para você, o Jarbas avisa qual sessão pediu o quê e você responde "sim" ou "não" na escuta seguinte (página permissoes). Destrutivo só pela voz se você ligar a chave em Autonomia.
 - Não existe comando de voz para ligar ou desligar a própria voz; isso é no diálogo (ou numa rotina).
 
 ## Como usar pela interface
@@ -58,7 +59,7 @@ O assistente "Configurar a voz" (os passos 3 e 4 são avançados e opcionais) of
 
 O Kokoro usa o sherpa-onnx v1.13.8, que traz o espeak-ng (GPL) por dentro; por isso ele é baixado só no seu clique e não vai no instalador (veja a pesquisa de 27/11/2026 antes de distribuir o app publicamente).
 
-A voz fica restrita: não muda autonomia, não registra projeto nem regra, não faz pareamento e não responde propostas de memória. Pedidos destrutivos exigem o clique no botão do cartão (nem voz nem texto digitado). Pode haver "transcrição em CPU" quando a placa de vídeo não é usada, o que é mais lento. A transcrição só funciona se os motores estiverem baixados e conferidos. O macOS ainda não foi validado e lá o motor de transcrição aparece como indisponível.
+A voz fica restrita: não muda autonomia, não registra projeto nem regra, não faz pareamento e não responde propostas de memória. Pedidos destrutivos exigem o clique no botão do cartão (nem voz nem texto digitado); a única exceção é a permissão de uma sessão quando você liga "Aceitar minha voz também em pedido destrutivo" (página permissoes). Pode haver "transcrição em CPU" quando a placa de vídeo não é usada, o que é mais lento. A transcrição só funciona se os motores estiverem baixados e conferidos. O macOS ainda não foi validado e lá o motor de transcrição aparece como indisponível.
 
 ## Perguntas frequentes
 

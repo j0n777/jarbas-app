@@ -1,0 +1,11 @@
+{
+  "top_hit": { "uri": "spotify:track:4LhxdvP3lfgH3ciOyO1BX1", "name": "Aquarela", "artists": [{ "name": "Toquinho" }] },
+  "tracks": [
+    { "uri": "spotify:track:4LhxdvP3lfgH3ciOyO1BX1", "name": "Aquarela", "artists": [{ "name": "Toquinho" }] },
+    { "uri": "spotify:track:5JP9AC0yt5Q2wtWjY9Atv9", "name": "Aquarela", "artists": [{ "name": "Toquinho" }, { "name": "Carlinhos Brown" }] },
+    { "uri": "spotify:album:4LhxdvP3lfgH3ciOyO1BX1", "name": "um álbum" },
+    { "uri": "spotify:track:nope", "name": "id curto" },
+    { "uri": "spotify:track:2UsFMuIbk6vnb12qj571jO", "name": "Aqua\u202erela\n  (ao vivo)", "artist": "Toquinho" },
+    { "uri": "spotify:track:4rq3CoA3hrw3LjgtItwSu5", "name": "" }
+  ]
+}

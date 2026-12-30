@@ -33,7 +33,8 @@ import { CSP, appIconPath, daemonReadyTimeoutMs, daemonSpawnSpec, findRepoRoot, 
 import { LayoutStore, type Log } from './layout-store';
 import { McpSecretVault } from './mcp-vault';
 import { createNotifier } from './notifier';
-import { AppTray, HUD_SHORTCUT, MENU_SHORTCUT, TRAY_NOTICE, closeToTray } from './tray';
+import { IslandStore } from './island-store';
+import { AppTray, HUD_SHORTCUT, ISLAND_SHORTCUT, MENU_SHORTCUT, TRAY_NOTICE, closeToTray } from './tray';
 import { HudPrefsStore } from './hud/store';
 import { LocalModelController } from './local-model/controller';
 import { isFakeLocalModelAllowed, loadFakeLocalModel } from './local-model/fake-gate';
@@ -44,7 +45,7 @@ import { readWorldFeed } from './world/feed';
 import { WorldFeedService } from './world/service';
 import { readNews } from './routines/news';
 import { RoutineService } from './routines/routine-service';
-import { SpotifyPlayer, fakeRoutineWorld } from './routines/spotify';
+import { SpotifyPlayer, fakeRoutineWorld, fakeSpotifySearch } from './routines/spotify';
 import { type DaemonInfo, DaemonSupervisor } from './supervisor';
 import { cameraConfirmDetail, lookConfirmDetail } from './vision/texts';
 import { VisionService } from './vision/vision-service';
@@ -80,6 +81,7 @@ const PAGE_URLS = {
   aura: pageUrl('aura.html'),
   dialogs: pageUrl('dialogs.html'),
   hud: pageUrl('hud.html'),
+  island: pageUrl('island.html'),
   session: (id: string) => `${pageUrl('session.html')}?id=${encodeURIComponent(id)}`,
 };
 /** The aura's read-only preload (Plan 3E). */
@@ -157,7 +159,7 @@ const primary = app.requestSingleInstanceLock();
 if (!primary) app.exit(0);
 // a failed mode switch may have left no window: the saved mode's windows are opened again instead
 app.on('second-instance', () => {
-  if (!modes?.ensureWindows()) windows?.focusMain();
+  if (!modes?.ensureWindows()) windows?.restore({ open: true });
 });
 
 // Every web contents (including any the page might try to create) is locked down.
@@ -356,7 +358,7 @@ let tray: AppTray | undefined;
 let modeAudit: ModeAudit | undefined;
 
 function emitAppearance(): void {
-  emit({ type: 'appearance', mode: modes?.mode ?? appearance.mode, closeToTray: appearance.closeToTray, pcEngine, effects3d: appearance.effects3d });
+  emit({ type: 'appearance', mode: modes?.mode ?? appearance.mode, closeToTray: appearance.closeToTray, pcEngine, effects3d: appearance.effects3d, islandOnMinimize: appearance.islandOnMinimize });
   tray?.refresh();
 }
 
@@ -399,6 +401,13 @@ function onAppearance(m: AppearanceRendererMessage): void {
     });
     return;
   }
+  if (m.type === 'island_on_minimize_set') {
+    void saveAppearance({ islandOnMinimize: m.on }).then(emitAppearance, (err) => {
+      log('appearance: island-on-minimize save failed', { error: err instanceof Error ? err.name : 'unknown' });
+      emitAppearance();
+    });
+    return;
+  }
   if (m.type === 'close_to_tray_set') {
     void saveAppearance({ closeToTray: m.on }).then(emitAppearance, (err) => {
       log('appearance: close-to-tray save failed', { error: err instanceof Error ? err.name : 'unknown' });
@@ -412,7 +421,7 @@ function onAppearance(m: AppearanceRendererMessage): void {
 
 /** The Menu's global shortcut: brings the main window up and asks its island/dock to open the Menu. */
 function openMenuFromShortcut(): void {
-  windows?.focusMain();
+  windows?.restore({ open: true });
   windows?.emit({ type: 'open_menu' });
 }
 
@@ -445,11 +454,12 @@ function createTray(repoRoot: string): AppTray {
         destroy: () => t.destroy(),
       };
     },
-    state: () => ({ mode: modes?.mode ?? appearance.mode, voiceOn: voice?.state.enabled ?? false, muted: voice?.state.muted ?? false, cameraOn: vision?.optIn ?? false }),
+    state: () => ({ mode: modes?.mode ?? appearance.mode, voiceOn: voice?.state.enabled ?? false, muted: voice?.state.muted ?? false, cameraOn: vision?.optIn ?? false, collapsed: windows?.collapsed ?? false }),
     actions: {
       open: () => {
-        if (!modes?.ensureWindows()) windows?.focusMain();
+        if (!modes?.ensureWindows()) windows?.restore({ open: true });
       },
+      collapse: () => windows?.collapse(),
       toggleMute: (muted) => void voice?.setVoice({ muted }),
       setMode: (mode) => void modes?.request(mode),
       quit: () => app.quit(),
@@ -478,14 +488,23 @@ async function main(): Promise<void> {
   pcHelper = ph;
   // its bar: the dock shows it in system mode; in canvas mode a small always-on-top window does (never focused)
   pcBar = new PcBarWindow({ url: pageUrl('pcbar.html'), preload: pcbarPreloadPath, devTools: !app.isPackaged, log, onDecide: (id, click) => pc?.decide(id, click), onStop: () => pc?.parar() });
+  let pcState: Parameters<PcBarWindow['update']>[0] = { busy: false };
+  const showPcState = (): void => {
+    // the dock shows it in system mode; while the dock is away (canvas mode, island mode) the small bar window does
+    if (windows?.mode === 'system' && !windows.collapsed) {
+      pcBar?.update({ busy: false });
+      void windows.emit({ type: 'pc_state', ...pcState });
+    } else {
+      pcBar?.update(pcState);
+      if (windows?.mode === 'system') void windows.emit({ type: 'pc_state', busy: false });
+    }
+  };
   const pcc = new PcController({
     helper: ph,
     ui: {
       state: (s) => {
-        if (windows?.mode === 'system') {
-          pcBar?.update({ busy: false });
-          void windows.emit({ type: 'pc_state', ...s });
-        } else pcBar?.update(s);
+        pcState = s;
+        showPcState();
       },
     },
     log,
@@ -529,6 +548,7 @@ async function main(): Promise<void> {
     { isAvailable: () => safeStorage.isEncryptionAvailable(), encrypt: (t) => safeStorage.encryptString(t), decrypt: (b) => safeStorage.decryptString(b) },
     log,
   );
+  let searchSpotify: (m: { id: string; query: string }) => Promise<void> = async () => {};
   bridge = new Bridge({
     emit,
     layout,
@@ -616,6 +636,7 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     onVisionLook: (m) => vision?.onRendererLook(m),
     // Plan 3R: the "Rotinas" dialog's messages go to main's RoutineService (never to the daemon)
     onRoutines: (m) => routines?.onRenderer(m),
+    onSpotifySearch: (m) => void searchSpotify(m),
     routineCatalog: () => routines?.catalog() ?? [],
     fireRoutine: (id) => routines?.fireByRouter(id) ?? false,
     // Plan 3S-1: the "Backup" dialog's messages go to main's BackupService (never to the daemon)
@@ -705,6 +726,8 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     // and the downloader checks every hop itself (3B.2)
     fetch: nodeFetch,
     focusMain: () => windows?.focusMain(),
+    // the spoken "recolhe" / "abre o Jarbas"
+    island: (collapse) => (collapse ? windows?.collapse() : windows?.restore({ open: true })),
     // Plan 3R: a final transcript as a routine phrase; three claps as a routine; the start trigger waits for the state
     routines: {
       phrase: (text) => routines?.phrase(text) ?? false,
@@ -782,6 +805,18 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     log,
   });
   const rs = routines;
+  // "Buscar pelo nome": one search at a time; the text is never logged or audited
+  let searching = false;
+  searchSpotify = async ({ id, query }) => {
+    if (searching) return void b.send({ type: 'spotify_results', id, result: { status: 'failed', tracks: [] } });
+    searching = true;
+    try {
+      const result = await (fakeVoice ? fakeSpotifySearch() : music.search(query));
+      b.send({ type: 'spotify_results', id, result });
+    } finally {
+      searching = false;
+    }
+  };
   // Camera vision (opt-in, off by default; local only): the hidden window, the models downloaded after the user's click, and the
   // gestures mapped onto the voice (calar / ouvir) and the spoken `confirmo N`; presence feeds the `chegada` routine trigger.
   visionWin = new VisionWindow({ preload: visionPreloadPath, html: visionHtml, rendererDir, packaged: app.isPackaged, optIn: () => vision?.optIn ?? false, log, onGone: () => vision?.onWindowGone() });
@@ -961,6 +996,9 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
   // "Painel (HUD)": hud.json (on/off and the display), and the CPU/memory service that runs only while the HUD is on screen
   const hudStore = new HudPrefsStore(path.join(app.getPath('userData'), 'hud.json'), log);
   const hudPrefs = await hudStore.load();
+  // where the island was left on each display
+  const islandStore = new IslandStore(path.join(app.getPath('userData'), 'island.json'), log);
+  const islandCenters = await islandStore.load();
   const hudStats = new HudStatsService({ os, gpu: nvidiaGpuUtil(runWithTimeout), push: (stats) => void windows?.emit({ type: 'hud_stats', stats }) });
   // "Mundo agora": fetched from endtimes.live only while the HUD is on screen
   const worldFeed = new WorldFeedService({ read: (signal) => readWorldFeed((url, init) => fetch(url, init), signal), push: (world) => void windows?.emit({ type: 'hud_world', world }) });
@@ -989,6 +1027,15 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
         },
       },
       ...(hudSingle ? { displays: () => [hudScreen.getPrimaryDisplay()] } : {}),
+    },
+    island: {
+      centers: islandCenters,
+      save: (c) => void islandStore.save(c).catch((err) => log('island: save failed', { error: err instanceof Error ? err.name : 'unknown' })),
+      onMinimize: () => appearance.islandOnMinimize,
+      onChange: () => {
+        tray?.refresh();
+        showPcState();
+      },
     },
     askClose: askCloseSession,
     stopSession: (id) => b.stopSession(id),
@@ -1024,6 +1071,7 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
   tray.start();
   if (!globalShortcut.register(MENU_SHORTCUT, openMenuFromShortcut)) log('shortcut: the Menu shortcut is taken by another app');
   if (!globalShortcut.register(HUD_SHORTCUT, () => windows?.toggleHud())) log('shortcut: the HUD shortcut is taken by another app');
+  if (!globalShortcut.register(ISLAND_SHORTCUT, () => windows?.toggleIsland())) log('shortcut: the island shortcut is taken by another app');
 
   // Plan 3S-1: the backup service after the windows (a recovery held by a locked file — up to its 30 s retry budget — is never a dead app),
   // then the backup service, awaited BEFORE routines, voice and the daemon start: an interrupted restore (its marker in
@@ -1089,6 +1137,7 @@ app.on('before-quit', (e) => {
   try {
     globalShortcut.unregister(MENU_SHORTCUT);
     globalShortcut.unregister(HUD_SHORTCUT);
+    globalShortcut.unregister(ISLAND_SHORTCUT);
   } catch {
     /* not registered */
   }

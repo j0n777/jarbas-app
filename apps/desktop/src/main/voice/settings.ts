@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DEFAULT_VOICE_SETTINGS, VoiceSettings } from '@jarbas/protocol';
 import { z } from 'zod';
 import type { Log } from '../layout-store';
+import { renameOver } from '../rename-over';
 
 /** The verified user wake model (Plan 3B.1 §3): `<dataDir>/voice/wake/jarbas-user.onnx` with exactly this SHA-256. */
 export const WakeModelPin = z
@@ -79,7 +80,7 @@ export class VoicePrefsStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

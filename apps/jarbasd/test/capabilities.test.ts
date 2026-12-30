@@ -185,6 +185,8 @@ describe('capability tiers', () => {
       list_sessions: { type: 'list_sessions' },
       set_mission_approval: { type: 'set_mission_approval', projectRoot: project, enabled: true },
       set_mission_decider: { type: 'set_mission_decider', decider: null },
+      set_voice_risk: { type: 'set_voice_risk', enabled: true },
+      voice_card_answer: { type: 'voice_card_answer', number: 1, yes: true, form: 'bound' },
       spawn_session: { type: 'spawn_session', spec: { kind: 'pty', preset: 'shell', projectRoot: project, title: 't' } },
       send_input: { type: 'send_input', sessionId: 'x', text: 'hi' },
       send_keys: { type: 'send_keys', sessionId: 'x', data: 'hi' },

@@ -5,16 +5,18 @@ import type { BrowserWindowConstructorOptions } from 'electron';
 import { z } from 'zod';
 import { AppearanceMode, Effects3D } from '../shared/ipc';
 import type { Log } from './layout-store';
+import { renameOver } from './rename-over';
 
 /**
  * `<userData>/appearance.json` (Plan 3E): the mode the app runs in (changed at runtime by `mode_set`, no relaunch),
  * `closeToTray` (the canvas window's X hides it and the Jarbas keeps running; on by default) and `trayNoticed` (the
- * one-time "o Jarbas continua rodando na bandeja" notification was already shown) and `effects3d` ("Efeitos 3D": ligado, leve, desligado). Files without the last three load with their defaults.
+ * one-time "o Jarbas continua rodando na bandeja" notification was already shown) and `effects3d` ("Efeitos 3D": ligado, leve, desligado) and `islandOnMinimize` (the canvas's minimize button puts the Jarbas in island
+ * mode; on by default). Files without the last four load with their defaults.
  */
-export const AppearancePrefs = z.object({ mode: AppearanceMode, closeToTray: z.boolean().default(true), trayNoticed: z.boolean().default(false), effects3d: Effects3D.default('ligado') }).strict();
+export const AppearancePrefs = z.object({ mode: AppearanceMode, closeToTray: z.boolean().default(true), trayNoticed: z.boolean().default(false), effects3d: Effects3D.default('ligado'), islandOnMinimize: z.boolean().default(true) }).strict();
 export type AppearancePrefs = z.infer<typeof AppearancePrefs>;
 
-export const DEFAULT_APPEARANCE: AppearancePrefs = Object.freeze({ mode: 'canvas', closeToTray: true, trayNoticed: false, effects3d: 'ligado' }) as AppearancePrefs;
+export const DEFAULT_APPEARANCE: AppearancePrefs = Object.freeze({ mode: 'canvas', closeToTray: true, trayNoticed: false, effects3d: 'ligado', islandOnMinimize: true }) as AppearancePrefs;
 
 /** The file as the retired "Fundo translúcido" option wrote it: loads as the canvas mode. */
 const LegacyPrefs = z.object({ translucent: z.boolean() }).strict();
@@ -65,7 +67,7 @@ export class AppearanceStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

@@ -39,7 +39,7 @@ const natives = new WeakMap<WindowLike, BrowserWindow>();
 export const nativeOf = (w: WindowLike | undefined): BrowserWindow | undefined => (w ? natives.get(w) : undefined);
 
 /** The only kinds that are always on top (the HUD only as the single-display overlay), and their (plain topmost) level on Windows. */
-const ON_TOP_LEVEL = { dock: 'pop-up-menu', aura: 'screen-saver', hud: 'pop-up-menu' } as const;
+const ON_TOP_LEVEL = { dock: 'pop-up-menu', aura: 'screen-saver', hud: 'pop-up-menu', island: 'pop-up-menu' } as const;
 
 const toRect = (b: Electron.Rectangle): Rect => ({ x: b.x, y: b.y, w: b.width, h: b.height });
 const fromRect = (r: Rect): Electron.Rectangle => ({ x: r.x, y: r.y, width: r.w, height: r.h });
@@ -70,6 +70,26 @@ function optionsFor(spec: WindowSpec, o: ElectronFactoryOptions): BrowserWindowC
         alwaysOnTop: true,
         skipTaskbar: true,
         resizable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        title: 'Jarbas',
+        icon: o.icon,
+        show: false,
+        webPreferences: secureWebPreferences(o.preload, o.devTools),
+      };
+    case 'island':
+      // island mode's pill: transparent, above everything, not in the taskbar, shown without taking the keyboard
+      return {
+        ...size,
+        frame: false,
+        transparent: true,
+        backgroundColor: '#00000000',
+        hasShadow: false,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        resizable: false,
+        movable: false,
         minimizable: false,
         maximizable: false,
         fullscreenable: false,
@@ -151,7 +171,7 @@ export function createElectronFactory(o: ElectronFactoryOptions): (spec: WindowS
     // BEHIND the taskbar — and when the taskbar is itself not topmost (Windows drops it while a full-screen window is
     // around) the window ends up not topmost at all. pop-up-menu and screen-saver are plain topmost on Windows; the
     // manager re-asserts the dock after the auras appear so the dock stays above them.
-    const onTopLevel = spec.kind === 'dock' || spec.kind === 'aura' || (spec.kind === 'hud' && spec.hudOverlay === true) ? ON_TOP_LEVEL[spec.kind] : undefined;
+    const onTopLevel = spec.kind === 'dock' || spec.kind === 'aura' || spec.kind === 'island' || (spec.kind === 'hud' && spec.hudOverlay === true) ? ON_TOP_LEVEL[spec.kind] : undefined;
     const keepOnTop = (): void => {
       if (onTopLevel !== undefined && !w.isDestroyed()) w.setAlwaysOnTop(true, onTopLevel);
     };
@@ -160,7 +180,7 @@ export function createElectronFactory(o: ElectronFactoryOptions): (spec: WindowS
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
     // Lote F: Copiar / Colar / Selecionar tudo on fields and selected text (Electron has no default context menu)
-    if (spec.kind !== 'aura' && spec.kind !== 'dock' && spec.kind !== 'hud') installContextMenu(w.webContents, (t) => Menu.buildFromTemplate(t));
+    if (spec.kind !== 'aura' && spec.kind !== 'dock' && spec.kind !== 'hud' && spec.kind !== 'island') installContextMenu(w.webContents, (t) => Menu.buildFromTemplate(t));
     // the voice assistant lives in the canvas or the dialogs window: only their page resets close it (a session window
     // opening or reloading must not close an assistant open in the dialogs window)
     const hostsVoiceDialog = spec.kind === 'canvas' || spec.kind === 'dialogs';
@@ -191,6 +211,11 @@ export function createElectronFactory(o: ElectronFactoryOptions): (spec: WindowS
         if (spec.kind === 'dialogs') {
           o.log('renderer keeps crashing; the dialogs window stays hidden', { kind: spec.kind, reason: details.reason });
           return;
+        }
+        // the island's pill cannot show it either: it goes, and the manager brings the windows back
+        if (spec.kind === 'island') {
+          o.log('renderer keeps crashing; leaving island mode', { kind: spec.kind, reason: details.reason });
+          return w.destroy();
         }
         // the 44 px dock cannot show the error page: the app goes back to the canvas mode instead
         if (spec.kind === 'dock') {
@@ -248,7 +273,8 @@ export function createElectronFactory(o: ElectronFactoryOptions): (spec: WindowS
       isDestroyed: () => destroyed || w.isDestroyed(),
       setBounds: (r) => alive() && w.setBounds(fromRect(r)),
       getBounds: () => (alive() ? toRect(w.getBounds()) : { x: 0, y: 0, w: 0, h: 0 }),
-      setIgnoreMouseEvents: (on) => alive() && w.setIgnoreMouseEvents(on),
+      // `forward`: the page still gets the pointer's moves, so it knows when the pointer reaches the island's pill
+      setIgnoreMouseEvents: (on) => alive() && w.setIgnoreMouseEvents(on, on && spec.kind === 'island' ? { forward: true } : undefined),
       keepOnTop: () => alive() && keepOnTop(),
       flashFrame: (on) => alive() && w.flashFrame(on),
       setTitle: (t) => alive() && w.setTitle(t),

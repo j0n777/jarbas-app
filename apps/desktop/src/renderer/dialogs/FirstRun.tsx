@@ -179,7 +179,7 @@ function Done({ voiceReady, tryNow }: { voiceReady: boolean; tryNow: TryNow }) {
   );
 }
 
-const NO_ACTIONS: RoutineActions = { set: () => {}, delete: () => {}, run: () => {}, stop: () => {} };
+const NO_ACTIONS: RoutineActions = { set: () => {}, delete: () => {}, run: () => {}, stop: () => {}, search: async () => ({ status: 'failed', tracks: [] }) };
 
 /** The steps that have a view. */
 const STEP_VIEWS: Partial<Record<StepId, (p: StepProps) => ReactNode>> = {

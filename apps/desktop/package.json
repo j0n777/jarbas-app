@@ -9,6 +9,7 @@
     "dev": "electron-vite build && electron .",
     "e2e:canvas": "electron-vite build && node test/e2e/canvas-check.mjs",
     "e2e:island": "electron-vite build && node test/e2e/island-check.mjs",
+    "e2e:island-mode": "electron-vite build && node test/e2e/island-mode-check.mjs",
     "e2e:dock": "electron-vite build && node test/e2e/dock-check.mjs",
     "e2e:core3d": "electron-vite build && node test/e2e/core3d-check.mjs",
     "e2e:hud": "electron-vite build && node test/e2e/hud-check.mjs",

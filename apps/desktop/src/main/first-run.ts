@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { FirstRunState } from '@jarbas/protocol';
 import { z } from 'zod';
 import type { Log } from './layout-store';
+import { renameOver } from './rename-over';
 
 /**
  * `<userData>/first-run.json` (Item 0): whether the guided first run (Boas-vindas, Contas, Sessões, Pronto) is still to
@@ -52,7 +53,7 @@ export class FirstRunStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

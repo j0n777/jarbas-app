@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type RoutineAction, SpotifyTrackId } from '@jarbas/protocol';
+import { type RoutineAction, SPOTIFY_RESULTS_MAX, type SpotifySearchResult, SpotifyQuery, type SpotifyTrack, SpotifyTrackId } from '@jarbas/protocol';
 import type { Log } from '../layout-store';
+import { cleanText } from '../world/feed';
 
 /*
  * Modo Jarvis: plays one Spotify track for some seconds and pauses it, through `spotify_cli.exe`, the command-line tool the Spotify app
@@ -49,6 +50,51 @@ export function playingUri(json: string | undefined): string | undefined {
   }
 }
 
+const record = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
+
+/** The tracks of `search --format json`, or undefined when it is not an answer of that shape. Every text is someone else's: cleaned and capped. */
+export function parseSearch(json: string): SpotifyTrack[] | undefined {
+  let list: unknown;
+  try {
+    const d = record(JSON.parse(json));
+    list = Array.isArray(d.tracks) ? d.tracks : record(d.tracks).items;
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(list)) return undefined;
+  const out = new Map<string, SpotifyTrack>();
+  for (const raw of list) {
+    const t = record(raw);
+    const track = typeof t.uri === 'string' ? /^spotify:track:([A-Za-z0-9]{22})$/.exec(t.uri)?.[1] : undefined;
+    const title = cleanText(t.name ?? t.title, 120);
+    if (track === undefined || title === undefined || out.has(track)) continue;
+    const names = Array.isArray(t.artists) ? t.artists.map((a) => (typeof a === 'string' ? a : record(a).name)) : [t.artist];
+    const artist = cleanText(names.filter((n) => typeof n === 'string').join(', '), 120) ?? '';
+    out.set(track, { track, title, artist });
+    if (out.size >= SPOTIFY_RESULTS_MAX) break;
+  }
+  return [...out.values()];
+}
+
+/** "Buscar pelo nome": one `search` call, never `open` or `play`. The text is one argument of execFile (no shell). */
+export async function searchTracks(cli: SpotifyCli | undefined, query: string): Promise<SpotifySearchResult> {
+  const none = (status: SpotifySearchResult['status']): SpotifySearchResult => ({ status, tracks: [] });
+  const q = SpotifyQuery.safeParse(query);
+  if (!q.success) return none('failed');
+  if (!cli) return none('no_app');
+  const out = await cli(['search', q.data.trim(), '--type', 'track', '--limit', String(SPOTIFY_RESULTS_MAX), '--format', 'json']);
+  const tracks = out === undefined ? undefined : parseSearch(out);
+  if (tracks) return { status: 'ok', tracks };
+  const status = await cli(['status', '--format', 'json']);
+  let running = false;
+  try {
+    running = record(JSON.parse(status ?? '')).running === true;
+  } catch {
+    /* "not running" in words */
+  }
+  return none(running ? 'failed' : 'closed');
+}
+
 export interface SpotifyPlayerOptions {
   log: Log;
   /** Tests: the tool (default: the one Spotify installed; undefined when there is none). */
@@ -61,6 +107,10 @@ export class SpotifyPlayer {
 
   constructor(o: SpotifyPlayerOptions) {
     this.#o = o;
+  }
+
+  search(query: string): Promise<SpotifySearchResult> {
+    return searchTracks((this.#o.cli ?? realCli)(), query);
   }
 
   /** From the moment the track is asked for until it is paused. */
@@ -118,6 +168,7 @@ export class SpotifyPlayer {
 }
 
 /** TEST ONLY (the e2e's fake voice gate): no music, no browser, no network. Writes what it would have done to the log. */
+export const fakeSpotifySearch = async (): Promise<SpotifySearchResult> => ({ status: 'ok', tracks: [{ track: '4LhxdvP3lfgH3ciOyO1BX1', title: 'Aquarela', artist: 'Toquinho' }] });
 export const fakeRoutineWorld = (log: Log) => ({
   playMusic: (a: Extract<RoutineAction, { kind: 'music' }>, signal: AbortSignal): Promise<boolean> =>
     new Promise((resolve) => {

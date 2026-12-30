@@ -1,5 +1,5 @@
 /** Pure helpers of the routines in the renderer (Plan 3R): fixed PT-BR labels, ids, the island's running name. */
-import { ROUTINE_PRESET_LABEL, AUTONOMY_LABEL, JARVIS_ROUTINE, type RoutineAction, type RoutineNewsSource, type RoutineInput, type RoutineTrigger, type RoutinesState } from '@jarbas/protocol';
+import { ROUTINE_PRESET_LABEL, AUTONOMY_LABEL, songOf, type RoutineAction, type RoutineNewsSource, type RoutineInput, type RoutineTrigger, type RoutinesState } from '@jarbas/protocol';
 import type { RoutineProblemCode } from '@jarbas/voice';
 
 export const TRIGGER_KIND_LABEL: Record<RoutineTrigger['kind'], string> = {
@@ -13,6 +13,7 @@ export const TRIGGER_KIND_LABEL: Record<RoutineTrigger['kind'], string> = {
 export const ACTION_KIND_LABEL: Record<RoutineAction['kind'], string> = {
   speak: 'falar',
   briefing: 'resumo do dia',
+  recap: 'balanço (o que terminou e o que espera)',
   open_project: 'abrir sessão do projeto',
   focus_task: 'trazer tarefa à frente',
   lower_autonomy: 'baixar a autonomia',
@@ -25,9 +26,8 @@ export const ACTION_KIND_LABEL: Record<RoutineAction['kind'], string> = {
   open_sites: 'abrir sites',
   news: 'ler notícias e mercado',
 };
-export const NEWS_SOURCE_LABEL: Record<RoutineNewsSource, string> = { jornal_bitcoin: 'Jornal Bitcoin', gasnow: 'GasNow (Bitcoin e medo e ganância)', endtimes: 'EndTimes (mundo agora)' };
-/** The track of the ready-made Modo Jarvis: the one that has a name on screen. */
-const JARVIS_TRACK = JARVIS_ROUTINE.actions.find((a) => a.kind === 'music');
+export const NEWS_SOURCE_LABEL: Record<RoutineNewsSource, string> = { jornal_bitcoin: 'Jornal Bitcoin', gasnow: 'GasNow (Bitcoin e medo e ganância)', endtimes: 'EndTimes (mundo agora)', mercado: 'Dólar (Banco Central)' };
+export const RECAP_LABEL = { morning: 'o que espera você e o que terminou hoje', day: 'balanço do dia e o que fica para amanhã' } as const;
 const siteHost = (url: string): string => {
   try {
     return new URL(url).hostname;
@@ -88,6 +88,8 @@ export function actionLabel(a: RoutineAction, ctx: ActionContext): string {
       return `falar “${a.text}”`;
     case 'briefing':
       return 'resumo do dia';
+    case 'recap':
+      return RECAP_LABEL[a.since];
     case 'open_project':
       return `abrir sessão do projeto ${ctx.projectName(a.projectId) ?? '(projeto removido)'}${a.preset !== undefined ? ` (${ROUTINE_PRESET_LABEL[a.preset]})` : ''}`;
     case 'focus_task':
@@ -105,7 +107,7 @@ export function actionLabel(a: RoutineAction, ctx: ActionContext): string {
     case 'greet':
       return 'cumprimentar pelo nome';
     case 'music':
-      return `tocar ${JARVIS_TRACK?.kind === 'music' && JARVIS_TRACK.track === a.track ? 'Back in Black' : a.track} no Spotify por ${a.seconds} s`;
+      return `tocar ${songOf(a.track)?.title ?? a.track} no Spotify por ${a.seconds} s`;
     case 'open_sites':
       return `abrir ${a.urls.map(siteHost).join(', ')}`;
     case 'news':

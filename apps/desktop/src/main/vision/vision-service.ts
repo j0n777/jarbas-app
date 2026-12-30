@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { MainToRenderer } from '../../shared/ipc';
 import type { MainToVision, VisionErrorCode, VisionEvent, VisionState, VisionToMain } from '../../shared/vision-ipc';
 import type { Log } from '../layout-store';
+import { renameOver } from '../rename-over';
 import { DownloadError, type FetchLike } from '../voice/downloader';
 import { ARRIVE_AFTER_MS, GESTURE_COOLDOWN_MS, LEAVE_AFTER_MS } from '../../vision/logic';
 import { PendingCards, handleGesture } from './gestures';
@@ -597,7 +598,7 @@ export class VisionService {
         await fs.promises.mkdir(path.dirname(this.#prefsFile), { recursive: true });
         const tmp = `${this.#prefsFile}.tmp`;
         await fs.promises.writeFile(tmp, data, 'utf8');
-        await fs.promises.rename(tmp, this.#prefsFile);
+        await renameOver(tmp, this.#prefsFile);
       })
       .catch((e) => this.#o.log('vision: saving the settings failed', { error: errText(e) }));
   }

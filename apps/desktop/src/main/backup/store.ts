@@ -4,6 +4,7 @@ import path from 'node:path';
 import { BackupAuto, BackupOutcome, RestoreOutcome } from '@jarbas/protocol';
 import { z } from 'zod';
 import type { Log } from '../layout-store';
+import { renameOver } from '../rename-over';
 
 /**
  * A restore between "the daemon stops" and "every outcome settled": written BEFORE the stop and cleared on every outcome
@@ -68,7 +69,7 @@ export class BackupPrefsStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

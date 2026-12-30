@@ -1,7 +1,7 @@
 import { foldText, sanitizeSpoken } from './text';
 
 /** Spoken commands handled by the main process itself (spec §3): never sent to the brain. */
-export type LocalCommand = 'parar' | 'cancela' | 'repete';
+export type LocalCommand = 'parar' | 'cancela' | 'repete' | 'ilha' | 'abrir';
 
 const LOCAL_INPUT_MAX = 100;
 const LOCAL: ReadonlyMap<string, LocalCommand> = new Map([
@@ -19,14 +19,20 @@ const LOCAL: ReadonlyMap<string, LocalCommand> = new Map([
   ['para tudo', 'cancela'],
   ['pode parar', 'cancela'],
   ['repete', 'repete'],
+  // island mode: put the windows away, or bring them back
+  ['minimiza', 'ilha'],
+  ['modo ilha', 'ilha'],
+  ['recolhe', 'ilha'],
+  ['abre o jarbas', 'abrir'],
+  ['abre a tela', 'abrir'],
 ]);
-/** The folded phrases of LOCAL (one or two words): the routines' reserved list is built from it. */
+/** The folded phrases of LOCAL (one to three words): the routines' reserved list is built from it. */
 export const LOCAL_PHRASES: readonly string[] = [...LOCAL.keys()];
 /** Word separators for local commands (after sanitizeSpoken every space/invisible mark is already a plain space). */
 const SEPARATORS: ReadonlySet<string> = new Set([' ', '.', ',', '!', '?', ';', ':', '…', '"', "'", '“', '”', '«', '»', '-', '–', '—']);
 
 /**
- * The whole utterance must be the command (one word, or the two-word "para tudo" / "pode parar"), optionally after
+ * The whole utterance must be the command (one word, or a listed phrase: "para tudo", "abre a tela"), optionally after
  * "jarbas" / "ei jarbas" ("parar o servidor" and "para o servidor" are conversation). Compared after foldText, so accents and case do not matter.
  */
 export function localCommand(text: string): LocalCommand | undefined {
@@ -44,7 +50,7 @@ export function localCommand(text: string): LocalCommand | undefined {
   if (words[0] === 'ei' && words[1] === 'jarbas') at = 2;
   else if (words[0] === 'jarbas') at = 1;
   const rest = words.slice(at);
-  return rest.length === 1 || rest.length === 2 ? LOCAL.get(rest.join(' ')) : undefined;
+  return rest.length >= 1 && rest.length <= 3 ? LOCAL.get(rest.join(' ')) : undefined;
 }
 
 const NUMBER_WORD_MAX = 20;
@@ -140,6 +146,52 @@ export function spokenBare(text: string): 'sim' | 'nao' | undefined {
   if (SPOKEN_YES.has(body)) return 'sim';
   if (SPOKEN_NO.has(body)) return 'nao';
   return undefined;
+}
+
+/** A spoken answer to a session's permission card. `n` absent: a bare word. */
+export interface CardAnswer {
+  yes: boolean;
+  n?: number;
+  /** `phrase`: "autorizo o pedido N" / "confirmo N", the only forms that may release a destructive card. */
+  form: 'bare' | 'numbered' | 'phrase';
+}
+
+const CARD_YES: ReadonlySet<string> = new Set([
+  'sim', 'autorizo', 'sim autorizo', 'pode', 'pode sim', 'pode fazer', 'permito', 'permite', 'aprovo', 'aprovado', 'libera', 'confirmo', 'confirma', 'manda ver',
+]);
+const CARD_NO: ReadonlySet<string> = new Set(['nao', 'nao autorizo', 'nao pode', 'nega', 'nego', 'recuso', 'recusa', 'nao permito', 'nao aprovo', 'negado']);
+/** The two yes phrases the transcriber usually writes with a comma; no other comma is accepted. */
+const CARD_COMMA: ReadonlyMap<string, string> = new Map([['sim, autorizo', 'sim autorizo'], ['pode, sim', 'pode sim']]);
+/** verb (+ "o" or "o pedido") + number. */
+const CARD_NUMBERED = /^(nao autorizo|autorizo|confirmo|recuso)(?: (o pedido|o))? (#?[a-z0-9]+)$/;
+
+/** A card number: one PT-BR word up to 20, or up to 4 ASCII digits (the numbers grow with use). */
+function cardNumber(word: string): number | undefined {
+  const d = word.startsWith('#') ? word.slice(1) : word;
+  if (/^[1-9][0-9]{0,3}$/.test(d)) return Number(d);
+  return word.startsWith('#') ? undefined : numberWord(word);
+}
+
+/**
+ * The whole utterance as an answer to a permission card, from a closed list, in the same strict alphabet as the numbered
+ * form. Anything longer, mixed or doubtful is undefined: it answers nothing. "cancela" and "para" are not here on
+ * purpose (they stop the turn).
+ */
+export function spokenCardAnswer(text: string): CardAnswer | undefined {
+  if (typeof text !== 'string' || text.length > CONFIRM_INPUT_MAX) return undefined;
+  const folded = foldText(text).replace(/^ +|[ .!?…]+$/g, '');
+  const body = spokenBody(CARD_COMMA.get(folded) ?? text);
+  if (body === undefined) return undefined;
+  if (CARD_YES.has(body)) return { yes: true, form: 'bare' };
+  if (CARD_NO.has(body)) return { yes: false, form: 'bare' };
+  const m = CARD_NUMBERED.exec(body);
+  if (!m) return undefined;
+  const [, verb, middle, word] = m as unknown as [string, string, string | undefined, string];
+  const n = cardNumber(word);
+  if (n === undefined) return undefined;
+  const yes = verb === 'autorizo' || verb === 'confirmo';
+  const phrase = (verb === 'autorizo' && middle === 'o pedido') || (verb === 'confirmo' && middle === undefined);
+  return { yes, n, form: phrase ? 'phrase' : 'numbered' };
 }
 
 /** The only text the controller may forward for a spoken confirmation: `confirmo 3` / `recuso 3`, digits only. */

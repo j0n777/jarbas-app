@@ -364,6 +364,9 @@ export function HudApp({ host, sounds: injected }: { host: HudHost; sounds?: Hud
               <i className="hud-meter"><i style={bar(stats.gpu)} /></i>
             </span>
           )}
+          <button type="button" className="hud-close" title="Recolher para a ilha (Ctrl+Alt+J)" onClick={() => host.api.send({ type: 'island_collapse' })}>
+            Recolher para a ilha
+          </button>
           {closable && (
             <button type="button" className="hud-close" onClick={() => host.api.send({ type: 'hud_close' })}>
               ✕ Fechar (Esc)
