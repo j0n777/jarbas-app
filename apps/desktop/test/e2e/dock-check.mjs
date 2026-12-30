@@ -226,7 +226,9 @@ try {
   await waitFor(async () => (await reactor.getAttribute('data-state')) === 'thinking', 'thinking injected');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await sleep(200);
-  const anim = await reactor.locator('.jd-r-spin').evaluate((el) => getComputedStyle(el).animationName);
+  // a node replaced by a re-render between the query and the read has an empty style: read again
+  let anim = '';
+  await waitFor(async () => (anim = await reactor.locator('.jd-r-spin').evaluate((el) => getComputedStyle(el).animationName)) !== '', 'a live reactor');
   check('prefers-reduced-motion stops the rotation', anim === 'none', anim);
   await pushToRenderer({ type: 'brain_status', status: 'idle' });
 } catch (e) {
