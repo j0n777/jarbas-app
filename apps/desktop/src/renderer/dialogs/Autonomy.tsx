@@ -37,7 +37,7 @@ export const VOICE_RISK_TEXT =
 /** What the switch does (apps/jarbasd mission-service, packages/core permission-gate); change them together. */
 export const MISSION_TEXT =
   'Libera sozinho só o comando inofensivo, dentro do projeto e sem rede, que bate com o que você pediu à sessão pelo Jarbas. Destrutivo, dúvida ou erro sempre esperam o seu clique.';
-export const MISSION_CODEX_TEXT = 'No Codex, reabra as sessões já abertas e, na primeira vez, confie no hook do Jarbas na tela “Hooks need review”. No Gemini (Antigravity), reabra as sessões já abertas. Ligar só com clique do mouse.';
+export const MISSION_CODEX_TEXT = 'No Codex, reabra as sessões já abertas e, na primeira vez, confie no hook do Jarbas na tela “Hooks need review”. No Gemini (Antigravity) e no OpenCode, reabra as sessões já abertas. Ligar só com clique do mouse.';
 export const MISSION_PLANNING = 'Parada no nível Planejar.';
 
 /** `<select>` value for "follow the global default". */

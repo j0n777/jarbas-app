@@ -90,9 +90,9 @@ export type RoutineTriggerKind = RoutineTrigger['kind'];
 export const ROUTINE_TRIGGER_KINDS: readonly RoutineTriggerKind[] = ['phrase', 'claps3', 'daily', 'start', 'intervalo', 'chegada'];
 
 /** The session kinds `open_project` may open (the New session dialog's list, with its names). */
-export const ROUTINE_PRESETS = ['claude', 'shell', 'codex', 'hermes', 'gemini', 'antigravity'] as const;
+export const ROUTINE_PRESETS = ['claude', 'shell', 'codex', 'hermes', 'gemini', 'antigravity', 'opencode'] as const;
 export type RoutinePreset = (typeof ROUTINE_PRESETS)[number];
-export const ROUTINE_PRESET_LABEL: Readonly<Record<RoutinePreset, string>> = { claude: 'Claude Code', shell: 'Shell', codex: 'Codex', hermes: 'Hermes', gemini: 'Gemini CLI (antigo)', antigravity: 'Gemini (Antigravity)' };
+export const ROUTINE_PRESET_LABEL: Readonly<Record<RoutinePreset, string>> = { claude: 'Claude Code', shell: 'Shell', codex: 'Codex', hermes: 'Hermes', gemini: 'Gemini CLI (antigo)', antigravity: 'Gemini (Antigravity)', opencode: 'OpenCode' };
 
 /** The closed list of actions (spec §2/§5): nothing here runs a command, writes into a session or raises a level. */
 export const RoutineAction = z.discriminatedUnion('kind', [

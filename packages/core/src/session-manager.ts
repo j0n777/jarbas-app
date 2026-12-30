@@ -124,7 +124,7 @@ export interface UserAsk {
   tool: string;
   input: Record<string, unknown>;
   /** The session's agent, when it is not Claude Code. */
-  agent?: 'codex' | 'antigravity';
+  agent?: 'codex' | 'antigravity' | 'opencode';
 }
 
 interface TerminalAsk {
@@ -688,7 +688,9 @@ export class SessionManager {
     const codex = event === 'PermissionRequest';
     // agy sends the same PreToolUse as Claude; its session says which agent it is
     const agy = !codex && this.get(sessionId)?.preset === 'antigravity';
-    const agentDetail = agy ? { agent: 'Gemini (Antigravity)' } : {};
+    // OpenCode reaches the same entry point from the daemon's own server watcher; each of its commands names its folder
+    const opencode = !codex && this.get(sessionId)?.preset === 'opencode';
+    const agentDetail = agy ? { agent: 'Gemini (Antigravity)' } : opencode ? { agent: 'OpenCode' } : {};
     const live = this.activeLive(sessionId);
     if (!live) return { decision: 'deny', reason: 'sessão não está ativa' };
     const payload = this.toolPayload(raw, event);
@@ -709,14 +711,15 @@ export class SessionManager {
       rules: this.deps.rules.get(info.projectRoot),
       autonomy: this.autonomyFor(info.projectRoot),
       ...(payload.cwd === undefined ? {} : { cwd: payload.cwd }),
-      cwdChanged: live.cwdChanged,
+      cwdChanged: !opencode && live.cwdChanged,
       ...(codex ? { codex: true } : {}),
-      ...(agy ? { agy: true } : {}),
+      // OpenCode's shell is read as strictly as agy's (PowerShell on Windows)
+      ...(agy || opencode ? { agy: true } : {}),
     };
     const result = evaluatePermission(request, gate);
     // with or without the hook's `cwd` (final review I2 + re-review): once a Bash line may change folder (or is unreadable), the
     // rest of this attachment treats the shell's folder as unknown — whatever the user answers to this line
-    if (request.tool === 'Bash' && typeof request.input.command === 'string' && changesDirectory(inspectCommand(request.input.command))) {
+    if (!opencode && request.tool === 'Bash' && typeof request.input.command === 'string' && changesDirectory(inspectCommand(request.input.command))) {
       live.cwdChanged = true;
       live.movers.add(requestId);
     }
@@ -749,12 +752,12 @@ export class SessionManager {
     live.terminalAsks.set(requestId, { tool: request.tool, matchable });
     this.setStatus(sessionId, 'waiting_user');
     const answer = await this.askUser(
-      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input, ...(codex ? { agent: 'codex' as const } : agy ? { agent: 'antigravity' as const } : {}) },
+      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input, ...(codex ? { agent: 'codex' as const } : agy ? { agent: 'antigravity' as const } : opencode ? { agent: 'opencode' as const } : {}) },
       signal ?? new AbortController().signal,
     );
     if (answer === 'unavailable') {
       const open = live.terminalAsks.get(requestId);
-      if ((codex || agy) && open) open.inTerminal = true;
+      if ((codex || agy || opencode) && open) open.inTerminal = true;
       return { decision: 'ask', reason: result.reason };
     }
     // The card was answered. Whatever the user clicked, a session that ended meanwhile gets nothing but a refusal.
@@ -816,7 +819,7 @@ export class SessionManager {
         autonomy: this.autonomyFor(info.projectRoot),
         cwdChanged: live.cwdChanged,
         // with no folder known, an agy shell line always asks: a learned rule never closes its open card
-        ...(info.preset === 'antigravity' ? { agy: true } : {}),
+        ...(info.preset === 'antigravity' || info.preset === 'opencode' ? { agy: true } : {}),
       },
     );
   }

@@ -20,7 +20,7 @@ afterEach(async () => {
 const hmac = (key: Buffer | string, data: string) => createHmac('sha256', key).update(data).digest();
 
 /** The whole path with a scripted reviewer: a signed hook request in, the decision out. */
-async function boot(preset: 'codex' | 'claude' | 'antigravity', verdict: (state: string) => string) {
+async function boot(preset: 'codex' | 'claude' | 'antigravity' | 'opencode', verdict: (state: string) => string) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'jarbas-missao-')));
   dirs.push(base);
   const project = path.join(base, 'proj');
@@ -41,7 +41,11 @@ async function boot(preset: 'codex' | 'claude' | 'antigravity', verdict: (state:
   await ctl.request({ type: 'register_project', root: project, name: 'loja' });
   const s = await d.manager.spawn({ kind: 'pty', preset, projectRoot: project, title: 'loja' }, { actor: 'user' });
   const token = d.hooks.issue(s.id);
-  const ask = async (command: string, cwd = project) => {
+  let calls = 0;
+  const ask = async (command: string, cwd = project): Promise<{ decision: string }> => {
+    if (preset === 'opencode') {
+      return d.manager.hookPreToolUse(s.id, { tool_name: 'Bash', tool_input: { command }, hook_event_name: 'PreToolUse', tool_use_id: `per_${calls++}`, cwd });
+    }
     const event = preset === 'codex' ? 'PermissionRequest' : 'PreToolUse';
     const body = JSON.stringify({ sessionId: s.id, payload: { tool_name: 'Bash', tool_input: { command }, hook_event_name: event, cwd } });
     const nonce = randomBytes(16).toString('hex');
@@ -61,7 +65,7 @@ async function boot(preset: 'codex' | 'claude' | 'antigravity', verdict: (state:
   return { d, ctl, s, project, ask, card, states };
 }
 
-describe.each(['codex', 'claude', 'antigravity'] as const)('aprovação por missão, %s', (preset) => {
+describe.each(['codex', 'claude', 'antigravity', 'opencode'] as const)('aprovação por missão, %s', (preset) => {
   it('off: a card, and the reviewer is never called', async () => {
     const t = await boot(preset, () => '{"serve":"sim"}');
     await t.d.manager.send(t.s.id, 'roda os testes', 'user');
@@ -191,5 +195,40 @@ describe('antigravity (agy)', () => {
       else t.d.manager.hookStop(t.s.id, { hook_event_name: 'Stop' });
       expect(t.d.manager.get(t.s.id)?.status).toBe('running');
     }
+  });
+});
+
+describe('opencode', () => {
+  it('a folder-changing line changes nothing for the next one (every command starts in its own folder)', async () => {
+    const t = await boot('opencode', () => '{"serve":"sim"}');
+    await t.ctl.request({ type: 'set_mission_approval', projectRoot: t.project, enabled: true });
+    await t.d.manager.send(t.s.id, 'roda os testes', 'user');
+    const p = t.ask('cd ..');
+    await t.ctl.request({ type: 'answer_permission_card', requestId: (await t.card()).id, decision: 'deny' });
+    await p;
+    expect((await t.ask('pnpm test')).decision).toBe('allow');
+  });
+
+  it('the card carries no spoken line (the voice has no words for it) and the audit names OpenCode', async () => {
+    const t = await boot('opencode', () => '{"serve":"sim"}');
+    const p = t.ask('rm -rf src');
+    const c = await t.card();
+    expect(c.spoken).toBeUndefined();
+    await t.ctl.request({ type: 'answer_permission_card', requestId: c.id, decision: 'deny' });
+    expect((await p).decision).toBe('deny');
+    expect(JSON.stringify(t.d.audit.list())).toContain('OpenCode');
+  });
+
+  it('answered in the terminal: the card closes and the ask ends', async () => {
+    const t = await boot('opencode', () => '{"serve":"sim"}');
+    const answered = new AbortController();
+    const payload = { tool_name: 'Bash', tool_input: { command: 'rm -rf src' }, hook_event_name: 'PreToolUse' as const, tool_use_id: 'per_x', cwd: t.project };
+    const p = t.d.manager.hookPreToolUse(t.s.id, payload, answered.signal);
+    await t.card();
+    answered.abort();
+    expect((await p).decision).toBe('ask');
+    expect(await t.ctl.request({ type: 'list_permission_cards' })).toEqual([]);
+    t.d.manager.hookPostToolUseFailure(t.s.id, { ...payload, hook_event_name: 'PostToolUseFailure' });
+    expect(t.d.manager.hasOpenAsks(t.s.id)).toBe(false);
   });
 });

@@ -73,7 +73,7 @@ export function matchSessionName<T>(query: string, candidates: readonly NameCand
 const COMMAND_WORDS = new Set(
   'crie cria criar faca faz fazer abra abre abrir ajuste ajusta corrija corrige mude muda troque troca coloque coloca me minha meu um uma para pra que e em no na por com o a as os de do da das dos ao aos nos nas quero preciso favor'.split(' '),
 );
-const GENERIC_TITLES = new Set(['sessao', 'nova sessao', 'claude', 'codex', 'shell', 'hermes', 'gemini', 'antigravity', 'trabalho', 'tarefa', 'task', 'teste']);
+const GENERIC_TITLES = new Set(['sessao', 'nova sessao', 'claude', 'codex', 'shell', 'hermes', 'gemini', 'antigravity', 'opencode', 'trabalho', 'tarefa', 'task', 'teste']);
 const THEME_MAX = 28;
 const THEME_WORDS = 4;
 

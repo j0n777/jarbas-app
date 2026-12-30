@@ -12,6 +12,7 @@ export const PRESETS = [
   { id: 'hermes', label: 'Hermes', hint: 'CLI do Hermes' },
   { id: 'gemini', label: 'Gemini CLI (antigo)', hint: 'CLI antiga do Gemini (o texto inicial é digitado no terminal)' },
   { id: 'antigravity', label: 'Gemini (Antigravity)', hint: 'Gemini pela CLI do Antigravity (comando agy)' },
+  { id: 'opencode', label: 'OpenCode', hint: 'OpenCode 2 (sem a aprovação por missão, ele segue as próprias permissões, que por padrão não perguntam)' },
 ] as const;
 export type PresetId = (typeof PRESETS)[number]['id'];
 
@@ -47,6 +48,12 @@ const CLAUDE_HINT = ' Crie a sessão sem texto e envie depois, na janela da sess
 export function validateInitialPrompt(preset: string, prompt: string): string | undefined {
   if (prompt.length === 0) return undefined;
   // the antigravity preset (agy) passes it as a command-line argument: the same length bound, and no NUL
+  // OpenCode takes it the same way
+  if (preset === 'opencode') {
+    if (prompt.length > CLAUDE_PROMPT_MAX) return `O texto inicial do OpenCode pode ter no máximo ${CLAUDE_PROMPT_MAX} caracteres.`;
+    if (prompt.includes('\0')) return 'O texto inicial do OpenCode não pode ter o caractere NUL.';
+    return undefined;
+  }
   if (preset === 'antigravity') {
     if (prompt.length > CLAUDE_PROMPT_MAX) return `O texto inicial do Antigravity pode ter no máximo ${CLAUDE_PROMPT_MAX} caracteres.`;
     if (prompt.includes('\0')) return 'O texto inicial do Antigravity não pode ter o caractere NUL.';

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { antigravityPreset, antigravityResumablePreset, withAgyHooks, codexPreset, codexResumablePreset, withCodexHooks, createClaudePreset, geminiPreset, HOOK_SCRIPT_PATH, hermesPreset, type PtyPreset, shellPreset, toSpawnCommand } from '@jarbas/adapter-pty';
+import { antigravityPreset, antigravityResumablePreset, withAgyHooks, codexPreset, codexResumablePreset, withCodexHooks, createClaudePreset, geminiPreset, opencodeNative, opencodePreset, type OpencodePreset, HOOK_SCRIPT_PATH, hermesPreset, type PtyPreset, shellPreset, toSpawnCommand } from '@jarbas/adapter-pty';
 import { ClaudeBrainProvider, runCommitDraft, runGrounding, runHandoffSummary, runMissionReview, runReflection } from '@jarbas/brain';
 import type { AdapterFactory, SessionAdapter } from '@jarbas/core';
 import { minimalEnv, resolveExecutable } from '@jarbas/platform';
@@ -265,6 +265,24 @@ export async function probeAgy(deps: ProbeDeps): Promise<AgyProbe> {
   }
 }
 
+export type OpencodeProbe = { ok: true; version: string } | { ok: false; reason: string; unsupported?: true };
+
+/** Only OpenCode 2 (2.7 or later) is supported: version 1 has another command line and another permission model. */
+export async function probeOpencode(deps: ProbeDeps): Promise<OpencodeProbe> {
+  const file = await deps.resolve('opencode');
+  if (!file) return { ok: false, reason: 'opencode não encontrado' };
+  try {
+    const found = /(?<![\d.])(\d+)\.(\d+)\.\d+/.exec(await deps.run(opencodeNative(file), ['--version']));
+    if (found && Number(found[1]) === 2 && Number(found[2]) >= 7) return { ok: true, version: found[0] };
+    const reason = `o OpenCode instalado (${found?.[0] ?? 'versão ilegível'}) não é compatível: o Jarbas exige o OpenCode 2.7 ou mais novo da linha 2 (npm install -g @opencode/cli)`;
+    deps.log('opencode incompatível', { path: file, version: found?.[0] });
+    return { ok: false, unsupported: true, reason };
+  } catch (err) {
+    deps.log('falha ao executar o opencode', { path: file, error: err instanceof Error ? err.message : String(err) });
+    return { ok: false, unsupported: true, reason: 'falha ao executar o opencode' };
+  }
+}
+
 /**
  * The brain setup for jarbasd: unavailable with the probe's reason, or when the probe found only a batch shim
  * (the provider never runs a shell); otherwise ClaudeBrainProviders on the probed native executable.
@@ -331,7 +349,7 @@ export function claudePresetFor(ctx: FactoryContext, opts: { skills?: boolean } 
 }
 
 /** The PTY presets jarbasd offers. `codexResume` / `agyResume`: that preset with `resumeArgs` (its probe ok). */
-export function buildPtyPresets(ctx: FactoryContext, opts: { claude: boolean; codexResume?: boolean; agyResume?: boolean; skills?: boolean }): PtyPreset[] {
+export function buildPtyPresets(ctx: FactoryContext, opts: { claude: boolean; codexResume?: boolean; agyResume?: boolean; opencode?: OpencodeProbe; skills?: boolean }): PtyPreset[] {
   const codex = withCodexHooks(opts.codexResume === true ? codexResumablePreset : codexPreset, {
     hookScript: HOOK_SCRIPT_PATH,
     nodePath: process.execPath,
@@ -348,7 +366,17 @@ export function buildPtyPresets(ctx: FactoryContext, opts: { claude: boolean; co
     enabled: (info) => ctx.missionApproval?.(info.projectRoot) === true,
     onSkipped: (why) => ctx.log?.('sessão do agy sem o hook do Jarbas', { why }),
   });
-  const presets = [shellPreset, codex, hermesPreset, geminiPreset, agy];
+  const opencode: OpencodePreset = {
+    ...opencodePreset,
+    // not installed is reported by the factory's own preflight
+    ...(opts.opencode?.ok === false && opts.opencode.unsupported ? { unavailable: opts.opencode.reason } : {}),
+    opencode: {
+      enabled: (info) => ctx.missionApproval?.(info.projectRoot) === true,
+      host: () => ctx.sessionHooks?.(),
+      onSkipped: (why) => ctx.log?.('sessão do OpenCode sem o Jarbas', { why }),
+    },
+  };
+  const presets = [shellPreset, codex, hermesPreset, geminiPreset, agy, opencode];
   if (!opts.claude) return presets;
   return [...presets, claudePresetFor(ctx, { skills: opts.skills === true })];
 }

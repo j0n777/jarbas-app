@@ -69,7 +69,7 @@ export interface PermissionCardsOptions {
   /** "Aceitar minha voz também em pedido destrutivo"; absent: off. */
   voiceRisk?: () => boolean;
   /** Whose session asks, for the spoken line; absent: Claude. */
-  agentOf?: (sessionId: string) => 'claude' | 'codex' | 'antigravity';
+  agentOf?: (sessionId: string) => 'claude' | 'codex' | 'antigravity' | 'opencode';
   /** The Jarbas' own paths, so a command that touches them is never learnable. */
   protectedPaths?: () => readonly string[];
   ttlMs?: number;
@@ -312,6 +312,7 @@ export class PermissionCards {
     const learn = risk === undefined && style !== 'decide' ? this.learnOf(req.tool, learnable) : undefined;
     const createdAt = this.now();
     const request = this.voiceRequest(req.tool, req.input, risk, req.projectRoot);
+    const agent = this.opts.agentOf?.(req.sessionId) ?? 'claude';
     const card: PermissionCard = {
       id: randomBytes(16).toString('hex'),
       number: this.opts.nextNumber(),
@@ -321,7 +322,8 @@ export class PermissionCards {
       ...(req.title !== undefined ? { title: req.title.slice(0, 200) } : {}),
       ...(risk !== undefined ? { risk } : {}),
       ...(risk === undefined && !lowRisk(req.tool, req.input, risk) ? { careful: true as const } : {}),
-      spoken: { agent: this.opts.agentOf?.(req.sessionId) ?? 'claude', asks: asksOf(request), ...voiceGate(request, this.opts.voiceRisk?.() === true) },
+      // the voice has no words for an OpenCode card yet: it is not announced, never announced as another agent's
+      ...(agent === 'opencode' ? {} : { spoken: { agent, asks: asksOf(request), ...voiceGate(request, this.opts.voiceRisk?.() === true) } }),
       ...(learn !== undefined ? { learn } : {}),
       style,
       createdAt,

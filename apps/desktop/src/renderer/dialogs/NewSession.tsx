@@ -205,7 +205,9 @@ export function NewSessionDialog({ projects, sessions, rpc, dispatch, onClose, p
                 ? 'Uma frase curta. Pode deixar vazio.'
                 : preset === 'antigravity'
                   ? 'Entregue ao Gemini (Antigravity) ao abrir a sessão.'
-                  : 'Digitado no terminal quando a sessão começar.'}
+                  : preset === 'opencode'
+                    ? 'Entregue ao OpenCode ao abrir a sessão.'
+                    : 'Digitado no terminal quando a sessão começar.'}
             </span>
           )}
         </div>

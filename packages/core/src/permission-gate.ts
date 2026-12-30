@@ -54,8 +54,8 @@ const CODE_GLOB = /^(\*\*\/)?\*\.(\{[a-z0-9]+(,[a-z0-9]+)*\}|[a-z0-9]+)$/;
 const EXEC_CONTROL_DIRS = new Set(['.git', '.husky']);
 const EXEC_CONTROL_FILES = new Set(['.envrc', '.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs', '.gitattributes', '.gitmodules']);
 /** Agent/editor configuration: hooks, MCP servers, tasks and instructions can run code or switch gating off. */
-const AGENT_CONFIG_DIRS = new Set(['.agents', '.claude', '.claude-plugin', '.codex', '.hermes', '.gemini', '.windsurf', '.continue', '.vscode', '.cursor']);
-const AGENT_CONFIG_FILES = new Set(['.mcp.json', 'claude.md', 'claude.local.md', 'agents.md', 'gemini.md']);
+const AGENT_CONFIG_DIRS = new Set(['.agents', '.claude', '.claude-plugin', '.codex', '.hermes', '.gemini', '.windsurf', '.continue', '.vscode', '.cursor', '.opencode']);
+const AGENT_CONFIG_FILES = new Set(['.mcp.json', 'claude.md', 'claude.local.md', 'agents.md', 'gemini.md', 'opencode.json', 'opencode.jsonc']);
 /** Arguments that redirect an allowlisted command to another directory or to global scope. */
 const DIR_FLAGS = new Set(['-C', '--dir', '--prefix', '--cwd', '-g', '--global', '--global-dir', '-w', '--workspace-root']);
 const DIR_FLAG_PREFIXES = ['--dir=', '--prefix=', '--cwd=', '--global-dir=', '-C'];

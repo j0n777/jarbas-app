@@ -39,7 +39,7 @@ export const HELP = `Commands:
   rules <root>                         show a project's allow rules
   allow-cmd <root> "<command>"         auto-allow a command (exact, or as a prefix followed by a space)
   new <preset> <root> ["title"] ["initial prompt"]
-                                       start a session (presets: shell, codex, hermes, gemini, antigravity, claude)
+                                       start a session (presets: shell, codex, hermes, gemini, antigravity, opencode, claude)
   say <id> <text...>                   send a line of text to a session
   attach <id>                          attach to the terminal (Ctrl+] detaches)
   stop <id>                            stop a session

@@ -113,3 +113,8 @@ describe('defaultAccountRun', () => {
     await expect(defaultAccountRun('C:\\nao\\existe\\x.exe', [])).rejects.toThrow();
   });
 });
+
+it('reads the version OpenCode prints with its v', async () => {
+  const probe = realAccountProbe({ resolve: async () => '/bin/opencode', run: async () => ({ code: 0, stdout: 'opencode v2.7.0' }), log: () => {} });
+  expect(await probe('opencode')).toEqual({ provider: 'opencode', state: 'unknown', version: '2.7.0' });
+});

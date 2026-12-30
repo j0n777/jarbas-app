@@ -1243,7 +1243,7 @@ ${lines.join('\n\n')}` : base;
         voiceRisk: () => opts.voiceRisk?.get() === true,
         agentOf: (sessionId) => {
           const preset = opts.manager.get(sessionId)?.preset;
-          return preset === 'codex' || preset === 'antigravity' ? preset : 'claude';
+          return preset === 'codex' || preset === 'antigravity' || preset === 'opencode' ? preset : 'claude';
         },
       })
     : undefined;
