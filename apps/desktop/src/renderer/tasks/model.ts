@@ -21,7 +21,11 @@ export function taskWaiting(task: Task, state: Pick<UiState, 'sessions' | 'claud
 export const taskRunning = (task: Task, state: Pick<UiState, 'sessions'>): boolean =>
   task.sessionIds.some((id) => state.sessions[id]?.status === 'running' || state.sessions[id]?.status === 'starting');
 
-/** The island's "● N tarefas · M aguardando". */
+/** "● N tarefas", plus "· M aguardando" when some wait for the user. */
+export const taskCountsLabel = ({ open, waiting }: { open: number; waiting: number }): string =>
+  `● ${open} ${open === 1 ? 'tarefa' : 'tarefas'}${waiting > 0 ? ` · ${waiting} aguardando` : ''}`;
+
+/** What taskCountsLabel shows. */
 export function taskCounts(state: Pick<UiState, 'tasks' | 'sessions' | 'claudeAsks' | 'approvals'>, now: number): { open: number; waiting: number } {
   const open = openTasks(state.tasks);
   return { open: open.length, waiting: open.filter((t) => taskWaiting(t, state, now)).length };

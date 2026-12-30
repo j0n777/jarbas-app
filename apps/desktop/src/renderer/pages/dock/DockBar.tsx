@@ -14,7 +14,7 @@ import { useProposalDecisions } from '../../memory/useProposalDecisions';
 import { runningRoutineName } from '../../routines/model';
 import { selectWorkerSessions } from '../../state/selectors';
 import type { UiState } from '../../state/types';
-import { taskCounts } from '../../tasks/model';
+import { taskCounts, taskCountsLabel } from '../../tasks/model';
 import type { VoiceActions } from '../../voice/actions';
 import { CameraIndicator } from '../../voice/CameraIndicator';
 import { MicIndicator } from '../../voice/MicIndicator';
@@ -248,7 +248,7 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
             aria-label={`Tarefas: ${tcounts.open} ${tcounts.open === 1 ? 'aberta' : 'abertas'}, ${tcounts.waiting} aguardando você`}
             onClick={() => openDialog('tasks')}
           >
-            {`● ${tcounts.open} ${tcounts.open === 1 ? 'tarefa' : 'tarefas'} · ${tcounts.waiting} aguardando`}
+            {taskCountsLabel(tcounts)}
           </button>
         )}
         {autonomy && <AutonomyStatusChip autonomy={autonomy} onOpen={() => openDialog('autonomy')} />}
@@ -298,7 +298,7 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
           <MenuPopover menu={menu} groups={groups} className="jk-menu" />
         </div>
       )}
-      {(state.pairedAlert !== undefined || items.length > 0 || pitems.length > 0 || permItems.length > 0 || state.ruleSuggestions.length > 0 || shownAsks.length > 0) && (
+      {(state.pairedAlert !== undefined || items.length > 0 || pitems.length > 0 || permItems.length > 0 || state.ruleSuggestions.length > 0 || shownAsks.length > 0 || (undoAuto && dismissAutoSaved && state.autoSaved.length > 0)) && (
         <div className="jk-cards">
           {state.pairedAlert !== undefined && (
             <section className="ji-paired" role="alert" aria-label="Aviso de pareamento">

@@ -9,7 +9,7 @@ import { errMsg, type Rpc } from '../rpc';
 import { selectWorkerSessions } from '../state/selectors';
 import type { DialogKind, SessionView, UiState } from '../state/types';
 import { statusBadge } from '../canvas/status';
-import { openTasks, staleTasks, taskCounts } from '../tasks/model';
+import { openTasks, staleTasks, taskCounts, taskCountsLabel } from '../tasks/model';
 import { BridgeWaitStatus } from '../bridge-wait/BridgeWaitStatus';
 import { ACTION_LABEL, ApprovalCard, OUTCOME_LABEL } from './ApprovalCard';
 import { approvalItems, countSessions, needsAttention, permissionItems, permissionsTimed, visibleAsks } from './model';
@@ -428,7 +428,7 @@ export function Island({ state, minimized, onFocusSession, confirm, cancelWait, 
               aria-label={`Tarefas: ${tcounts.open} ${tcounts.open === 1 ? 'aberta' : 'abertas'}, ${tcounts.waiting} aguardando você`}
               onClick={() => openDialog('tasks')}
             >
-              {`● ${tcounts.open} ${tcounts.open === 1 ? 'tarefa' : 'tarefas'} · ${tcounts.waiting} aguardando`}
+              {taskCountsLabel(tcounts)}
             </button>
           )}
           {autonomy && <AutonomyStatusChip autonomy={autonomy} onOpen={() => openDialog('autonomy')} />}

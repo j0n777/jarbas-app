@@ -57,7 +57,7 @@ describe('Island — tasks', () => {
     expect(screen.queryByRole('button', { name: /^Tarefas:/ })).toBeNull();
     cleanup();
     setup({ tasks: [task(1)] });
-    expect(screen.getByRole('button', { name: /^Tarefas:/ }).textContent).toBe('● 1 tarefa · 0 aguardando');
+    expect(screen.getByRole('button', { name: /^Tarefas:/ }).textContent).toBe('● 1 tarefa');
   });
 
   it('expanded: the open tasks (status, waiting badge); a click focuses its frame', () => {
