@@ -12,3 +12,5 @@ export * from './controller';
 export * from './engine-table';
 export * from './routines';
 export * from './wake-match';
+export * from './tinyasr';
+export * from './name-fix';

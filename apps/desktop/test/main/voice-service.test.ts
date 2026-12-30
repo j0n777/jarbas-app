@@ -1996,3 +1996,126 @@ describe('VoiceService: waiting for a bridge', () => {
     expect(t.piperLines()).toHaveLength(1);
   });
 });
+
+/** The fast engine's double: answers from a queue (else `text`), and records its lifecycle and what it was asked. */
+function fastDouble(text = 'abre o cloud code na pasta') {
+  const d = {
+    ready: false,
+    gaveUp: false,
+    starts: 0,
+    stops: 0,
+    text,
+    fail: undefined as 'error' | 'timeout' | undefined,
+    contexts: [] as { title: string; description: string; score: number }[],
+    async start() {
+      d.starts++;
+      d.ready = true;
+      return true;
+    },
+    async stop() {
+      d.stops++;
+      d.ready = false;
+    },
+    async transcribe(_pcm: Int16Array, o: { context: { title: string; description: string; score: number } }) {
+      d.contexts.push(o.context);
+      return d.fail ? { ok: false as const, reason: d.fail } : { ok: true as const, text: d.text };
+    },
+  };
+  return d;
+}
+
+describe('the fast recognition engine ("Rápido")', () => {
+  const FILES = { wasm: { 'mt-relaxed': 'a', mt: 'b', 'st-relaxed': 'c', st: 'd' }, model: 'm', vad: 'v' };
+  const rapid = (fast: ReturnType<typeof fastDouble>, o: { whisper?: boolean; settings?: Record<string, unknown>; extra?: Partial<VoiceServiceOptions> } = {}) => {
+    const set = fakeEngineSet(fixtures);
+    const server = serverDouble();
+    const t = setup({
+      settings: { sttEngine: 'tinyasr', ...o.settings },
+      extra: { fakeEngines: { ...set, ...(o.whisper === false ? { whisper: [], models: {} } : {}), tinyasr: FILES }, tinyAsr: fast, whisperServer: server as never, ...o.extra },
+    });
+    return Object.assign(t, { server });
+  };
+  const turn = async (t: T) => {
+    clap(t);
+    speak(t, 1);
+  };
+
+  it('hears the turn, spells the names right, and never starts the whisper server', async () => {
+    const fast = fastDouble();
+    const t = rapid(fast);
+    await ready(t);
+    expect(t.last().engines.whisper).toBe('ready');
+    await turn(t);
+    await vi.waitFor(() => expect(t.said).toEqual(['abre o Claude Code na pasta']));
+    expect(fast.starts).toBeGreaterThan(0);
+    expect(t.server.starts).toEqual([]);
+    await vi.waitFor(() => expect(t.events.find((e) => e.event === 'turn')?.detail).toMatchObject({ model: 'tinyasr' }));
+  });
+
+  it('an empty text from real speech gets one whisper try when it is installed', async () => {
+    const fast = fastDouble('');
+    const t = rapid(fast);
+    await ready(t);
+    t.transcript('que horas são');
+    await turn(t);
+    await vi.waitFor(() => expect(t.said).toEqual(['que horas são']));
+    expect(t.events.find((e) => e.event === 'turn')?.detail).toMatchObject({ model: 'small' });
+  });
+
+  it('a failed decode takes the same way out', async () => {
+    const fast = fastDouble();
+    fast.fail = 'error';
+    const t = rapid(fast);
+    await ready(t);
+    t.transcript('que horas são');
+    await turn(t);
+    await vi.waitFor(() => expect(t.said).toEqual(['que horas são']));
+  });
+
+  it('without whisper an empty text is "não entendi": nothing is guessed', async () => {
+    const fast = fastDouble('');
+    const t = rapid(fast, { whisper: false });
+    await ready(t);
+    expect(t.last().engines.whisper).toBe('ready');
+    await turn(t);
+    await vi.waitFor(() => expect(t.events.some((e) => e.event === 'turn')).toBe(true));
+    expect(t.said).toEqual([]);
+    expect(t.events.find((e) => e.event === 'turn')?.detail).toMatchObject({ outcome: 'empty' });
+  });
+
+  it('the names of the sessions join the context', async () => {
+    const fast = fastDouble();
+    const t = rapid(fast);
+    await ready(t);
+    t.svc.onPush({ type: 'session_update', session: { id: 's1', title: 'Loja Virtual' } } as never);
+    await turn(t);
+    await vi.waitFor(() => expect(t.said.length).toBe(1));
+    expect(fast.contexts.at(-1)).toMatchObject({ description: 'Loja Virtual', score: 9 });
+  });
+
+  it('back to "Preciso": the fast engine stops and the whisper server starts', async () => {
+    const fast = fastDouble();
+    const t = rapid(fast);
+    await ready(t);
+    t.svc.onRenderer({ type: 'voice_set', settings: { sttEngine: 'whisper' } });
+    await vi.waitFor(() => expect(t.server.starts.length).toBe(1));
+    expect(fast.ready).toBe(false);
+  });
+
+  it('settings written before it existed keep whisper: the fast engine never starts', async () => {
+    const fast = fastDouble();
+    const set = fakeEngineSet(fixtures);
+    const t = setup({ extra: { fakeEngines: { ...set, tinyasr: FILES }, tinyAsr: fast } });
+    await ready(t);
+    expect(fast.starts).toBe(0);
+    expect(t.last().settings.sttEngine).toBeUndefined();
+  });
+
+  it('turning the voice off stops it', async () => {
+    const fast = fastDouble();
+    const t = rapid(fast);
+    await ready(t);
+    t.svc.onRenderer({ type: 'voice_set', enabled: false });
+    await vi.waitFor(() => expect(fast.ready).toBe(false));
+  });
+});

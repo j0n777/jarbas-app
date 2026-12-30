@@ -55,6 +55,8 @@ import { AudioWindow } from './voice/audio-window';
 import { fakeEngineSet, fakeTrainCommands, isFakeVoiceAllowed, testHomeIfAllowed } from './voice/fake-gate';
 import { VOICE_MODEL_PINS, loadAudioModels, ortWasmPath, voiceResourcesDir } from './voice/models';
 import { createNodeFetch, nodeFetch } from './voice/node-fetch';
+import { TinyAsrEngine } from './voice/tinyasr';
+import { spawnTinyAsr } from './voice/tinyasr-process';
 import { killAllChildren } from './voice/runner';
 import { recordingsRoot } from './voice/setup/recordings';
 import { realTrainCommands } from './voice/setup/train-runner';
@@ -709,6 +711,14 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     // Kokoro (optional second voice engine): the worker script that ships with the app, run as Node by this very binary
     kokoroWorker: path.join(voiceResourcesDir(repoRoot), 'kokoro-worker.mjs'),
     ...(fakeVoice ? { fakeEngines: fakeEngineSet(voiceFixtures) } : {}),
+    // the fast recognition engine ("Rápido"): kept loaded in its own process
+    tinyAsr: new TinyAsrEngine({
+      spawn: () => spawnTinyAsr(path.join(voiceResourcesDir(repoRoot), 'tinyasr-worker.mjs')),
+      onStart: () => voice?.fastEngineEvent('start'),
+      onCrash: () => voice?.fastEngineEvent('crash'),
+      onGaveUp: () => voice?.fastEngineEvent('gave_up'),
+      log,
+    }),
     // Plan 3B.1: the pinned user model (when there is one) replaces jarbas.onnx after main checks its SHA-256
     loadModels: (user) => loadAudioModels(voiceResourcesDir(repoRoot), ortWasmPath(), VOICE_MODEL_PINS, user),
     // Plan 3B.1: clips under <home>/jarbas-wakeword-recordings (never the repo, the data dir or the profile); the
