@@ -9,6 +9,7 @@ apelidos:
   - ctrl+j
   - ctrl+shift+j
   - ctrl+shift+m
+  - ctrl+shift+i
   - ctrl+tab
   - ctrl+shift+w
   - copiar texto
@@ -33,7 +34,7 @@ Atalhos que o app reconhece. Nas janelas de terminal do modo canvas, Ctrl+J, Ctr
 
 ## Como usar por voz
 
-Não há atalho de voz. Pela voz valem a palavra "Jarbas" ou duas palmas para acordar, e os comandos "parar" (ou "para", "pare", "stop", "chega", "silêncio"), "cancela" (ou "cancelar", "esquece", "para tudo", "pode parar") e "repete".
+Não há atalho de voz. Pela voz valem a palavra "Jarbas" ou duas palmas para acordar, e os comandos "parar" (ou "para", "pare", "stop", "chega", "silêncio"), "cancela" (ou "cancelar", "esquece", "para tudo", "pode parar") e "repete"; e, para o modo ilha, "minimiza", "modo ilha" ou "recolhe", e "abre o Jarbas" ou "abre a tela".
 
 ## Como usar pela interface
 
@@ -46,6 +47,7 @@ Não há atalho de voz. Pela voz valem a palavra "Jarbas" ou duas palmas para ac
 - **Janelas do canvas**: clique duas vezes na barra de título para maximizar e restaurar. A chave **Janelas: Mosaico | Livre** (canto inferior esquerdo) alterna entre janelas organizadas sozinhas e janelas livres; no modo Livre nenhuma janela arrastada passa por baixo da barra; no modo Livre, **Organizar janelas** arruma todas lado a lado de uma vez. O Jarbas lembra tudo ao reabrir: as janelas abertas e fechadas, posição, tamanho, ordem na frente, minimizadas e maximizadas, o modo, o zoom e a posição do canvas, e o tamanho, o lugar e o "maximizada" da própria janela do Jarbas (se o monitor mudou, ela volta para uma tela que existe).
 - No painel: **Enter** envia a mensagem; **Shift+Enter** quebra a linha.
 - **Ctrl+Shift+M**: abre o Menu (atalho global, nos dois modos): traz o Jarbas à frente e abre o Menu da ilha (modo canvas) ou do dock (modo sistema). Se outro programa já usa essa combinação, ela não funciona; o botão ☰ da ilha e o Menu do dock continuam.
+- **Ctrl+Shift+I**: recolhe o Jarbas para a ilha e, de novo, traz tudo de volta (atalho global, nos dois modos). Enquanto o Jarbas está aberto, essa combinação não chega aos outros programas (em navegadores ela abriria as ferramentas do desenvolvedor).
 - **Ctrl+Shift+J**: foca o dock (atalho global, registrado só no modo sistema).
 - Canvas: arraste o fundo, ou segure **Espaço** e arraste em qualquer lugar, ou use o botão do meio para mover; **Ctrl+roda do mouse** dá zoom (de 0,4× a 2×); a roda sozinha sobre o fundo também move.
 - **Zoom do canvas**: **Ctrl +** aproxima, **Ctrl −** afasta e **Ctrl 0** volta a 100%. No canto inferior direito há os botões **−**, a porcentagem (clique para 100%), **+** e **Ajustar**, que mostra todas as janelas na tela (o mesmo que clicar duas vezes no fundo).

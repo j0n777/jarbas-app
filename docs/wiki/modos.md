@@ -10,14 +10,19 @@ apelidos:
   - aura
   - modo orquestrador
   - janelas das sessões
+  - modo ilha
+  - recolher para a ilha
+  - minimizar o Jarbas
+  - esconder as telas
   - voltar ao canvas
-onde: Menu → Sistema → Modo sistema (na ilha); Menu → Sistema → Canvas (no dock); Menu → Voz e autonomia → Voz (Modo de uso); Menu → Sistema → Painel (HUD)
+onde: Menu → Sistema → Modo sistema (na ilha); Menu → Sistema → Canvas (no dock); Menu → Voz e autonomia → Voz (Modo de uso); Menu → Sistema → Painel (HUD); Menu → Sistema → Recolher para a ilha
 quem: [interface]
 cobre:
   - tela:Canvas
   - tela:Dock do modo sistema
   - tela:Aura
   - tela:Painel (HUD)
+  - tela:Modo ilha
   - dialogo:hud
 ---
 
@@ -27,15 +32,31 @@ cobre:
 
 **Modo sistema**: o Jarbas vira uma camada sobre o Windows. Uma barra fina no topo (o dock) mostra contagens de sessões, tarefas, autonomia, microfone, "＋ Nova sessão" e o Menu; uma aura nas bordas da tela mostra o estado da voz (vigiando, ouvindo, pensando, falando); e cada sessão ganha a sua própria janela, que o Jarbas dispõe lado a lado e traz à frente quando há um pedido de confirmação. As sessões continuam vivas ao trocar de modo.
 
+**Modo ilha** (recolhido): todas as telas do Jarbas saem da frente (canvas ou dock, aura, janelas de sessão, painel e diálogos) e fica só uma pílula pequena no alto da tela, sempre visível. Sessões, voz e rotinas continuam. Não é um terceiro modo: ao voltar, o modo canvas ou sistema está como você deixou, só com o que estava na tela.
+
+A ilha muda de tamanho conforme o que acontece:
+
+- **Repouso**: um ponto de luz com a cor do estado e, se houver, o número de sessões rodando.
+- **Ouvindo, transcrevendo, pensando ou falando**: cresce e mostra a legenda ao vivo e as barras de nível; volta ao repouso alguns segundos depois.
+- **Precisa de você**: mostra o cartão de permissão ou de confirmação, com as mesmas regras de sempre (o destrutivo só com o clique do mouse). Uma memória para guardar ou um aparelho pareado aparecem como aviso com **Abrir Jarbas**.
+- **Rotina rodando**: o nome dela e **Parar**.
+- **Mouse em cima ou foco do teclado**: **Silenciar**, **Abrir Jarbas**, **Painel** e **Menu**.
+
+A área transparente em volta deixa o mouse passar. Arraste a pílula para os lados: o lugar fica salvo para cada tela.
+
 ## Como usar por voz
 
-Não há comando de voz para trocar de modo.
+Não há comando de voz para trocar entre canvas e sistema.
+
+Para o modo ilha, depois de "Jarbas" diga **"minimiza"**, **"modo ilha"** ou **"recolhe"**; para voltar, **"abre o Jarbas"** ou **"abre a tela"**. Vale a frase inteira, sem mais nada.
 
 ## Como usar pela interface
 
 - Para o modo sistema: no Menu da ilha, grupo Sistema, escolha **Modo sistema**.
 - Para voltar: no Menu do dock, grupo Sistema, escolha **Canvas**.
 - Também há "Modo de uso" no diálogo Voz (aba **Tela e app**), com as opções "Modo canvas (uma janela com as sessões)" e "Modo sistema (dock no topo, aura e uma janela por sessão)".
+- **Recolher para a ilha**: botão na barra de título do canvas, no alto do painel (HUD) e no dock; item **Recolher para a ilha** no Menu (grupo Sistema) e no ícone da bandeja; atalho global **Ctrl+Shift+I**. O botão de minimizar do canvas também recolhe; para ele voltar a só minimizar, desmarque **Minimizar recolhe para a ilha** (Menu → Voz e autonomia → Voz, aba "Tela e app"; vem ligado).
+- **Voltar da ilha**: **Abrir Jarbas** na própria ilha ou na bandeja, **Ctrl+Shift+I** de novo, ou abrir o atalho do Jarbas outra vez.
 - **Bandeja do Windows**: o Jarbas põe um ícone perto do relógio. Clique duas vezes nele para abrir o Jarbas; o clique direito mostra **Abrir Jarbas**, **Silenciar microfone** (ou **Ativar microfone**), **Modo sistema** (ou **Modo canvas**), **Mostrar/ocultar painel** e **Sair do Jarbas**.
 - **Fechar o X do canvas** só esconde a janela: a voz, o daemon e as sessões continuam rodando, e na primeira vez aparece o aviso "O Jarbas continua rodando na bandeja". Para o X encerrar o Jarbas de verdade, desmarque **Fechar a janela mantém o Jarbas rodando** (Menu → Voz e autonomia → Voz, aba "Tela e app"; vem ligado).
 - **Sair de verdade**: Menu → Sistema → Sair do Jarbas (também no Menu do dock) ou **Sair do Jarbas** no ícone da bandeja. O Jarbas para a voz, o daemon e as sessões antes de fechar. Alt+F4 e o encerramento pelo Windows (o "Finalizar tarefa" comum) também saem desse jeito.
@@ -57,6 +78,8 @@ O painel só lê: mostra listas e o último trecho de cada sessão, e o único c
 **Fechei a janela e o Jarbas sumiu.** Ele está na bandeja do Windows (clique duas vezes no ícone). Se o ícone não aparece, clique na seta "ícones ocultos" ao lado do relógio.
 
 **Como saio de verdade?** Menu → Sistema → Sair do Jarbas, ou Sair do Jarbas no ícone da bandeja.
+
+**Recolhi para a ilha; as sessões param?** Não. Sessões, voz e rotinas continuam.
 
 **Trocar de modo para minhas sessões?** Não, elas continuam rodando.
 
