@@ -78,6 +78,7 @@ describe('the line of a card', () => {
   it('names the agent, the session, what is asked and the number, and asks', () => {
     expect(cardPhrase(card(3))).toBe('Jarbas pede: pedido 3: Claude Code, na sessão Landing page, quer rodar um comando; autoriza ou não?');
     expect(cardPhrase(card(4, 'yes', { spoken: { agent: 'codex', asks: 'editar arquivos', voice: 'yes' }, title: undefined }))).toBe('Jarbas pede: pedido 4: Codex quer editar arquivos; autoriza ou não?');
+    expect(cardPhrase(card(4, 'yes', { spoken: { agent: 'antigravity', asks: 'editar arquivos', voice: 'yes' }, title: undefined }))).toBe('Jarbas pede: pedido 4: Gemini (Antigravity) quer editar arquivos; autoriza ou não?');
   });
   it('leaves out a title that holds a path, and never ends with the words that release a destructive card', () => {
     expect(cardPhrase(card(3, 'yes', { title: 'C:\\\\Users\\\\x\\\\proj' }))).not.toContain('sessão');

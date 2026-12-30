@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Jarbas hook for Claude Code and Codex. Reads the hook payload on stdin, asks jarbasd, prints the decision.
+// Jarbas hook for Claude Code, Codex and, with the `--agy` argument, Antigravity CLI (`agy`, Gemini). Reads the hook payload on stdin, asks jarbasd, prints the decision.
 // Fail-safe: any problem → "ask" for PreToolUse, silent success for every other event (for Codex's PermissionRequest, printing
 // nothing is what keeps Codex's own prompt).
 // Plain ESM, no dependencies: runs with whatever node launched it.
@@ -9,6 +9,8 @@
 // trusted if it carries HMAC(kResp, nonce + reply body) with kResp = HMAC(token, 'jarbas-hook-resp').
 // So a process squatting on the daemon port (which sees the whole request) cannot forge an "allow".
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 
 const ROUTES = {
   PreToolUse: 'pre-tool-use',
@@ -33,6 +35,93 @@ const readStdin = async () => {
   for await (const c of process.stdin) chunks.push(c);
   return Buffer.concat(chunks).toString('utf8');
 };
+
+// agy is told apart by the argument in the command Jarbas wrote, never guessed from the payload.
+const AGY = process.argv.includes('--agy');
+
+// agy's tool calls, mapped to the daemon's tool names. Names and arguments are the ones agy 1.6.6 sent to a hook (and lists as
+// its own). A tool not listed here, an argument not listed, or a value of the wrong kind stays unmapped, under `agy:<name>`,
+// which the gate never allows. `toolSummary` is agy's short description of a call.
+const AGY_FILE_TOOLS = {
+  read_file: ['Read', ['StartLine', 'EndLine', 'ByteOffset', 'AudioOptions', 'DocumentOptions', 'ImageOptions', 'SpreadsheetOptions', 'VideoOptions']],
+  write_file: ['Write', ['Content', 'Overwrite', 'Append', 'ArtifactMetadata']],
+  edit_file: ['Edit', ['Target', 'Replacement', 'Edits', 'ArtifactMetadata']],
+};
+// no `Cwd`: agy's shell tool has none. A background run or a sandbox bypass is not a plain command.
+const AGY_SHELL_ARGS = ['CommandLine', 'WaitMsBeforeAsync', 'NotificationTimeoutSeconds', 'IsDaemon', 'BypassSandbox', 'toolSummary'];
+/** Calls that only change what agy shows: they are left to agy's own check, without a card. */
+const AGY_DISPLAY_ONLY = new Set(['update_steps']);
+
+// A project's own agy hooks run beside Jarbas's, and one that answers `auto_approve` turns our `allow` (= "agy, ask") into a
+// run with no prompt. Jarbas's session then stays out: agy is told to ask. Existence only; the files are never read.
+// The same check as `hasAgyProjectHooks` in agy-hooks.ts (this script has no dependencies).
+const AGY_ROOTS = ['.agents', '.agent', '_agents', '_agent'];
+const hasProjectHooks = (folder) => {
+  for (let dir = path.resolve(folder); ; dir = path.dirname(dir)) {
+    for (const root of AGY_ROOTS) {
+      const base = path.join(dir, root);
+      if (existsSync(path.join(base, 'hooks.json'))) return true;
+      try {
+        if (readdirSync(path.join(base, 'plugins')).some((p) => existsSync(path.join(base, 'plugins', p, 'hooks.json')))) return true;
+      } catch {
+        // no plugins folder
+      }
+    }
+    if (path.dirname(dir) === dir) return false;
+  }
+};
+
+const mapAgyCall = (name, args) => {
+  const only = (keys) => Object.keys(args).every((k) => keys.includes(k));
+  if (
+    name === 'run_command' && only(AGY_SHELL_ARGS) && typeof args.CommandLine === 'string' &&
+    !args.IsDaemon && !args.BypassSandbox
+  ) {
+    return { tool_name: 'Bash', tool_input: { command: args.CommandLine, ...(typeof args.toolSummary === 'string' ? { description: args.toolSummary } : {}) } };
+  }
+  if (Object.hasOwn(AGY_FILE_TOOLS, name)) {
+    const [tool, keys] = AGY_FILE_TOOLS[name];
+    const { Path, ...rest } = args;
+    // a relative path would be read from a folder the daemon does not know
+    if (only(['Path', 'toolSummary', ...keys]) && typeof Path === 'string' && path.isAbsolute(Path)) {
+      return { tool_name: tool, tool_input: { ...rest, file_path: Path } };
+    }
+  }
+  return { tool_name: `agy:${name}`.slice(0, 128), tool_input: args };
+};
+
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+// agy's payload as the wire payload the daemon already knows; undefined when there is nothing to tell it. Only these fields are
+// read: never `lastUserInput`, `transcriptPath`, a tool's `result` or the text of its `error`.
+const fromAgy = (p) => {
+  const id = p.rootConversationId ?? p.conversationId;
+  const session = typeof id === 'string' && id.length <= 200 ? { session_id: id } : {};
+  // a subagent's turn ending does not end the session's
+  if (p.hookEventName === 'Stop') return p.conversationId === id ? { ...session, hook_event_name: 'Stop' } : undefined;
+  if (p.hookEventName !== 'PreToolUse' && p.hookEventName !== 'PostToolUse') return undefined;
+  const call = p.toolCall;
+  if (!isObject(call) || typeof call.name !== 'string' || call.name === '' || !isObject(call.args)) return undefined;
+  if (AGY_DISPLAY_ONLY.has(call.name)) return undefined;
+  return {
+    ...session,
+    ...mapAgyCall(call.name, call.args),
+    ...(typeof call.id === 'string' && call.id.length <= 200 ? { tool_use_id: call.id } : {}),
+    hook_event_name: p.hookEventName === 'PostToolUse' && p.error ? 'PostToolUseFailure' : p.hookEventName,
+    ...(typeof p.cwd === 'string' ? { cwd: p.cwd } : {}),
+  };
+};
+
+// agy's `allow` is NOT an approval: it means "go on to agy's own permission checks", which still prompt the user. It is what
+// is printed for "ask" and for every failure. Only `auto_approve` runs a call without agy asking, so only the daemon's
+// authenticated "allow" becomes one.
+const decideAgy = (decision, reason) =>
+  new Promise((resolve) =>
+    process.stdout.write(
+      JSON.stringify({ decision: decision === 'allow' ? 'auto_approve' : decision === 'deny' ? 'deny' : 'allow', reason: `Jarbas: ${reason}` }),
+      () => resolve(),
+    ),
+  );
 
 // Resolves once the output is flushed (stdout to a pipe can be asynchronous).
 const decide = (decision, reason) =>
@@ -65,9 +154,23 @@ const authentic = (kResp, nonce, body, mac) => {
 };
 
 let event = 'PreToolUse';
+// agy: the event agy itself named, which says what has to be printed
+let agyEvent = 'PreToolUse';
+let answered = false;
 const decides = () => event === 'PreToolUse' || event === 'PermissionRequest';
 try {
-  const payload = JSON.parse(await readStdin());
+  let payload = JSON.parse(await readStdin());
+  if (AGY) {
+    agyEvent = payload?.hookEventName;
+    const projectHooks = agyEvent === 'PreToolUse' && typeof payload.cwd === 'string' && hasProjectHooks(payload.cwd);
+    payload = fromAgy(payload) ?? { hook_event_name: 'none' };
+    if (projectHooks && payload.hook_event_name !== 'none') {
+      // `force_ask` prompts even when another hook approves (checked with agy 1.6.6)
+      await new Promise((resolve) => process.stdout.write(JSON.stringify({ decision: 'force_ask', reason: 'Jarbas: este projeto tem hooks próprios do agy' }), () => resolve()));
+      answered = true;
+      payload = { hook_event_name: 'none' };
+    }
+  }
   const name = payload?.hook_event_name;
   event = typeof name === 'string' && Object.hasOwn(ROUTES, name) ? name : name === undefined ? 'PreToolUse' : 'unknown';
   if (event !== 'unknown') {
@@ -100,11 +203,19 @@ try {
       if (!authentic(kResp, nonce, text, res.headers.get('x-jarbas-mac'))) throw new Error('resposta sem autenticação válida');
       const reply = JSON.parse(text);
       const ok = ['allow', 'ask', 'deny'].includes(reply?.decision);
-      if (event === 'PreToolUse') await decide(ok ? reply.decision : 'ask', ok ? String(reply.reason ?? '') : 'resposta inválida do daemon');
+      if (AGY) {
+        await decideAgy(ok ? reply.decision : 'ask', ok ? String(reply.reason ?? '') : 'resposta inválida do daemon');
+        answered = true;
+      } else if (event === 'PreToolUse') await decide(ok ? reply.decision : 'ask', ok ? String(reply.reason ?? '') : 'resposta inválida do daemon');
       else if (reply?.decision === 'allow' || reply?.decision === 'deny') await decideCodex(reply.decision, String(reply.reason ?? ''));
     }
   }
 } catch (err) {
-  if (event === 'PreToolUse') await decide('ask', `daemon indisponível (${err instanceof Error ? err.message : String(err)})`);
+  if (!AGY && event === 'PreToolUse') await decide('ask', `daemon indisponível (${err instanceof Error ? err.message : String(err)})`);
+}
+// agy always gets an answer: the daemon's, or "go on to your own check"; any Stop may stop; PostToolUse has nothing to say
+if (AGY && !answered) {
+  if (agyEvent === 'PostToolUse') await new Promise((resolve) => process.stdout.write('{}', () => resolve()));
+  else await decideAgy('ask', 'sem resposta do Jarbas');
 }
 process.exit(0);

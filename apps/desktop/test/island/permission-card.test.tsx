@@ -59,6 +59,19 @@ function view(c: PermissionCard, over: Partial<Parameters<typeof PermissionCardV
 }
 
 describe('PermissionCardView', () => {
+  it.each([
+    ['claude', 'Claude'],
+    [undefined, 'Claude'],
+    ['codex', 'Codex'],
+    ['antigravity', 'Gemini (Antigravity)'],
+    ['opencode', 'OpenCode'],
+    ['gemini', 'Agente'],
+    ['shell', 'Agente'],
+  ])('a card of preset %s speaks for %s, never wrongly for Claude', (preset, name) => {
+    const { root } = view(card(), { preset });
+    expect(root.getAttribute('aria-label')).toBe(`${name} pede permissão`);
+  });
+
   it('balanced style, ordinary request: Permitir uma vez, Sempre neste projeto, Sempre "prefixo" and Recusar', () => {
     const { root } = view(card());
     expect(buttons(root)).toEqual(['Permitir uma vez', 'Sempre neste projeto', 'Sempre “pnpm test (com argumentos simples)”', 'Recusar']);

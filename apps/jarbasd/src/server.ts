@@ -1241,7 +1241,10 @@ ${lines.join('\n\n')}` : base;
         },
         protectedPaths: () => [opts.dataDir],
         voiceRisk: () => opts.voiceRisk?.get() === true,
-        agentOf: (sessionId) => (opts.manager.get(sessionId)?.preset === 'codex' ? 'codex' : 'claude'),
+        agentOf: (sessionId) => {
+          const preset = opts.manager.get(sessionId)?.preset;
+          return preset === 'codex' || preset === 'antigravity' || preset === 'opencode' ? preset : 'claude';
+        },
       })
     : undefined;
   const cardsOrThrow = (): PermissionCards => {

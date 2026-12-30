@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import { hasAgyProjectHooks } from '@jarbas/adapter-pty';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type AdapterFactory, AuditLog, AutonomyRepo, ConversationRepo, EventLog, ExternalIndexRepo, MIGRATIONS, MemoryRepo, PermissionCountsRepo, ProjectsRepo, ReflectionRepo, RulesRepo, SessionManager, SessionRepo, SkillProposalRepo, SkillRepo, SkillSourceRepo, SoulRepo, Store, TaskRepo, VaultIndexRepo } from '@jarbas/core';
+import type { OpencodeHost } from '@jarbas/adapter-pty';
 import type { MissionReviewer } from '@jarbas/brain';
 import { getPlatform } from '@jarbas/platform';
 import { BrainModel, DEFAULT_BRAIN_MODEL, PROTOCOL_VERSION, PermissionStyle, type SessionKind, TERMINAL_STATUSES } from '@jarbas/protocol';
@@ -69,8 +71,10 @@ export interface FactoryContext {
   dataDir: string;
   /** 'plan' for a project in "Planejar" (spec 3M §5.1), else 'default'; known once the store is open (before any session starts). */
   claudePermissionMode?: (projectRoot: string) => 'default' | 'plan';
-  /** "Aprovação por missão" is on for this session root: a codex session then opens with the Jarbas hook. */
+  /** "Aprovação por missão" is on for this session root: a codex, agy or OpenCode session then answers to the Jarbas. */
   missionApproval?: (projectRoot: string) => boolean;
+  /** The session manager's hook entry points, for an agent the daemon watches itself (OpenCode); undefined until it exists. */
+  sessionHooks?: () => OpencodeHost | undefined;
   /**
    * Front 4: the plugin roots a claude session loads (`--plugin-dir`): the skill base, verified against the database first; [] when
    * there is none, nothing installed yet, or the base has a problem (then the session opens without skills). Bound once the store is open.
@@ -207,6 +211,14 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
       claudePermissionMode: (projectRoot) => permissionMode(projectRoot),
       skillPluginDirs: () => skillPluginDirs(),
       missionApproval: (projectRoot) => missionApproval(projectRoot),
+      sessionHooks: () =>
+        manager && {
+          preToolUse: (id, payload, signal) => manager!.hookPreToolUse(id, payload, signal),
+          postToolUse: (id, payload) => manager!.hookPostToolUse(id, payload),
+          tripped: (id, tool) => manager!.hookTripwire(id, tool),
+          postToolUseFailure: (id, payload) => manager!.hookPostToolUseFailure(id, payload),
+          stop: (id, payload) => manager!.hookStop(id, payload),
+        },
       log,
     };
     // Started now (after the lock: a second jarbasd never probes), awaited once the store is open.
@@ -444,6 +456,10 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
       },
       missionReview: (req, signal) => mission.review(req, signal),
       missionOn: (projectRoot) => mission.isOn(projectRoot),
+      openNotice: (info) =>
+        info.preset === 'antigravity' && mission.isOn(info.projectRoot) && hasAgyProjectHooks(info.worktree?.path ?? info.projectRoot)
+          ? 'Este projeto tem hooks próprios do agy, que podem aprovar ações sozinhos. A aprovação por missão fica desligada nesta sessão: o agy pergunta como sempre, e os hooks do projeto continuam valendo.'
+          : undefined,
       onPermission: (sessionId, projectRoot, by) => mission.note(sessionId, projectRoot, by),
       onInternalError: (err) => log('internal error', { error: err instanceof Error ? (err.stack ?? err.message) : String(err) }),
       ...(opts.stallMs !== undefined ? { stallMs: opts.stallMs } : {}),

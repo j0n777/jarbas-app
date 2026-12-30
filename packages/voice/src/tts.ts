@@ -403,8 +403,10 @@ export interface VoiceCard {
   number: number;
   /** The session's title (untrusted): spoken only through speakTitle. */
   title?: string;
-  spoken: { agent: 'claude' | 'codex'; asks: string; voice: 'yes' | 'phrase' | 'click'; unknown?: true };
+  spoken: { agent: 'claude' | 'codex' | 'antigravity' | 'opencode'; asks: string; voice: 'yes' | 'phrase' | 'click'; unknown?: true };
 }
+
+const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Gemini (Antigravity)', opencode: 'OpenCode' } as const;
 
 /**
  * The one line of a permission card. The words that release a destructive card are never at its end, so a microphone that
@@ -413,7 +415,7 @@ export interface VoiceCard {
 export function cardPhrase(c: VoiceCard): string {
   // a title that looks like a path is left out: no path is ever read
   const title = typeof c.title === 'string' && !c.title.includes('/') && !c.title.includes('\\') ? speakTitle(c.title) : undefined;
-  const who = `${c.spoken.agent === 'codex' ? 'Codex' : 'Claude Code'}${title ? `, na sessão ${title},` : ''}`;
+  const who = `${AGENT_NAME[c.spoken.agent]}${title ? `, na sessão ${title},` : ''}`;
   const head = `${REQUEST_LEAD} ${requestLabel(c.number)}: ${who} quer ${c.spoken.asks}`;
   if (c.spoken.voice === 'yes') return `${head}; autoriza ou não?`;
   if (c.spoken.voice === 'phrase') return `${head}. ${c.spoken.unknown ? 'Não sei o que essa ferramenta faz' : 'É destrutivo'}: para autorizar diga autorizo o pedido ${c.number}, com o número. Autoriza ou não?`;

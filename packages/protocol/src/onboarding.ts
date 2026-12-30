@@ -16,7 +16,7 @@ export const AccountStatus = z.object({ provider: AccountProvider, state: Accoun
 export type AccountStatus = z.infer<typeof AccountStatus>;
 export const AccountsState = z.object({ accounts: z.array(AccountStatus).max(3), checkedAt: ts }).strict();
 export type AccountsState = z.infer<typeof AccountsState>;
-export const ACCOUNT_LABEL: Readonly<Record<AccountProvider, string>> = { claude: 'Claude Code', codex: 'Codex', opencode: 'opencode' };
+export const ACCOUNT_LABEL: Readonly<Record<AccountProvider, string>> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
 /** DISPLAY ONLY: what the user will see in the terminal the daemon opens. The daemon's own table decides what runs. */
 export const ACCOUNT_LOGIN_COMMAND: Readonly<Record<AccountProvider, string>> = { claude: 'claude auth login', codex: 'codex login', opencode: 'opencode auth login' };
 /** Refusal codes of open_account_login (the `error` of an error_response is the code itself). */

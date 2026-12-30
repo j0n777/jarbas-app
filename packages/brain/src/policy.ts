@@ -226,7 +226,7 @@ export interface BrainLimits {
 export const BRAIN_PRESETS: readonly string[] = Object.freeze(['claude', 'shell', 'codex', 'hermes', 'gemini', 'antigravity']);
 
 /** The tools whose sessions Jarbas can continue, as the user knows them. */
-export const PROVIDER_LABEL = { claude: 'Claude Code', codex: 'Codex', opencode: 'opencode' } as const;
+export const PROVIDER_LABEL = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' } as const;
 
 export const DEFAULT_MAX_BRAIN_SESSIONS = 5;
 export const DEFAULT_MAX_ACTIONS_PER_MINUTE = 30;
@@ -252,7 +252,7 @@ const PRESET_MAX = 64;
  */
 const NL_AGENTS: ReadonlySet<string> = new Set(['codex', 'hermes', 'gemini', 'antigravity']);
 /** TUIs that read a leading ! / # @ as bash mode, commands, memory or file inclusion: typed text starting so always gets a card. */
-const SPECIAL_LEAD_AGENTS: ReadonlySet<string> = new Set(['gemini', 'antigravity']);
+const SPECIAL_LEAD_AGENTS: ReadonlySet<string> = new Set(['gemini', 'antigravity', 'opencode']);
 
 /** The longest address, or program with its arguments, a connection card shows: the card must show it to the end. */
 export const CONNECT_TEXT_MAX = 500;

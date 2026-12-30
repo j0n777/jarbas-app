@@ -3,6 +3,7 @@ import {
   EXPIRED_LEAD,
   NOT_UNDERSTOOD,
   REQUEST_LEAD,
+  cardPhrase,
   SPEAK_MAX,
   SPEECH_INPUT_MAX,
   expiredPhrase,
@@ -312,5 +313,11 @@ describe('requestPhrase — a long message', () => {
     const phrase = requestPhrase({ number: 3, action: 'send_to_session', reviewOnly: true });
     expect(phrase).toContain('clique');
     expect(phrase).not.toContain('confirmo');
+  });
+});
+
+describe('cardPhrase agent names', () => {
+  it.each([['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Gemini (Antigravity)'], ['opencode', 'OpenCode']] as const)('names %s', (agent, name) => {
+    expect(cardPhrase({ id: 'a', number: 4, spoken: { agent, asks: 'editar arquivos', voice: 'yes' } })).toBe(`${REQUEST_LEAD} pedido 4: ${name} quer editar arquivos; autoriza ou não?`);
   });
 });

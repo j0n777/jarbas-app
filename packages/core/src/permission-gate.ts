@@ -54,8 +54,8 @@ const CODE_GLOB = /^(\*\*\/)?\*\.(\{[a-z0-9]+(,[a-z0-9]+)*\}|[a-z0-9]+)$/;
 const EXEC_CONTROL_DIRS = new Set(['.git', '.husky']);
 const EXEC_CONTROL_FILES = new Set(['.envrc', '.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs', '.gitattributes', '.gitmodules']);
 /** Agent/editor configuration: hooks, MCP servers, tasks and instructions can run code or switch gating off. */
-const AGENT_CONFIG_DIRS = new Set(['.claude', '.claude-plugin', '.codex', '.hermes', '.gemini', '.windsurf', '.continue', '.vscode', '.cursor']);
-const AGENT_CONFIG_FILES = new Set(['.mcp.json', 'claude.md', 'claude.local.md', 'agents.md', 'gemini.md']);
+const AGENT_CONFIG_DIRS = new Set(['.agents', '.claude', '.claude-plugin', '.codex', '.hermes', '.gemini', '.windsurf', '.continue', '.vscode', '.cursor', '.opencode']);
+const AGENT_CONFIG_FILES = new Set(['.mcp.json', 'claude.md', 'claude.local.md', 'agents.md', 'gemini.md', 'opencode.json', 'opencode.jsonc']);
 /** Arguments that redirect an allowlisted command to another directory or to global scope. */
 const DIR_FLAGS = new Set(['-C', '--dir', '--prefix', '--cwd', '-g', '--global', '--global-dir', '-w', '--workspace-root']);
 const DIR_FLAG_PREFIXES = ['--dir=', '--prefix=', '--cwd=', '--global-dir=', '-C'];
@@ -935,6 +935,11 @@ export function evaluatePermission(
      * runs in PowerShell, so a line with anything PowerShell reads differently from the shell this gate understands asks too.
      */
     codex?: boolean;
+    /**
+     * An agy (Antigravity) command, also run in PowerShell on Windows: read as a Codex one, and one holding `%` or `^` (which
+     * cmd.exe reads differently) asks too.
+     */
+    agy?: boolean;
     holdsNoSecrets?: () => boolean;
   },
 ): GateResult {
@@ -951,9 +956,10 @@ export function evaluatePermission(
   if (WRITE_TOOLS.has(req.tool)) return checkPaths('edit', req.input, ctx);
   if (req.tool === 'Bash') {
     const command = typeof req.input.command === 'string' ? req.input.command.trim() : '';
-    if (context.codex === true) {
+    if (context.codex === true || context.agy === true) {
       if (ctx.cwd === undefined || !sameRoot(ctx.cwd, ctx.projectRoot)) return ask('a pasta do comando não é a raiz do projeto');
       if (POWERSHELL_DIFFERS.test(command)) return ask('comando com sintaxe do PowerShell que o Jarbas não lê');
+      if (context.agy === true && /[%^]/.test(command)) return ask('comando com % ou ^, que o shell pode ler de outro jeito');
     }
     const away = awayFromRoot(command, ctx);
     if (away) return away;

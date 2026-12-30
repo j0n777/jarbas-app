@@ -59,7 +59,8 @@ export interface RealProbeDeps {
   log: Logger;
 }
 
-const VERSION_RE = /\b(\d{1,6}\.\d{1,6}\.\d{1,9})\b/;
+// not `\b`: OpenCode prints "v2.7.0"
+const VERSION_RE = /(?<![\d.])(\d{1,6}\.\d{1,6}\.\d{1,9})\b/;
 
 export function realAccountProbe(deps: RealProbeDeps): AccountProbe {
   return async (provider) => {

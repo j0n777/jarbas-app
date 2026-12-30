@@ -65,6 +65,10 @@ export interface SessionManagerDeps {
   autonomy?: (projectRoot: string) => AutonomyLevel;
   /** Runs fn atomically (status event + row update); listeners are only notified after it commits. */
   transaction?: <T>(fn: () => T) => T;
+  /** A line for the session's log as it opens (why something Jarbas usually does is off in it). */
+  openNotice?(info: SessionInfo): string | undefined;
+  /** How long a message waits for a starting agy session to be ready. Default 20 s. */
+  agyReadyWaitMs?: number;
   /**
    * Asks the user about a Claude permission request that the gate left open (a permission card). `allow`/`deny` are the
    * user's click; `unavailable` (timeout, nobody to answer, cancelled) keeps Claude's own terminal prompt. Absent: always
@@ -124,15 +128,15 @@ export interface UserAsk {
   tool: string;
   input: Record<string, unknown>;
   /** The session's agent, when it is not Claude Code. */
-  agent?: 'codex';
+  agent?: 'codex' | 'antigravity' | 'opencode';
 }
 
 interface TerminalAsk {
   tool: string;
   /** False when no PostToolUse/PostToolUseFailure can ever name it (missing, oversized or reused tool_use_id). */
   matchable: boolean;
-  /** Codex: the ask went on to Codex's own prompt, which reports no answer. */
-  inCodex?: true;
+  /** Codex and agy: the ask went on to the agent's own prompt, whose answer may never be reported. */
+  inTerminal?: true;
 }
 
 /** Bounded so a long session cannot grow it without limit; old ids are forgotten first. */
@@ -194,8 +198,10 @@ interface Live {
   movers: Set<string>;
   /** The last texts sent to this session as whole messages (never raw keys): its mission. */
   mission: string[];
-  /** Codex only: the end of what it printed, to notice its hook review screen. */
+  /** Codex and agy: the end of what they printed, to notice their start-up screens. */
   tail: string;
+  /** agy only, until its first ready screen: what is waiting to type into it. */
+  agyStarting?: Set<() => void>;
 }
 
 /** Texts kept as a session's mission. */
@@ -205,6 +211,19 @@ const CODEX_HOOK_REVIEW = /Hooks\s*need\s*review/;
 const CODEX_REVIEW_ASK = 'codex-hook-review';
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+/** agy (1.6.6) asks on every folder it has not seen whether to trust it, with "yes" selected: only the user answers that. */
+const AGY_TRUST = /Doyoutrustthecontents|Yes,Itrustthisfolder/;
+/** The hint under agy's idle prompt: until it is on screen nothing is typed (a status line without it keeps typing off). */
+const AGY_READY = '?forshortcuts';
+const AGY_TRUST_ASK = 'agy-trust';
+// eslint-disable-next-line no-control-regex
+const AGY_ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]/g;
+/** Enter, Esc or Ctrl+C answer the trust menu; arrows only move in it. */
+// eslint-disable-next-line no-control-regex
+const AGY_TRUST_KEY = /[\r\n\x03]|^\x1b$|\x1b\[13(;\d+)?u/;
+const AGY_READY_WAIT_MS = 20_000;
+const AGY_NOT_READY_MESSAGE = 'o agy ainda não mostrou a tela pronta, então nada foi digitado. Olhe o terminal da sessão e mande de novo';
 
 const DEFAULT_BUSY_QUIET_MS = 90_000;
 /** After an attach with nothing sent (a resume or restore without a request), the agent is at its prompt once its startup output stops. */
@@ -547,6 +566,10 @@ export class SessionManager {
       this.deps.audit.record(actor, 'send_refused', { sessionId, reason: 'open_ask' });
       throw new Error(OPEN_ASK_MESSAGE);
     }
+    if (live.agyStarting) {
+      await this.untilAgyReady(sessionId, live, actor);
+      if (this.askOpen(sessionId, live)) throw new Error(OPEN_ASK_MESSAGE);
+    }
     const brain = actor === 'brain';
     const text = brain ? this.brainText(rawText, { sessionId }) : rawText;
     if (live.mission.at(-1) !== text) live.mission = [...live.mission, text].slice(-MISSION_KEPT);
@@ -574,10 +597,16 @@ export class SessionManager {
   async sendKeys(sessionId: string, data: string, actor: AuditActor): Promise<void> {
     const live = this.requireLive(sessionId);
     if (!live.adapter.sendRaw) throw new Error(`session ${sessionId} does not accept raw keys`);
+    // only the user's own keys reach agy before it is ready
+    if (live.agyStarting && actor !== 'user') throw new Error(AGY_NOT_READY_MESSAGE);
     this.deps.audit.record(actor, 'send_keys', { sessionId, bytes: data.length });
-    // Codex reports no answer to its own prompts: a key that can answer one closes the ask kept for it
-    if (live.terminalAsks.size > 0 && this.get(sessionId)?.preset === 'codex' && (/[\r\n123ypn]/i.test(data) || data === '\x1b')) {
-      this.closeTerminalAsks(sessionId, live, (ask, id) => ask.inCodex === true || id === CODEX_REVIEW_ASK, NO_CONFIRMATION);
+    if (live.terminalAsks.has(AGY_TRUST_ASK) && AGY_TRUST_KEY.test(data)) {
+      this.closeTerminalAsks(sessionId, live, (_ask, id) => id === AGY_TRUST_ASK, NO_CONFIRMATION);
+      this.resumeIfNoAsks(sessionId, live);
+    }
+    // Codex and agy may report no answer to their own prompts: a key that can answer one closes the ask kept for it
+    if (live.terminalAsks.size > 0 && ['codex', 'antigravity'].includes(this.get(sessionId)?.preset ?? '') && (/[\r\n123ypn]/i.test(data) || data === '\x1b')) {
+      this.closeTerminalAsks(sessionId, live, (ask, id) => ask.inTerminal === true || id === CODEX_REVIEW_ASK, NO_CONFIRMATION);
       this.resumeIfNoAsks(sessionId, live);
     }
     if (/[\r\n]/.test(data)) {
@@ -686,11 +715,16 @@ export class SessionManager {
 
   private async permission(sessionId: string, raw: HookToolPayload, event: 'PreToolUse' | 'PermissionRequest', signal?: AbortSignal): Promise<HookDecision> {
     const codex = event === 'PermissionRequest';
+    // agy sends the same PreToolUse as Claude; its session says which agent it is
+    const agy = !codex && this.get(sessionId)?.preset === 'antigravity';
+    // OpenCode reaches the same entry point from the daemon's own server watcher; each of its commands names its folder
+    const opencode = !codex && this.get(sessionId)?.preset === 'opencode';
+    const agentDetail = agy ? { agent: 'Gemini (Antigravity)' } : opencode ? { agent: 'OpenCode' } : {};
     const live = this.activeLive(sessionId);
     if (!live) return { decision: 'deny', reason: 'sessão não está ativa' };
     const payload = this.toolPayload(raw, event);
     // the previous Codex ask was answered in its terminal, or it would not be asking again
-    if (codex) this.closeTerminalAsks(sessionId, live, (ask) => ask.inCodex === true, NO_CONFIRMATION);
+    if (codex) this.closeTerminalAsks(sessionId, live, (ask) => ask.inTerminal === true, NO_CONFIRMATION);
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
@@ -706,32 +740,35 @@ export class SessionManager {
       rules: this.deps.rules.get(info.projectRoot),
       autonomy: this.autonomyFor(info.projectRoot),
       ...(payload.cwd === undefined ? {} : { cwd: payload.cwd }),
-      cwdChanged: live.cwdChanged,
+      cwdChanged: !opencode && live.cwdChanged,
       ...(codex ? { codex: true } : {}),
+      // OpenCode's shell is read as strictly as agy's (PowerShell on Windows)
+      ...(agy || opencode ? { agy: true } : {}),
     };
     const result = evaluatePermission(request, gate);
     // with or without the hook's `cwd` (final review I2 + re-review): once a Bash line may change folder (or is unreadable), the
     // rest of this attachment treats the shell's folder as unknown — whatever the user answers to this line
-    if (request.tool === 'Bash' && typeof request.input.command === 'string' && changesDirectory(inspectCommand(request.input.command))) {
+    if (!opencode && request.tool === 'Bash' && typeof request.input.command === 'string' && changesDirectory(inspectCommand(request.input.command))) {
       live.cwdChanged = true;
       live.movers.add(requestId);
     }
     if (result.decision === 'allow') {
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: result.rule });
-      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: result.rule, ...classifierOf(result) });
+      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: result.rule, ...classifierOf(result), ...agentDetail });
       this.resumeIfNoAsks(sessionId, live);
       this.deps.onPermission?.(sessionId, info.projectRoot, 'rule');
       return { decision: 'allow', reason: `regra ${result.rule}` };
     }
     const mission = this.deps.missionReview !== undefined && this.deps.missionOn?.(info.projectRoot) !== false;
     // Claude reports the shell's folder with every request; it holds for the mission (never for the rules above) once no line that may move it is running
-    const settled = mission && !codex && payload.cwd !== undefined && [...live.movers].every((id) => id === requestId);
+    // agy reports the session's folder, not where its shell is now: it never settles
+    const settled = mission && !codex && !agy && payload.cwd !== undefined && [...live.movers].every((id) => id === requestId);
     const missionGate = settled ? { ...gate, cwdChanged: false } : gate;
     const search = mission && missionSearch(request, missionGate);
     if (mission && (search || missionEligible(request, missionGate)) && (await this.servesMission(sessionId, info.projectRoot, live, request.input, search, signal))) {
       if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: 'mission' });
-      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: 'mission' });
+      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: 'mission', ...agentDetail });
       this.resumeIfNoAsks(sessionId, live);
       this.deps.onPermission?.(sessionId, info.projectRoot, 'mission');
       return { decision: 'allow', reason: 'serve à missão da sessão' };
@@ -739,17 +776,17 @@ export class SessionManager {
     if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
     this.deps.onPermission?.(sessionId, info.projectRoot, 'card');
     // a code, never the reason text (it names paths) nor the input (it holds the command)
-    this.deps.audit.record('system', 'permission_ask', { sessionId, requestId, tool: request.tool, reason: askCode(result), ...classifierOf(result) });
+    this.deps.audit.record('system', 'permission_ask', { sessionId, requestId, tool: request.tool, reason: askCode(result), ...classifierOf(result), ...agentDetail });
     // the open ask is tracked while the card is up, so the session reads as waiting for the user and nothing closes it early
     live.terminalAsks.set(requestId, { tool: request.tool, matchable });
     this.setStatus(sessionId, 'waiting_user');
     const answer = await this.askUser(
-      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input, ...(codex ? { agent: 'codex' as const } : {}) },
+      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input, ...(codex ? { agent: 'codex' as const } : agy ? { agent: 'antigravity' as const } : opencode ? { agent: 'opencode' as const } : {}) },
       signal ?? new AbortController().signal,
     );
     if (answer === 'unavailable') {
       const open = live.terminalAsks.get(requestId);
-      if (codex && open) open.inCodex = true;
+      if ((codex || agy || opencode) && open) open.inTerminal = true;
       return { decision: 'ask', reason: result.reason };
     }
     // The card was answered. Whatever the user clicked, a session that ended meanwhile gets nothing but a refusal.
@@ -759,7 +796,7 @@ export class SessionManager {
     live.terminalAsks.delete(requestId);
     const decision: PermissionDecision = answer === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: 'recusado no cartão' };
     this.record(sessionId, { type: 'permission_resolved', requestId, decision, decidedBy: 'user' });
-    this.deps.audit.record('user', answer === 'allow' ? 'permission_allow' : 'permission_deny', { sessionId, requestId, tool: request.tool });
+    this.deps.audit.record('user', answer === 'allow' ? 'permission_allow' : 'permission_deny', { sessionId, requestId, tool: request.tool, ...agentDetail });
     this.resumeIfNoAsks(sessionId, live);
     return answer === 'allow' ? { decision: 'allow', reason: 'liberado no cartão' } : { decision: 'deny', reason: 'recusado no cartão' };
   }
@@ -810,6 +847,8 @@ export class SessionManager {
         rules: this.deps.rules.get(info.projectRoot),
         autonomy: this.autonomyFor(info.projectRoot),
         cwdChanged: live.cwdChanged,
+        // with no folder known, an agy shell line always asks: a learned rule never closes its open card
+        ...(info.preset === 'antigravity' || info.preset === 'opencode' ? { agy: true } : {}),
       },
     );
   }
@@ -887,6 +926,11 @@ export class SessionManager {
   }
 
   /** Claude Stop hook: the turn ended, so no asked tool will still run. */
+  /** An agent the daemon watches ran a tool without asking: on record (the adapter stopped it and told the user). */
+  hookTripwire(sessionId: string, tool: string): void {
+    this.deps.audit.record('system', 'mission_tripwire', { sessionId, tool: tool.slice(0, 60) });
+  }
+
   hookStop(sessionId: string, raw: HookStopPayload): void {
     const live = this.activeLive(sessionId);
     if (!live) return;
@@ -1134,6 +1178,9 @@ export class SessionManager {
     const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), movers: new Set(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, interruptedAt: undefined, cwdChanged: false, mission: [], tail: '' };
     const first = this.get(id)?.initialPrompt;
     if (first !== undefined) live.mission.push(first);
+    if (this.get(id)?.preset === 'antigravity') live.agyStarting = new Set();
+    const notice = this.deps.openNotice?.(this.mustGet(id));
+    if (notice !== undefined) this.record(id, { type: 'output', stream: 'system', text: notice });
     this.live.set(id, live);
     // Fail closed: once detached (or if anything throws) the guard refuses the submit.
     adapter.setSubmitGuard?.(() => {
@@ -1153,6 +1200,45 @@ export class SessionManager {
     if (live.terminalAsks.has(CODEX_REVIEW_ASK)) return;
     live.terminalAsks.set(CODEX_REVIEW_ASK, { tool: 'hooks', matchable: false });
     this.setStatus(id, 'waiting_user');
+  }
+
+  /** agy's screen until it is ready for input: the trust question is an open ask, the idle hint ends the start-up. */
+  private noticeAgyScreen(id: string, live: Live, text: string): void {
+    live.tail = (live.tail + text).slice(-8000);
+    const screen = live.tail.replace(AGY_ANSI, '').replace(/\s+/g, '');
+    if (AGY_TRUST.test(screen)) {
+      live.tail = '';
+      live.terminalAsks.set(AGY_TRUST_ASK, { tool: 'trust', matchable: false });
+      this.setStatus(id, 'waiting_user');
+    } else if (!live.terminalAsks.has(AGY_TRUST_ASK) && screen.includes(AGY_READY)) {
+      live.tail = '';
+      const waiting = live.agyStarting ?? [];
+      delete live.agyStarting;
+      for (const wake of waiting) wake();
+      return;
+    } else return;
+    for (const wake of [...(live.agyStarting ?? [])]) wake();
+  }
+
+  /** Holds a message for an agy session that is still starting, for a bounded time; in doubt it is not typed. */
+  private async untilAgyReady(sessionId: string, live: Live, actor: AuditActor): Promise<void> {
+    const waiting = live.agyStarting;
+    if (!waiting) return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        waiting.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, this.deps.agyReadyWaitMs ?? AGY_READY_WAIT_MS);
+      timer.unref?.();
+      waiting.add(done);
+    });
+    const open = this.requireLive(sessionId) === live && this.askOpen(sessionId, live);
+    if (open || live.agyStarting) {
+      this.deps.audit.record(actor, 'send_refused', { sessionId, reason: open ? 'open_ask' : 'agy_not_ready' });
+      throw new Error(open ? OPEN_ASK_MESSAGE : AGY_NOT_READY_MESSAGE);
+    }
   }
 
   private handleAdapterEvent(id: string, raw: SessionEvent): void {
@@ -1175,6 +1261,7 @@ export class SessionManager {
       this.handlePermission(id, live, event.request);
     } else {
       if (event.type === 'output' && event.stream !== 'user' && this.get(id)?.preset === 'codex') this.noticeHookReview(id, live, event.text);
+      if (event.type === 'output' && event.stream === 'stdout' && live.agyStarting) this.noticeAgyScreen(id, live, event.text);
       this.record(id, event);
       if (event.type === 'status') {
         if (isTerminal(event.status) || !this.liveHasOpenAsks(live)) this.setStatus(id, event.status, false);
