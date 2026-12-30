@@ -739,6 +739,14 @@ export class VoiceController {
 
   // ── permission cards ─────────────────────────────────────────────────────
 
+  /**
+   * The engine could not say all of what it was handed (it failed, died, timed out or was cut): a card line that was
+   * sounding does not count as heard.
+   */
+  speechFailed(): void {
+    this.#cardSounding = undefined;
+  }
+
   /** A session's request the daemon could not decide: announced when nothing else is going on, one card at a time. */
   cardOpened(card: VoiceCard): void {
     this.#cards.set(card.id, card);

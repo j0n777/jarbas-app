@@ -478,8 +478,8 @@ describe('a permission card answered aloud (voice_card_answer)', () => {
     const { d, s, ctl, token } = await boot();
     const calls = [];
     const expected: [string, Record<string, unknown>, string, string][] = [
-      ['Bash', { command: 'pnpm test' }, 'rodar um comando', 'yes'],
-      ['Write', { file_path: '/x/segredo.ts', content: 'a' }, 'editar arquivos', 'yes'],
+      ['Bash', { command: 'pnpm test' }, 'rodar os testes', 'yes'],
+      ['Write', { file_path: '/x/segredo.ts', content: 'a' }, 'editar um arquivo fora do projeto', 'yes'],
       ['Bash', { command: 'rm -rf zzpasta' }, 'apagar arquivos ou pastas, sem lixeira', 'click'],
       ['Bash', { command: 'curl -X DELETE https://api.exemplo.com/zz' }, 'mandar um pedido que altera ou apaga dados num servidor', 'click'],
     ];
@@ -570,5 +570,50 @@ describe('a permission card answered aloud (voice_card_answer)', () => {
     expect(await ctl!.request({ type: 'get_autonomy' })).toMatchObject({ voiceRisk: true });
     expect(await ctl!.request({ type: 'set_voice_risk', enabled: false })).not.toHaveProperty('voiceRisk');
     expect(d.audit.list().filter((e) => e.action === 'voice_risk_changed').map((e) => JSON.parse(String(e.detail)))).toEqual(expect.arrayContaining([{ enabled: true }, { enabled: false }]));
+  });
+});
+
+describe('what the card says and what voice_card_answer then allows', () => {
+  it('says what is asked in fixed words, and marks what nobody knows', async () => {
+    const { d, s, ctl, token, project } = await boot();
+    const rows: [string, Record<string, unknown>, string, string, true | undefined][] = [
+      ['Bash', { command: 'pnpm test' }, 'rodar os testes', 'yes', undefined],
+      ['Bash', { command: 'git push origin zzramo' }, 'enviar código para o servidor do git', 'yes', undefined],
+      ['Bash', { command: 'git commit -m zz && pnpm test' }, 'fazer um commit e mais comandos', 'yes', undefined],
+      ['Bash', { command: 'git commit -m zz && npm publish' }, 'publicar um pacote', 'click', undefined],
+      ['Bash', { command: 'node ../zz.js' }, 'rodar um programa, fora da pasta do projeto', 'yes', undefined],
+      ['Write', { file_path: path.join(project, '..', 'zz.ts') }, 'editar um arquivo fora do projeto', 'yes', undefined],
+      ['Edit', { file_path: path.join(project, '.mcp.json') }, 'mudar a configuração do agente', 'click', undefined],
+      ['mcp__db__update_row', {}, 'usar uma ferramenta externa', 'click', true],
+      ['ZzTool', {}, 'usar uma ferramenta', 'click', true],
+    ];
+    const calls = [];
+    for (const [i, [tool, input, asks, voice, unknown]] of rows.entries()) {
+      const mark = ctl!.messages.length;
+      calls.push(hook(d.port, s.id, token, tool, input, `tu${i}`));
+      const spoken = (await cardOf(ctl!, mark)).spoken;
+      expect(spoken, `${tool} ${JSON.stringify(input)}`).toEqual({ agent: 'claude', asks, voice, ...(unknown ? { unknown } : {}) });
+      expect(spoken!.asks).not.toContain('zz');
+    }
+    for (const c of calls) c.abort();
+  });
+
+  it('the answer is judged with the switch as it is then, and a configuration edit stays click only', async () => {
+    const { d, s, ctl, token, project } = await boot();
+    const say = async (number: number, form: 'bound' | 'phrase') => ((await ctl!.request({ type: 'voice_card_answer', number, yes: true, form })) as { notice: string }).notice;
+    const config = hook(d.port, s.id, token, 'Write', { file_path: path.join(project, 'CLAUDE.md') }, 'tu1');
+    const cc = await cardOf(ctl!);
+    const mark = ctl!.messages.length;
+    const mcp = hook(d.port, s.id, token, 'mcp__db__update_row', {}, 'tu2');
+    const cm = await cardOf(ctl!, mark);
+    expect(await say(cm.number, 'phrase')).toContain('clique');
+    await ctl!.request({ type: 'set_voice_risk', enabled: true });
+    expect(await say(cc.number, 'phrase')).toContain('clique');
+    expect(await say(cm.number, 'bound')).toContain(`autorizo o pedido ${cm.number}`);
+    for (const origin of ['voice', 'voice_followup'] as const) await ctl!.request({ type: 'brain_say', text: `confirmo ${cc.number}`, origin });
+    expect(await settled(config.done)).toBe(false);
+    expect(await say(cm.number, 'phrase')).toBe('Autorizado.');
+    expect(decisionOf(await mcp.done)).toMatchObject({ decision: 'allow' });
+    config.abort();
   });
 });

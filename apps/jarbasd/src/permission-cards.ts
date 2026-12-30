@@ -1,11 +1,18 @@
 import { randomBytes } from 'node:crypto';
+import path from 'node:path';
 import {
   type AuditActor,
   classifyLearnable,
   classifyTool,
   describeRisk,
+  spokenCommand,
   spokenRisk,
   inspectCommand,
+  isGuardedPath,
+  isInside,
+  isUnderAny,
+  realResolve,
+  type Inspection,
   type Learnable,
   type LearnedRule,
   normalizeRoot,
@@ -44,7 +51,7 @@ export const VOICE_ALLOWED = 'Autorizado.';
 export const VOICE_REFUSED = 'Recusado.';
 export const VOICE_CARD_GONE = 'esse pedido já terminou';
 export const VOICE_WHICH = 'diga o pedido e o número';
-export const voiceNeedsPhrase = (n: number): string => `pedido destrutivo: diga autorizo o pedido ${n}, com o número, para liberar`;
+export const voiceNeedsPhrase = (n: number): string => `para esse pedido, diga autorizo o pedido ${n}, com o número, para liberar`;
 
 export const voiceCardNeedsClick = (n: number): string => `o pedido #${n} precisa do clique no botão do cartão`;
 
@@ -151,20 +158,101 @@ function lowRisk(tool: string, input: Record<string, unknown>, risk: ConfirmRisk
   return false;
 }
 
-/** What is asked, to be said after "quer": fixed words by tool and classification, nothing the session wrote. */
-function asksOf(tool: string, input: Record<string, unknown>, risk: ConfirmRisk | undefined, l: Learnable): string {
-  if (tool === 'Bash') {
-    const risky = spokenRisk(commandOf(input));
-    if (risky !== undefined) return risky;
-    if (risk !== undefined) return 'rodar um comando destrutivo';
-    return l.kind === 'never' && (l.code === 'paths' || l.code === 'cwd') ? 'rodar um comando que mexe fora da pasta do projeto' : 'rodar um comando';
+/** What the voice rules need to know about a request. */
+export interface VoiceRequest {
+  tool: string;
+  input: Record<string, unknown>;
+  risk: ConfirmRisk | undefined;
+  projectRoot: string;
+  protectedPaths: readonly string[];
+}
+
+/**
+ * What a spoken yes may release: `yes` any form of yes; `phrase` only "autorizo o pedido N"; `click` none.
+ * `unknown`: a tool nobody can say what it does.
+ */
+export interface VoiceGate {
+  voice: 'yes' | 'phrase' | 'click';
+  unknown?: true;
+}
+
+const EDIT_TOOLS: ReadonlySet<string> = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const EDIT_PATH_KEYS = ['file_path', 'path', 'notebook_path'] as const;
+const WEB_TOOLS: ReadonlySet<string> = new Set(['WebFetch', 'WebSearch']);
+
+/** The paths an edit writes; undefined when there is none or one is not a text. */
+function editPaths(input: Record<string, unknown>): string[] | undefined {
+  const given = EDIT_PATH_KEYS.map((k) => input[k]).filter((v) => v !== undefined);
+  return given.length > 0 && given.every((v) => typeof v === 'string' && v !== '') ? (given as string[]) : undefined;
+}
+
+/**
+ * Agent or automation configuration, or the Jarbas's own files, by name or through a link. Inside the project only the
+ * part below its root is judged, so a project that itself lives under such a folder is not all of it guarded.
+ */
+function guarded(raw: string, r: VoiceRequest): boolean {
+  const abs = path.resolve(r.projectRoot, raw);
+  const below = (root: string, target: string): string => (isInside(root, target) ? path.relative(root, target) : target);
+  return isGuardedPath(below(r.projectRoot, abs)) || isGuardedPath(below(realResolve(r.projectRoot), realResolve(abs))) || isUnderAny(abs, r.protectedPaths);
+}
+
+/** The words and redirect targets of a line, cut where a path can be glued to something else (`--x=.env`, a script text). */
+function commandTokens(inspection: Inspection): string[] {
+  return inspection.commands.flatMap((c) =>
+    [...c.words.flatMap((w) => [w.text, w.bare]), ...c.redirects.map((x) => x.target)].flatMap((t) => [t, ...t.split(/[\s'"`(),;=<>|&{}[\]]+/)]),
+  );
+}
+
+/**
+ * The one rule for what the voice may release, used for the card's spoken line and again when the answer arrives (with
+ * the switch as it is then). A no is not judged here: it always refuses.
+ */
+export function voiceGate(r: VoiceRequest, riskSwitch: boolean): VoiceGate {
+  const phrase = riskSwitch ? 'phrase' : 'click';
+  if (r.risk !== undefined) return { voice: r.risk.kind === 'destructive' ? phrase : 'click' };
+  if (r.tool === 'Bash') {
+    const line = commandOf(r.input);
+    if (line === '') return { voice: 'click' };
+    return { voice: commandTokens(inspectCommand(line)).some((t) => t !== '' && guarded(t, r)) ? 'click' : 'yes' };
   }
-  if (risk !== undefined) return 'fazer uma ação destrutiva';
-  if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit' || tool === 'NotebookEdit') return 'editar arquivos';
-  if (tool === 'WebFetch') return 'abrir uma página na internet';
-  if (tool === 'WebSearch') return 'buscar na internet';
-  if (READ_ONLY_SESSION_TOOLS.has(tool)) return 'ler arquivos';
-  if (tool.startsWith('mcp__')) return 'usar uma ferramenta externa';
+  if (EDIT_TOOLS.has(r.tool)) {
+    const paths = editPaths(r.input);
+    return { voice: paths === undefined || paths.some((p) => guarded(p, r)) ? 'click' : 'yes' };
+  }
+  if (READ_ONLY_SESSION_TOOLS.has(r.tool) || WEB_TOOLS.has(r.tool)) return { voice: 'yes' };
+  const mcpName = r.tool.startsWith('mcp__') ? r.tool.split('__').slice(2).join('__') : '';
+  if (mcpName !== '' && isReadOnlyTool(mcpName)) return { voice: 'yes' };
+  return { voice: phrase, unknown: true };
+}
+
+/** Does any word of the line point outside the project? (only for what is said) */
+function reachesOutside(inspection: Inspection, projectRoot: string): boolean {
+  return commandTokens(inspection).some(
+    (t) => (/^(~|[A-Za-z]:|[\\/].{2,})/.test(t) || t.split(/[\\/]/).includes('..')) && (t.startsWith('~') || !isInside(projectRoot, path.resolve(projectRoot, t))),
+  );
+}
+
+/** What is asked, to be said after "quer": fixed words by tool and classification, nothing the session wrote. */
+function asksOf(r: VoiceRequest): string {
+  if (r.tool === 'Bash') {
+    const line = commandOf(r.input);
+    const risky = spokenRisk(line);
+    if (risky !== undefined) return risky;
+    if (r.risk !== undefined) return 'rodar um comando destrutivo';
+    const inspection = inspectCommand(line);
+    return reachesOutside(inspection, r.projectRoot) ? `${spokenCommand(line)}, fora da pasta do projeto` : spokenCommand(line);
+  }
+  if (r.risk !== undefined) return 'fazer uma ação destrutiva';
+  if (EDIT_TOOLS.has(r.tool)) {
+    const paths = editPaths(r.input);
+    if (paths === undefined) return 'editar arquivos';
+    if (paths.some((p) => guarded(p, r))) return 'mudar a configuração do agente';
+    return paths.every((p) => isInside(r.projectRoot, path.resolve(r.projectRoot, p))) ? 'editar um arquivo do projeto' : 'editar um arquivo fora do projeto';
+  }
+  if (r.tool === 'WebFetch') return 'abrir uma página na internet';
+  if (r.tool === 'WebSearch') return 'buscar na internet';
+  if (READ_ONLY_SESSION_TOOLS.has(r.tool)) return 'ler arquivos';
+  if (r.tool.startsWith('mcp__')) return 'usar uma ferramenta externa';
   return 'usar uma ferramenta';
 }
 
@@ -215,7 +303,7 @@ export class PermissionCards {
     const style = this.opts.style();
     const learn = risk === undefined && style !== 'decide' ? this.learnOf(req.tool, learnable) : undefined;
     const createdAt = this.now();
-    const voice = risk === undefined ? 'yes' : risk.kind === 'destructive' && this.opts.voiceRisk?.() === true ? 'phrase' : 'click';
+    const request = this.voiceRequest(req.tool, req.input, risk, req.projectRoot);
     const card: PermissionCard = {
       id: randomBytes(16).toString('hex'),
       number: this.opts.nextNumber(),
@@ -225,7 +313,7 @@ export class PermissionCards {
       ...(req.title !== undefined ? { title: req.title.slice(0, 200) } : {}),
       ...(risk !== undefined ? { risk } : {}),
       ...(risk === undefined && !lowRisk(req.tool, req.input, risk) ? { careful: true as const } : {}),
-      spoken: { agent: this.opts.agentOf?.(req.sessionId) ?? 'claude', asks: asksOf(req.tool, req.input, risk, learnable), voice },
+      spoken: { agent: this.opts.agentOf?.(req.sessionId) ?? 'claude', asks: asksOf(request), ...voiceGate(request, this.opts.voiceRisk?.() === true) },
       ...(learn !== undefined ? { learn } : {}),
       style,
       createdAt,
@@ -319,7 +407,8 @@ export class PermissionCards {
     // a typed "confirmo N" on a destructive card gets the same fixed answer as on a brain request, at once
     // a bare "permite" (no number) never answers a request that is not known to be harmless
     if (approve && number === undefined && target.card.careful === true && target.card.risk === undefined) return { notice: NEEDS_NUMBER, applied: false };
-    if (approve && target.clickOnly) return { notice: via === 'typed' && target.card.risk !== undefined ? DESTRUCTIVE_CLICK_ONLY : voiceCardNeedsClick(n), applied: false };
+    // a spoken "sim" releases no more here than through voice_card_answer
+    if (approve && (target.clickOnly || (via === 'voice' && this.gateOf(target, false).voice !== 'yes'))) return { notice: via === 'typed' && target.card.risk !== undefined ? DESTRUCTIVE_CLICK_ONLY : voiceCardNeedsClick(n), applied: false };
     this.audit('permission_answered', { requestId: target.card.id, by: 'user', via, decision: approve ? 'once' : 'deny' });
     this.finish(target.card.id, approve ? 'allow_once' : 'deny');
     return { notice: approve ? `pedido #${n} liberado` : `pedido #${n} recusado`, applied: true };
@@ -339,14 +428,22 @@ export class PermissionCards {
     };
     if (!target) return refused(VOICE_CARD_GONE, 'gone');
     if (form === 'only' && this.byId.size !== 1) return refused(VOICE_WHICH, 'ambiguous');
-    const risk = target.card.risk;
-    if (yes && risk !== undefined) {
-      if (!riskSwitch || risk.kind !== 'destructive') return refused(voiceCardNeedsClick(number), 'click_only');
-      if (form !== 'phrase') return refused(voiceNeedsPhrase(number), 'phrase_required');
+    if (yes) {
+      const gate = this.gateOf(target, riskSwitch);
+      if (gate.voice === 'click') return refused(voiceCardNeedsClick(number), 'click_only');
+      if (gate.voice === 'phrase' && form !== 'phrase') return refused(voiceNeedsPhrase(number), 'phrase_required');
     }
     this.audit('permission_answered', { requestId: target.card.id, by: 'user', via: 'voice', decision: yes ? 'once' : 'deny', riskSwitch });
     this.finish(target.card.id, yes ? 'allow_once' : 'deny');
     return { notice: yes ? VOICE_ALLOWED : VOICE_REFUSED, applied: true };
+  }
+
+  private voiceRequest(tool: string, input: Record<string, unknown>, risk: ConfirmRisk | undefined, projectRoot: string): VoiceRequest {
+    return { tool, input, risk, projectRoot, protectedPaths: this.opts.protectedPaths?.() ?? [] };
+  }
+
+  private gateOf(p: Pending, riskSwitch: boolean): VoiceGate {
+    return voiceGate(this.voiceRequest(p.tool, p.input, p.card.risk, p.projectRoot), riskSwitch);
   }
 
   /** Is a card with this visible number open? (the daemon routes `confirmo N` / `recuso N` by it) */

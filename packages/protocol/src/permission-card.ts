@@ -34,7 +34,7 @@ export const PermissionCard = z
      * spoken yes allows it once; `phrase` only "autorizo o pedido N"; `click` the voice never allows it.
      */
     spoken: z
-      .object({ agent: z.enum(['claude', 'codex']), asks: z.string().min(1).max(160), voice: z.enum(['yes', 'phrase', 'click']) })
+      .object({ agent: z.enum(['claude', 'codex']), asks: z.string().min(1).max(160), voice: z.enum(['yes', 'phrase', 'click']), unknown: z.literal(true).optional() })
       .strict()
       .optional(),
     learn: z.object({ exact: LearnOffer, prefix: LearnOffer.optional() }).strict().optional(),

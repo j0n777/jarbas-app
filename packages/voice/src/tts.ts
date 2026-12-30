@@ -403,7 +403,7 @@ export interface VoiceCard {
   number: number;
   /** The session's title (untrusted): spoken only through speakTitle. */
   title?: string;
-  spoken: { agent: 'claude' | 'codex'; asks: string; voice: 'yes' | 'phrase' | 'click' };
+  spoken: { agent: 'claude' | 'codex'; asks: string; voice: 'yes' | 'phrase' | 'click'; unknown?: true };
 }
 
 /**
@@ -416,7 +416,7 @@ export function cardPhrase(c: VoiceCard): string {
   const who = `${c.spoken.agent === 'codex' ? 'Codex' : 'Claude Code'}${title ? `, na sessão ${title},` : ''}`;
   const head = `${REQUEST_LEAD} ${requestLabel(c.number)}: ${who} quer ${c.spoken.asks}`;
   if (c.spoken.voice === 'yes') return `${head}; autoriza ou não?`;
-  if (c.spoken.voice === 'phrase') return `${head}. É destrutivo: para autorizar diga autorizo o pedido ${c.number}, com o número. Autoriza ou não?`;
+  if (c.spoken.voice === 'phrase') return `${head}. ${c.spoken.unknown ? 'Não sei o que essa ferramenta faz' : 'É destrutivo'}: para autorizar diga autorizo o pedido ${c.number}, com o número. Autoriza ou não?`;
   return `${head}. Para autorizar, só com o clique no cartão; para recusar, diga não.`;
 }
 

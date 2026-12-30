@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spokenCardAnswer } from '../src/commands';
+import { cardPhrase } from '../src/tts';
 
 describe('spokenCardAnswer: the closed list, the whole utterance', () => {
   it.each(['sim', 'Sim.', 'autorizo', 'sim autorizo', 'Sim, autorizo.', 'pode', 'pode sim', 'Pode, sim!', 'pode fazer', 'permito', 'permite', 'aprovo', 'aprovado', 'libera', 'confirmo', 'confirma', 'manda ver'])(
@@ -26,4 +27,13 @@ describe('spokenCardAnswer: the closed list, the whole utterance', () => {
     'sim, autorizo o pedido 3', 'autorizo o pedido', 'autorizo o pedido 0', 'autorizo o pedido 10000', 'autorizo o pedido 3 sempre', 'confirmo 3 destrutivo', 'autorizo o pedido 3 e o 4', 'sim\u00a0', 'sіm', 'ｓｉｍ',
     'Jarbas pede: pedido 3: Claude Code quer rodar um comando; autoriza ou não?', '',
   ])('%j is neither', (t) => expect(spokenCardAnswer(t)).toBeUndefined());
+});
+
+describe('cardPhrase with the phrase required', () => {
+  const card = (unknown?: true) => ({ id: 'c', number: 3, spoken: { agent: 'claude' as const, asks: 'usar uma ferramenta externa', voice: 'phrase' as const, ...(unknown ? { unknown } : {}) } });
+  it('says a tool nobody knows is unknown, not that it destroys', () => {
+    expect(cardPhrase(card(true))).toContain('Não sei o que essa ferramenta faz: para autorizar diga autorizo o pedido 3');
+    expect(cardPhrase(card(true))).not.toContain('destrutivo');
+    expect(cardPhrase(card())).toContain('É destrutivo');
+  });
 });

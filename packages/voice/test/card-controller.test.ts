@@ -169,6 +169,18 @@ describe('a permission card by voice', () => {
     expect(t.answers).toEqual([{ number: 3, yes: true, form: 'bound' }]);
   });
 
+  it('a line the engine could not say does not count as heard: no window, and a bare word after a wake asks the number', async () => {
+    const t = setup();
+    t.c.cardOpened(card(3));
+    t.c.speechBusy(true);
+    t.c.speechFailed();
+    t.c.speechBusy(false);
+    expect(t.listening()).toBe(false);
+    await t.wakeSay('Jarbas, autorizo.');
+    expect(t.answers).toEqual([]);
+    expect(t.said.at(-1)).toBe(CARD_NEEDS_NUMBER);
+  });
+
   it('echo: nothing Jarbas is saying is heard (no window while it speaks), and its own words are no answer', async () => {
     const t = setup();
     t.c.cardOpened(card(3, 'phrase'));

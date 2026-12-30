@@ -297,7 +297,8 @@ export function spokenRisk(line: string): string | undefined {
   if (v.kind === 'unparseable') return 'rodar um comando que não consigo analisar';
   for (const c of inspection.commands) {
     const program = programOf(c);
-    if (describeCommand(c) === undefined) continue;
+    // a harmless part of a risky line (`git commit && npm publish`) is not what gets named
+    if (describeCommand(c) === undefined || inspectCommand(c.words.map((w) => w.bare).join(' ')).verdict.kind === 'safe') continue;
     if (RM_PROGRAMS.has(program)) return 'apagar arquivos ou pastas, sem lixeira';
     if (program === 'git') return 'rodar um comando do git que apaga ou reescreve dados';
     if (NET_PROGRAMS.has(program)) return 'mandar um pedido que altera ou apaga dados num servidor';
@@ -306,5 +307,70 @@ export function spokenRisk(line: string): string | undefined {
   }
   if (redirectText(inspection.commands)) return 'gravar em um arquivo que pode já existir';
   if (v.reasons.some((r) => r.startsWith('SQL destrutivo'))) return 'rodar um comando que apaga dados do banco';
+  if (inspection.commands.some((c) => spokenAction(c) === 'publicar um pacote')) return 'publicar um pacote';
   return 'rodar um comando destrutivo';
+}
+
+/** Highest impact first: the first of these that any command of the line does is what gets said. */
+const SPOKEN_ACTIONS = [
+  'enviar código para o servidor do git',
+  'publicar um pacote',
+  'instalar pacotes',
+  'acessar a internet',
+  'rodar um programa',
+  'rodar um script do projeto',
+  'fazer um commit',
+  'rodar os testes',
+] as const;
+type SpokenAction = (typeof SPOKEN_ACTIONS)[number];
+
+const PMS: ReadonlySet<string> = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+const INSTALLERS: ReadonlySet<string> = new Set([...PMS, 'pip', 'pip3', 'pipx', 'uv', 'cargo', 'gem', 'winget', 'choco', 'scoop', 'apt', 'apt-get', 'brew']);
+const INSTALL_SUBS: ReadonlySet<string> = new Set(['install', 'i', 'add', 'ci', 'update', 'upgrade', 'up']);
+const WEB_PROGRAMS: ReadonlySet<string> = new Set(['curl', 'wget', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm', 'http', 'ssh', 'scp', 'ftp', 'sftp']);
+const GIT_WEB: ReadonlySet<string> = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'remote', 'submodule']);
+const RUNNERS: ReadonlySet<string> = new Set(['node', 'nodejs', 'deno', 'python', 'python3', 'py', 'ruby', 'perl', 'php', 'lua', 'npx', 'bunx', 'pnpx', 'tsx', 'ts-node', 'bash', 'sh', 'zsh', 'cmd', 'powershell', 'pwsh', 'make', 'wsl']);
+const PM_RUNNERS: ReadonlySet<string> = new Set(['exec', 'dlx', 'x', 'create', 'start', 'node']);
+const TEST_TOOLS: ReadonlySet<string> = new Set(['vitest', 'jest', 'pytest', 'mocha']);
+
+function spokenAction(c: SimpleCommand): SpokenAction | undefined {
+  const program = programOf(c);
+  const args = c.words.slice(1).map((w) => w.bare.toLowerCase());
+  if (program === 'git') {
+    // the subcommand, past options and their values (`git -C dir push`)
+    const sub = args.find((a) => a === 'push' || a === 'commit' || GIT_WEB.has(a));
+    if (sub === 'push') return 'enviar código para o servidor do git';
+    if (sub === 'commit') return 'fazer um commit';
+    return sub === undefined ? undefined : 'acessar a internet';
+  }
+  const positional = args.filter((a) => !a.startsWith('-'));
+  const [first, second] = positional;
+  if ((PMS.has(program) || program === 'cargo') && first === 'publish') return 'publicar um pacote';
+  if (INSTALLERS.has(program) && first !== undefined && INSTALL_SUBS.has(first)) return 'instalar pacotes';
+  if (WEB_PROGRAMS.has(program)) return 'acessar a internet';
+  if (PMS.has(program)) {
+    if (first === undefined) return undefined;
+    if (PM_RUNNERS.has(first)) return 'rodar um programa';
+    const script = first === 'run' ? second : first;
+    if (script === undefined) return undefined;
+    if (script === 'test' || script.startsWith('test:')) return 'rodar os testes';
+    return first === 'run' || script === 'build' || script === 'lint' || script === 'typecheck' ? 'rodar um script do projeto' : undefined;
+  }
+  if (RUNNERS.has(program)) return 'rodar um programa';
+  if (TEST_TOOLS.has(program) || ((program === 'cargo' || program === 'go') && first === 'test')) return 'rodar os testes';
+  return undefined;
+}
+
+/**
+ * What a command line does, to be said after "quer": a fixed phrase chosen by the inspected programs and subcommands,
+ * never any text of the line.
+ */
+export function spokenCommand(line: string): string {
+  const all = inspectCommand(line).commands;
+  const text = (c: SimpleCommand): string => c.words.map((w) => w.bare).join(' ');
+  // the inspector also lists what a runner or wrapper may run (`pnpm test` → `test`): that is not another command
+  const commands = all.filter((c, i) => !all.slice(0, i).some((p) => text(p).endsWith(` ${text(c)}`)));
+  const found = new Set(commands.map(spokenAction));
+  const said = SPOKEN_ACTIONS.find((a) => found.has(a)) ?? 'rodar um comando que está no cartão';
+  return commands.length > 1 ? `${said} e mais comandos` : said;
 }

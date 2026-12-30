@@ -52,9 +52,17 @@ Depois da fala abre a escuta de sempre, sem precisar da palavra de ativação, e
 
 Qualquer outra coisa ("sim, mas…", "não sei", uma frase mais longa) não vale: nada muda, o Jarbas diz que não entendeu e o cartão continua lá. "cancela" e "para" continuam parando a escuta, nunca recusam um cartão. Fora dessa escuta, "Jarbas, autorizo" vale só se houver exatamente um cartão aberto e ele já tiver sido anunciado; senão o Jarbas pede o número.
 
-O sim pela voz vale como **Permitir uma vez**, nunca como regra, e libera qualquer cartão sem "⚠ destrutivo", inclusive edição de arquivos (também de arquivos de configuração do agente, como `.claude` e `.mcp.json`), comando fora da pasta do projeto e ferramenta externa (MCP). O não sempre vale, até num pedido destrutivo.
+O sim pela voz vale como **Permitir uma vez**, nunca como regra. O não sempre vale, até num pedido destrutivo. O que o sim pode liberar:
 
-**Pedido destrutivo.** Por padrão, só o clique libera. Em Menu → Voz e autonomia → Autonomia há a chave **Aceitar minha voz também em pedido destrutivo**, desligada por padrão e ligada só com clique do mouse (voz, texto digitado, rotina e o cérebro não ligam). Ligada, o pedido destrutivo só é liberado pela frase com o número: "autorizo o pedido 7" ou "confirmo 7"; um "sim" solto nunca libera, e o Jarbas diz a frase ao anunciar. Comando ilegível e conexão nova continuam só no clique, com a chave ligada ou não. Ligue sabendo que quem estiver perto do microfone, ou um áudio tocando, também pode dizer a frase.
+- **"sim" basta:** comando sem risco, edição de arquivo comum, leitura, página ou busca na internet e ferramenta externa (MCP) cujo nome é de leitura.
+- **Só o clique:** edição (ou comando que cite o arquivo) da configuração de agente ou de automação, como `.claude`, `.mcp.json`, `.codex`, `CLAUDE.md`, `AGENTS.md`, `.git`, `.husky`, `.github` e `.env`; edição sem caminho que dê para ler; comando ilegível; conexão nova.
+- **Só o clique, a não ser com a chave abaixo:** pedido destrutivo, ferramenta MCP que não é de leitura e ferramenta que o Jarbas não conhece.
+
+A frase diz o que é pedido ("rodar os testes", "enviar código para o servidor do git", "editar um arquivo fora do projeto", "mudar a configuração do agente"); num comando com mais de uma parte, diz a de maior efeito e avisa "e mais comandos".
+
+**Pedido destrutivo ou de ferramenta desconhecida.** Por padrão, só o clique libera. Em Menu → Voz e autonomia → Autonomia há a chave **Aceitar minha voz também em pedido destrutivo**, desligada por padrão e ligada só com clique do mouse (voz, texto digitado, rotina e o cérebro não ligam). Ligada, esses pedidos só são liberados pela frase com o número: "autorizo o pedido 7" ou "confirmo 7"; um "sim" solto nunca libera, e o Jarbas diz a frase ao anunciar. Ligue sabendo que quem estiver perto do microfone, ou um áudio tocando, também pode dizer a frase.
+
+Se a fala do Jarbas falhar no meio (motor de voz caiu ou não respondeu), o cartão não conta como ouvido.
 
 Enquanto o Jarbas fala, o microfone não transcreve, então a própria fala dele não responde o cartão. Só a fala dita na escuta ou depois de "Jarbas" (ou das palmas) responde um cartão. Texto digitado na conversa segue as regras de antes (abaixo); rotina, cérebro, saída de sessão e agente externo nunca respondem. "Sempre" nunca é por voz nem por texto digitado. A auditoria registra que a resposta foi por voz, a decisão e se a chave estava ligada, sem as palavras ditas.
 

@@ -33,7 +33,7 @@ export const MISSION_LABEL = 'Aprovação por missão';
 export const VOICE_RISK_LABEL = 'Aceitar minha voz também em pedido destrutivo';
 /** What the switch does (apps/jarbasd permission-cards.answerVoice); change them together. */
 export const VOICE_RISK_TEXT =
-  'Desligado, a voz libera só pedido sem risco, e destrutivo espera o clique. Ligado, um pedido destrutivo também é liberado se você disser “autorizo o pedido” e o número; um “sim” solto nunca libera. Comando ilegível continua só no clique. Quem estiver perto do microfone, ou um áudio tocando, também pode dizer essa frase.';
+  'Desligado, a voz libera só o que não destrói nada; pedido destrutivo ou de ferramenta desconhecida espera o clique. Ligado, esses dois também são liberados se você disser “autorizo o pedido” e o número; um “sim” solto nunca libera. Comando ilegível e mudança na configuração do agente continuam só no clique. Quem estiver perto do microfone, ou um áudio tocando, também pode dizer essa frase.';
 /** What the switch does (apps/jarbasd mission-service, packages/core permission-gate); change them together. */
 export const MISSION_TEXT =
   'Libera sozinho só o comando inofensivo, dentro do projeto e sem rede, que bate com o que você pediu à sessão pelo Jarbas. Destrutivo, dúvida ou erro sempre esperam o seu clique.';

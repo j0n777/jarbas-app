@@ -6,7 +6,7 @@ import { type BrainSayResult, type ServerMessage, type VoiceEventName, type Voic
 import { CONFIRM_REFUSED_NOTICE, type Clock, NOT_UNDERSTOOD, type VoiceItemSpec, normalizeForSpeech, requestPhrase, splitSentences, unreserveLead } from '@jarbas/voice';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeEngineSet, fakeKokoroCommand } from '../../src/main/voice/fake-gate';
-import { piperLine } from '../../src/main/voice/piper';
+import { PiperEngine, piperLine } from '../../src/main/voice/piper';
 import { AUDIO_HEALTHY_MS, DEVICE_RETRY_MAX, VoiceService, type VoiceServiceOptions } from '../../src/main/voice/voice-service';
 import { MainToAudio } from '../../src/shared/audio-ipc';
 import type { MainToRenderer } from '../../src/shared/ipc';
@@ -597,6 +597,23 @@ describe('VoiceService (fake engines)', () => {
     expect(t.last().phase).toBe('speaking');
     clock.advance(10_000); // expected end + grace, no idle from the window
     expect(t.last().phase).toBe('sleeping');
+  });
+
+  it('a card line the engine never says is not heard: a later "Jarbas, autorizo" asks the number and answers nothing', async () => {
+    const answers: unknown[] = [];
+    const t = setup({ answerCard: async (a) => (answers.push(a), null) });
+    await ready(t);
+    // the voice's model file is gone from the engine set: every sentence fails without any audio
+    const piper = vi.spyOn(PiperEngine.prototype, 'ensure').mockReturnValue(false);
+    t.svc.onPush({ type: 'permission_card', card: { id: 'c1', number: 7, sessionId: 's1', tool: 'Bash', summary: 'x', style: 'balanced', createdAt: 1, expiresAt: 2, spoken: { agent: 'claude', asks: 'rodar os testes', voice: 'yes' } } } as ServerMessage);
+    await new Promise((r) => setTimeout(r, 500));
+    piper.mockRestore();
+    expect(t.last().phase).toBe('sleeping');
+    t.transcript('Jarbas, autorizo.');
+    clap(t);
+    speak(t, 0.6);
+    await new Promise((r) => setTimeout(r, 1_500));
+    expect(answers).toEqual([]);
   });
 
   it('the piper engine crashes: engines.piper error with a detail, audited; the next start clears it', async () => {

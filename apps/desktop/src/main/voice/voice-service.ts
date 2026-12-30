@@ -227,6 +227,8 @@ export class VoiceService {
   #playEndsAt = 0;
   #playTimer: (() => void) | undefined;
   #speaking = false;
+  /** Chunks of speech handed to the player: how a sentence that produced no audio is told apart. */
+  #played = 0;
   #devices: VoiceState['devices'] = { inputs: [], outputs: [] };
   #windowOpen = false;
   readonly #problems = new Map<ProblemKey, string>();
@@ -346,6 +348,7 @@ export class VoiceService {
       },
       onCrash: () => {
         this.#piperDown = true;
+        this.#controller.speechFailed();
         this.#auditEngine('piper', 'crash');
         this.#problem('piper', 'o motor de fala parou; reiniciando');
       },
@@ -1458,6 +1461,23 @@ export class VoiceService {
    * or fails to take the sentence, Piper speaks it instead: the voice never goes silent for lack of Kokoro.
    */
   readonly #synth: Synth = async (sentence, signal) => {
+    // a sentence cut, failed or silent was not heard: the controller must not take a card line as said. The cut is told
+    // as it happens, never after: by then another line may be waiting.
+    const cut = (): void => this.#controller.speechFailed();
+    signal.addEventListener('abort', cut, { once: true });
+    const before = this.#played;
+    try {
+      await this.#say(sentence, signal);
+    } catch (e) {
+      if (!signal.aborted) this.#controller.speechFailed();
+      throw e;
+    } finally {
+      signal.removeEventListener('abort', cut);
+    }
+    if (!signal.aborted && this.#played === before) this.#controller.speechFailed();
+  };
+
+  readonly #say: Synth = async (sentence, signal) => {
     if (this.#useKokoro() && (await this.#startKokoro())) {
       try {
         return await this.#kokoro.synth(sentence, signal);
@@ -1490,6 +1510,7 @@ export class VoiceService {
   #play(pcm: Int16Array, sampleRate: number): void {
     if (this.#closed || !this.#windowOpen) return;
     this.#noteFirstAudio();
+    this.#played++;
     const MAX = 48_000 * 20;
     const robot = this.#settings.speechRobot ?? 0;
     for (let i = 0; i < pcm.length; i += MAX) this.#o.audio.send({ type: 'play', pcm: pcm.subarray(i, i + MAX), sampleRate, ...(robot > 0 ? { robot } : {}) });
