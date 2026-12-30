@@ -41,7 +41,7 @@ export interface PermissionCardViewProps {
 }
 
 /** The agent a card speaks for, by the session's preset. */
-const agentName = (preset: string | undefined): string => (preset === 'codex' ? 'Codex' : preset === 'antigravity' ? 'Gemini (Antigravity)' : 'Claude');
+const agentName = (preset: string | undefined): string => (preset === 'codex' ? 'Codex' : preset === 'antigravity' ? 'Gemini (Antigravity)' : preset === 'opencode' ? 'OpenCode' : preset === 'claude' || preset === undefined ? 'Claude' : 'Agente');
 
 /**
  * A Claude Code (or Codex) permission request. The command/input and the session's title are UNTRUSTED data from the session: React

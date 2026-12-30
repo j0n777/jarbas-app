@@ -403,10 +403,10 @@ export interface VoiceCard {
   number: number;
   /** The session's title (untrusted): spoken only through speakTitle. */
   title?: string;
-  spoken: { agent: 'claude' | 'codex' | 'antigravity'; asks: string; voice: 'yes' | 'phrase' | 'click'; unknown?: true };
+  spoken: { agent: 'claude' | 'codex' | 'antigravity' | 'opencode'; asks: string; voice: 'yes' | 'phrase' | 'click'; unknown?: true };
 }
 
-const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Gemini (Antigravity)' } as const;
+const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Gemini (Antigravity)', opencode: 'OpenCode' } as const;
 
 /**
  * The one line of a permission card. The words that release a destructive card are never at its end, so a microphone that

@@ -224,11 +224,11 @@ describe('opencode', () => {
     expect((await t.ask('pnpm test')).decision).toBe('allow');
   });
 
-  it('the card carries no spoken line (the voice has no words for it) and the audit names OpenCode', async () => {
+  it('the card is spoken like the others, naming OpenCode, and a destructive one needs more than a yes', async () => {
     const t = await boot('opencode', () => '{"serve":"sim"}');
     const p = t.ask('rm -rf src');
     const c = await t.card();
-    expect(c.spoken).toBeUndefined();
+    expect(c.spoken).toMatchObject({ agent: 'opencode', voice: 'click' });
     await t.ctl.request({ type: 'answer_permission_card', requestId: c.id, decision: 'deny' });
     expect((await p).decision).toBe('deny');
     expect(JSON.stringify(t.d.audit.list())).toContain('OpenCode');

@@ -322,8 +322,7 @@ export class PermissionCards {
       ...(req.title !== undefined ? { title: req.title.slice(0, 200) } : {}),
       ...(risk !== undefined ? { risk } : {}),
       ...(risk === undefined && !lowRisk(req.tool, req.input, risk) ? { careful: true as const } : {}),
-      // the voice has no words for an OpenCode card yet: it is not announced, never announced as another agent's
-      ...(agent === 'opencode' ? {} : { spoken: { agent, asks: asksOf(request), ...voiceGate(request, this.opts.voiceRisk?.() === true) } }),
+      spoken: { agent, asks: asksOf(request), ...voiceGate(request, this.opts.voiceRisk?.() === true) },
       ...(learn !== undefined ? { learn } : {}),
       style,
       createdAt,
