@@ -8,7 +8,7 @@
 // routine states are pushed from the main process on the real main→renderer channel. Playwright's input does not go
 // through the OS, so the click-through of the transparent area is checked by the calls main makes to
 // setIgnoreMouseEvents, not physically. Needs a display; not part of `pnpm test`.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -114,7 +114,14 @@ const openTab = async (id) => {
   await island.locator(`[data-ui="island-view-${id}"]`).waitFor();
 };
 const view = (id) => island.locator(`[data-ui="island-view-${id}"]`);
-const computedAnimations = () => island.evaluate(() => [...document.querySelectorAll('.ip-reactor g, .ip-glint')].map((e) => getComputedStyle(e).animationName));
+/** The outer ring's angle now and a second later, and whether anything loops by itself. */
+const ringMotion = () =>
+  island.evaluate(async () => {
+    const read = () => getComputedStyle(document.querySelector('.ip-r-outer')).transform;
+    const before = read();
+    await new Promise((r) => setTimeout(r, 1000));
+    return { turned: read() !== before, loops: document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).length };
+  });
 async function collapsedIsland(app) {
   island = await waitPage(app, 'island.html');
   island.on('pageerror', (e) => errors.push(String(e)));
@@ -384,13 +391,57 @@ try {
 
   // ---- "Efeitos 3D" off: nothing loops ----
   {
-    const moving = await computedAnimations();
+    const moving = await ringMotion();
     await canvas.evaluate(() => window.jarbas.send({ type: 'effects3d_set', mode: 'desligado' }));
     await waitFor(async () => (await island.locator('.ip-root[data-still]').count()) === 1, 'still');
-    const still = await computedAnimations();
-    check('"Efeitos 3D" off stops every loop', moving.some((a) => a !== 'none') && still.length > 0 && still.every((a) => a === 'none'), `${moving.join()} -> ${still.join()}`);
+    const still = await ringMotion();
+    check('at rest the rings step without any endless animation; "Efeitos 3D" off stops them', moving.turned && moving.loops === 0 && !still.turned && still.loops === 0, JSON.stringify({ moving, still }));
     await canvas.evaluate(() => window.jarbas.send({ type: 'effects3d_set', mode: 'ligado' }));
   }
+
+  // ---- the cost at rest (JARBAS_E2E_COST=1): CPU seconds of the island's renderer and of the GPU process ----
+  if (process.env.JARBAS_E2E_COST === '1') {
+    const pids = await app.evaluate(({ app: a, BrowserWindow }) => ({
+      renderer: BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('island.html')).webContents.getOSProcessId(),
+      gpu: a.getAppMetrics().find((m) => m.type === 'GPU').pid,
+    }));
+    const cpu = (pid) => Number(execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).TotalProcessorTime.TotalMilliseconds`], { encoding: 'utf8' }).trim().replace(',', '.'));
+    const measure = async (label) => {
+      await sleep(5000);
+      const a = { r: cpu(pids.renderer), g: cpu(pids.gpu), t: Date.now() };
+      await sleep(20_000);
+      const b = { r: cpu(pids.renderer), g: cpu(pids.gpu), t: Date.now() };
+      const pct = (x) => ((100 * x) / (b.t - a.t)).toFixed(2);
+      log('COST', label, `renderer ${pct(b.r - a.r)}% gpu ${pct(b.g - a.g)}% of one core over ${((b.t - a.t) / 1000).toFixed(1)} s`);
+    };
+    await leavePill();
+    await waitMode('rest');
+    await measure('rest');
+    await measure('rest');
+    await measure('rest');
+    await canvas.evaluate(() => window.jarbas.send({ type: 'effects3d_set', mode: 'desligado' }));
+    await measure('rest, Efeitos 3D off');
+    await canvas.evaluate(() => window.jarbas.send({ type: 'effects3d_set', mode: 'ligado' }));
+    await hoverPill();
+    await waitMode('hub');
+    await measure('hub open');
+    await leavePill();
+    await waitMode('rest');
+  }
+
+  // ---- the whole window over a light background: the glow must fade out, never end in a straight line ----
+  const onLight = async (name) => {
+    check(`${name}: the page is as tall as its window (nothing clips the glow)`, await island.evaluate(() => document.body.getBoundingClientRect().height === window.innerHeight));
+    await island.evaluate(() => (document.documentElement.style.background = '#f4f5f7'));
+    await sleep(450);
+    await island.screenshot({ path: path.join(shots, `${name}.png`) });
+    await island.evaluate(() => (document.documentElement.style.background = ''));
+  };
+  await hoverPill();
+  await waitMode('hub');
+  await onLight('17-janela-clara-hub');
+  await leavePill();
+  await waitMode('rest');
 
   // ---- crowded views: long texts, more rows than fit, stale data, a routine running ----
   {
@@ -447,6 +498,7 @@ try {
     check('nothing ran without the click', hookAnswers().length === 0);
   }
   await shot('12-atencao-permissao');
+  await onLight('18-janela-clara-cartao');
   // an untrusted (synthetic) click releases nothing
   await sleep(700);
   await card.getByRole('button', { name: 'Permitir uma vez' }).evaluate((b) => b.click());

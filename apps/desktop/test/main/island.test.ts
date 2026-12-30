@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ISLAND_BASE_H, ISLAND_W, dragIsland, islandBounds } from '../../src/main/windows/island';
 import { feedDemand } from '../../src/main/world/service';
-import { CONTROLS_ROW_H, HUB_TABS, ISLAND_SIZE, islandView, isHubTab, readyGreetings, sessionRows, tabForKey, tasksInProgress } from '../../src/renderer/pages/island/model';
+import { CONTROLS_ROW_H, HUB_TABS, ISLAND_SIZE, TONE_LABEL, islandTone, islandView, isHubTab, readyGreetings, sessionRows, tabForKey, tasksInProgress } from '../../src/renderer/pages/island/model';
 
 const WA = { x: 1920, y: 40, w: 1280, h: 700 };
 
@@ -73,6 +73,24 @@ describe('island state model', () => {
     expect(tasksInProgress([{ status: 'em_andamento', archivedAt: null }, { status: 'em_andamento', archivedAt: 5 }, { status: 'pendente', archivedAt: null }] as never)).toBe(1);
     expect(readyGreetings(undefined)).toEqual([]);
     expect(readyGreetings({ routines: [{ id: 'outra', name: 'Outra' }, { id: 'rotina-boa-noite', name: 'Boa noite' }, { id: 'rotina-bom-dia', name: 'Bom dia' }] } as never)).toEqual([{ id: 'rotina-bom-dia', name: 'Bom dia' }, { id: 'rotina-boa-noite', name: 'Boa noite' }]);
+  });
+});
+
+describe('island tone and its label', () => {
+  const calm = { attention: false, voice: 'idle', waiting: 0, muted: false } as const;
+  it.each([
+    ['idle', {}, 'pronto'],
+    ['listening', { voice: 'listening', waiting: 2, muted: true }, 'ouvindo'],
+    ['thinking', { voice: 'thinking' }, 'pensando'],
+    ['speaking', { voice: 'speaking' }, 'falando'],
+    ['error', { voice: 'error' }, 'erro na voz'],
+    ['attention', { waiting: 1, muted: true }, 'aguardando você'],
+    ['attention', { attention: true, voice: 'speaking' }, 'aguardando você'],
+    ['muted', { muted: true }, 'sem microfone'],
+  ] as const)('%s', (tone, over, label) => {
+    const got = islandTone({ ...calm, ...over });
+    expect(got).toBe(tone);
+    expect(TONE_LABEL[got]).toBe(label);
   });
 });
 

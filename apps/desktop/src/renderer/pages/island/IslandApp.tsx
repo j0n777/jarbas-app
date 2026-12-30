@@ -7,6 +7,7 @@ import { PermissionSection } from '../../island/PermissionCardView';
 import { useNow } from '../../island/useNow';
 import { useOrbView } from '../../orb/OrbDock';
 import { useSavedEffects3d } from '../../orb/effects3d';
+import { useReducedMotion } from '../../orb/hooks';
 import { permissionActions } from '../../permission/actions';
 import { runningRoutineName } from '../../routines/model';
 import { selectWorkerSessions } from '../../state/selectors';
@@ -16,7 +17,8 @@ import { voiceActions } from '../../voice/actions';
 import { ArcReactor } from './ArcReactor';
 import type { IslandHost } from './host';
 import { NowView, RoutinesView, SessionsView, TasksView, WorldView } from './HubViews';
-import { HUB_TABS, type HubTab, isHubTab, islandView, tabForKey, tasksInProgress } from './model';
+import { HUB_TABS, type HubTab, TONE_LABEL, isHubTab, islandTone, islandView, tabForKey, tasksInProgress } from './model';
+import { useIdleMotion } from './useIdleMotion';
 import { Wave } from './Wave';
 import '../../island/island.css';
 import './island-pill.css';
@@ -105,7 +107,12 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
   const island = islandView({ attention, routine, active, hover: hover || focused, pinned });
   const orb = view.state === 'idle' && transcribing ? 'thinking' : view.state;
   const muted = state.voice?.muted === true;
-  const tone = attention ? 'attention' : orb === 'idle' && counts.waiting > 0 ? 'attention' : orb === 'idle' && muted ? 'muted' : orb;
+  const tone = islandTone({ attention, voice: orb, waiting: counts.waiting, muted });
+
+  const root = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  // listening and routines turn smoothly in the stylesheet; everything else steps slowly
+  useIdleMotion(root, !still && !hidden && !reduced && tone !== 'muted' && island.mode !== 'active' && island.mode !== 'routine');
 
   // the window is click-through except over the pill: main is told when the pointer reaches it and leaves it
   const hit = useRef(false);
@@ -272,7 +279,7 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
   );
 
   return (
-    <div className="ip-root" data-still={still ? '' : undefined} data-hidden={hidden ? '' : undefined}>
+    <div ref={root} className="ip-root" data-still={still ? '' : undefined} data-hidden={hidden ? '' : undefined}>
       <div className="ip-shell" data-tone={tone} data-mode={island.mode}>
         <span className="ip-ear ip-ear-left" aria-hidden="true" />
         <span className="ip-ear ip-ear-right" aria-hidden="true" />
@@ -329,7 +336,7 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
                   {reactor(52)}
                   <div className="ip-voice-body">
                     <div className="ip-voice-head">
-                      <span className="ip-label ip-state">{STATE_LABEL[orb]}</span>
+                      <span className="ip-label ip-state">{TONE_LABEL[tone]}</span>
                       <Wave state={orb} level={view.level} />
                     </div>
                     <span className="ip-caption" role="status">
@@ -359,7 +366,7 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
                 <div className="ip-hub">
                   <div className="ip-rail">
                     {reactor(68)}
-                    <span className="ip-label">{muted ? 'mudo' : STATE_LABEL[orb]}</span>
+                    <span className="ip-label" data-ui="island-state">{TONE_LABEL[tone]}</span>
                   </div>
                   <div className="ip-main">
                     <div className="ip-tabs" role="tablist" aria-label="Painéis da ilha" onKeyDown={onTabKey}>
@@ -458,5 +465,3 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
     </div>
   );
 }
-
-const STATE_LABEL = { idle: 'pronto', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando', error: 'erro na voz' } as const;

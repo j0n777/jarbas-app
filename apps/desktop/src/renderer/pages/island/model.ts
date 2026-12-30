@@ -48,6 +48,25 @@ export function islandView({ attention, routine, active, hover, pinned = false }
   return { mode, controls, width: size.width, height: controls && size.height !== undefined ? size.height + CONTROLS_ROW_H : size.height };
 }
 
+export type IslandTone = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error' | 'attention' | 'muted';
+
+/** The colour of the reactor, the rim and the glow: what needs the user first, then the voice, then a muted microphone. */
+export function islandTone({ attention, voice, waiting, muted }: { attention: boolean; voice: Exclude<IslandTone, 'attention' | 'muted'>; waiting: number; muted: boolean }): IslandTone {
+  if (attention || (voice === 'idle' && waiting > 0)) return 'attention';
+  return voice === 'idle' && muted ? 'muted' : voice;
+}
+
+/** The words under the reactor: they always say what the colour says. */
+export const TONE_LABEL: Readonly<Record<IslandTone, string>> = {
+  idle: 'pronto',
+  listening: 'ouvindo',
+  thinking: 'pensando',
+  speaking: 'falando',
+  error: 'erro na voz',
+  attention: 'aguardando você',
+  muted: 'sem microfone',
+};
+
 export const HUB_TABS = [
   { id: 'agora', label: 'Agora', icon: 'hud' },
   { id: 'sessoes', label: 'Sessões', icon: 'agents' },

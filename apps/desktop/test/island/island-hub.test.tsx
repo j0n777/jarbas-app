@@ -65,6 +65,15 @@ describe('island hub', () => {
     expect(sent.filter((m) => m.type === 'routines_run')).toEqual([{ type: 'routines_run', id: 'rotina-bom-dia' }]);
   });
 
+  it('the words under the reactor follow the colour: amber for a waiting session', () => {
+    const { emit } = setup();
+    hover();
+    const label = () => document.querySelector('[data-ui="island-state"]')!.textContent;
+    expect([pill().dataset['tone'], label()]).toEqual(['idle', 'pronto']);
+    emit({ type: 'push', msg: { type: 'session_update', session: { id: 's1', nodeId: 'n1', role: 'worker', status: 'waiting_user', kind: 'pty', preset: 'claude', projectRoot: 'C:\\p', title: 't', createdAt: 1, updatedAt: 1 } } });
+    expect([pill().dataset['tone'], label()]).toEqual(['attention', 'aguardando você']);
+  });
+
   it('shows the world as main pushed it, as text, and says when it is stale', () => {
     const { emit } = setup();
     emit({ type: 'hud_world', world: { omega: 2, stale: true, headlines: [{ title: '<b>oi</b>', at: now }] } });
