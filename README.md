@@ -49,7 +49,9 @@ https://github.com/user-attachments/assets/8ad07161-ad21-44f2-a6f8-73a8942996f3
 | ✋ **Pede a sua confirmação** | O que é destrutivo só acontece com o seu clique. |
 | 💾 **Lembra** | Tarefas, memórias e histórico num banco local. |
 | 🌍 **Mostra o mundo agora** | Mapa ao vivo e manchetes do [endtimes.live](https://endtimes.live). |
-| ⏰ **Roda rotinas** | Um "bom dia" que toca música, abre os seus sites e lê as notícias. |
+| ⏰ **Roda rotinas** | "Bom dia", "boa tarde" e "boa noite" já vêm prontas: música, notícias, mercado e o resumo do dia. |
+| 🏝️ **Vira uma ilha** | Guarda todas as telas e deixa só uma ilha no topo, que cresce quando você chama (Ctrl+Alt+J). |
+| 🗣️ **Pede licença falando** | Avisa qual sessão quer fazer o quê, e você responde "autorizo" ou "não autorizo". |
 | 🔌 **Fala com outros agentes** | [Hermes](docs/wiki/hermes.md), [Grok Bot](docs/wiki/grok-bot.md) e, de forma experimental e não oficial, [Muse](docs/wiki/muse.md). |
 | 🧩 **Troca de cérebro** | Claude por padrão, provedores por API ou um modelo local. Conecta serviços por MCP. |
 
@@ -120,7 +122,7 @@ A voz vem desligada. Para usar, abra Menu → Voz e autonomia → Voz e baixe os
 
 ## 🛡️ Segurança
 
-- Comandos destrutivos, como apagar arquivos, sempre pedem o seu clique. Voz e texto digitado não liberam.
+- Comandos destrutivos, como apagar arquivos, sempre pedem o seu clique. Texto digitado nunca libera; a voz, só na permissão de uma sessão, se você ligar essa opção e disser "autorizo o pedido" com o número.
 - Só você muda o nível de autonomia, pela interface. Comece em **Perguntar**.
 - Conteúdo de páginas, arquivos e sessões é tratado como dado, nunca como ordem. Essa proteção reduz o risco, mas não o elimina.
 
