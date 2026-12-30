@@ -1,7 +1,7 @@
 ---
 id: voz
 titulo: Voz
-resumo: Falar com o Jarbas e ouvir as respostas, tudo local. Motores de voz, microfone, modelo do Whisper, mudo e o assistente Configurar.
+resumo: Falar com o Jarbas e ouvir as respostas, tudo local. Motores de voz, microfone, reconhecimento rápido ou preciso, modelo do Whisper, mudo e o assistente Configurar.
 apelidos:
   - falar com o jarbas
   - ligar a voz
@@ -12,6 +12,8 @@ apelidos:
   - motores de voz
   - baixar os motores
   - modelo do whisper
+  - reconhecimento rápido
+  - tinyasr
   - voz do jarbas
   - o jarbas não me ouve
   - configurar a voz
@@ -25,7 +27,7 @@ cobre:
 
 ## O que é
 
-A voz do Jarbas escuta o microfone, transcreve o que você diz com o Whisper e fala as respostas com o Piper (ou, se você baixar, com o Kokoro, uma voz mais natural). Tudo roda nesta máquina: o áudio fica só em memória, nada sai daqui e nada é gravado em disco (a única exceção são os clipes que você mesmo grava em "Configurar…").
+A voz do Jarbas escuta o microfone, transcreve o que você diz com o Whisper (ou, se você escolher, com o TinyASR, mais rápido) e fala as respostas com o Piper (ou, se você baixar, com o Kokoro, uma voz mais natural). Tudo roda nesta máquina: o áudio fica só em memória, nada sai daqui e nada é gravado em disco (a única exceção são os clipes que você mesmo grava em "Configurar…").
 
 O indicador de microfone na ilha (ou no dock do modo sistema) mostra: desligado, vigiando (nada é transcrito), ouvindo (transcrevendo) e gravando (só durante o assistente de configuração). Ao lado há o botão para silenciar ou ativar o microfone.
 
@@ -44,7 +46,7 @@ O indicador de microfone na ilha (ou no dock do modo sistema) mostra: desligado,
 
 Menu → Voz e autonomia → Voz abre o diálogo "Voz", com abas. No alto, acima das abas, ficam o estado ("Estado: ... · microfone ...", cinza quando a voz está desligada e verde quando está ligada) e os erros. Sem os motores aparece "voz indisponível: baixe os motores", com o botão **Baixar os motores** ao lado (e a etiqueta "baixe os motores" no item Voz do Menu).
 
-- **Geral**: "Voz ligada", "Mudo (corta o microfone)", "Microfone" e "Saída de áudio" (padrão do sistema ou um dispositivo da lista), uma linha "Motores: prontos" ou "Faltam motores" e o botão "Configurar…". Ao ligar, aparece o aviso de privacidade. Em **Avançado** (abre sozinho durante um download ou um erro): "Modelo do Whisper" (base, small que é o padrão, medium que é mais preciso e mais lento), a tabela **Motores de voz** (nome, tamanho e estado de cada item, com "Baixar (tamanho)" nos que faltam) e "Reiniciar motores". Nada é baixado sem o seu clique; só vêm de servidores fixos e cada arquivo é conferido por SHA-256 antes do uso.
+- **Geral**: "Voz ligada", "Mudo (corta o microfone)", "Microfone" e "Saída de áudio" (padrão do sistema ou um dispositivo da lista), "Reconhecimento de fala" (**Rápido (TinyASR)** ou **Preciso (Whisper)**, explicado abaixo), uma linha "Motores: prontos" ou "Faltam motores" e o botão "Configurar…". Ao ligar, aparece o aviso de privacidade. Em **Avançado** (abre sozinho durante um download ou um erro): "Modelo do Whisper" (base, small que é o padrão, medium que é mais preciso e mais lento), a tabela **Motores de voz** (nome, tamanho e estado de cada item, com "Baixar (tamanho)" nos que faltam) e "Reiniciar motores". Nada é baixado sem o seu clique; só vêm de servidores fixos e cada arquivo é conferido por SHA-256 antes do uso.
 - **Chamar**: "Palavra “Jarbas”", "Duas palmas" e o botão "Rotinas…". Em **Avançado**: "Sensibilidade da palavra" e "Sensibilidade das palmas" (menos sensível → mais sensível) e o modelo da palavra, com "Usar o modelo da minha voz" ou "Voltar ao modelo padrão" se existir um treinado com a sua voz.
 - **Som**: quatro estilos prontos ("Jarvis", grave e levemente metálica; "Mordomo britânico"; "Grave leve"; "Original"), o botão "Ouvir" (fala uma frase de teste com o ajuste atual; precisa da voz ligada) e "Falar respostas do teclado". "Jarvis" e "Mordomo britânico" usam o Kokoro: se ele ainda não foi baixado, aparece "Baixar a voz natural" com o tamanho. Em **Ajustar voz**: "Velocidade" (de 0,7× a 1,3×), "Tom" (de -6, mais grave, a +6, mais aguda) e "Efeito robótico" (de 0% a 100%). Em **Avançado**: "Motor de fala" (Piper, que é o padrão, ou Kokoro) e "Voz do Jarbas" (do Piper: faber, que é o padrão, ou edresson); com o Kokoro escolhido aparece "Voz do Kokoro" (Jarbas, Jarbas grave, Jarbas britânico, alex, santa ou dora) e a voz do Piper vira a reserva.
 - **Câmera**: ligar a câmera e deixar o Jarbas olhar (página visao).
@@ -54,6 +56,13 @@ Menu → Voz e autonomia → Voz abre o diálogo "Voz", com abas. No alto, acima
 - O assistente de voz não abre mais sozinho: o tutorial Primeiros passos tem o passo Voz (teste do microfone e estilo da voz, com o botão "Ouvir"; gravar a própria voz é opcional), e "Configurar…" abre o assistente a qualquer hora (5 passos: Motores, Microfone, Gravar a sua voz (opcional), Retreinar a palavra, Testar). Com o Jarbas ouvindo você pode dizer, por exemplo, "continua a sessão Landing page" (página sessoes-externas).
 
 O assistente "Configurar a voz" (os passos 3 e 4 são avançados e opcionais) oferece pacotes de motores com um clique, teste do microfone, gravação de clipes (opcional: "Pular gravação" leva direto ao teste; o mínimo de 12 clipes só vale para retreinar), retreino da palavra com a sua voz (leva de 20 a 60 minutos, só CPU; o modelo novo só vale se passar na verificação) e um teste final. Os clipes ficam em ~/jarbas-wakeword-recordings e podem ser apagados ali.
+
+**Rápido ou preciso** (aba Geral, "Reconhecimento de fala"). O padrão é o **Preciso**; quem já usava a voz continua nele.
+
+- **Rápido (TinyASR)**: usa só o processador. São uns 37 MB para baixar ("Baixar o Rápido"), uns 300 MB de memória e resposta em 0,1 a 0,3 s num comando curto. Com ele escolhido o Whisper não fica carregado na placa de vídeo. Se o Whisper também estiver instalado, ele é usado uma vez quando o Rápido não entende nada de uma fala.
+- **Preciso (Whisper)**: o whisper.cpp. Com o modelo medium numa placa NVIDIA, cerca de 0,4 s e 2 GB de memória de vídeo.
+
+O que esperar do Rápido (medido em 30/12/2026, em vozes sintéticas e leitura gravada, não no seu microfone): em comandos erra quase o mesmo que o medium; em fala longa e com ruído erra mais; às vezes devolve nada; escreve errado nomes e palavras em inglês (o app corrige os nomes conhecidos, como Claude Code, Codex e pull request); e ao conferir a palavra "Jarbas" deixa passar cerca de 1 em cada 10 (o medium, menos de 1 em 100), sem acordar à toa em nenhum dos testes.
 
 ## Limites e segurança
 
@@ -69,8 +78,8 @@ A voz fica restrita: não muda autonomia, não registra projeto nem regra, não 
 
 **O Kokoro pesa?** Cerca de 370 MB em disco e uns 550 MB de memória enquanto a voz está ligada e o Kokoro escolhido. Os dados de pronúncia (espeak-ng, licença GPL) são baixados à parte e nunca vão embutidos no instalador.
 
-**Por que o Jarbas ignorou o meu "Jarbas" dito de longe ou baixo?** A palavra passa por duas etapas (modelo da palavra e conferência pelo Whisper). Se o modelo mal ouviu a palavra (nota baixa), a conferência só é feita para falas curtas (até 3 segundos) e só aceita "Jarbas" escrito exatamente assim, no começo; se houver muita fala de fundo seguida, o Jarbas pausa essas conferências por 10 a 60 segundos para não gastar processador e placa de vídeo. Bater duas palmas sempre funciona.
+**Por que o Jarbas ignorou o meu "Jarbas" dito de longe ou baixo?** A palavra passa por duas etapas (modelo da palavra e conferência pelo reconhecimento escolhido, Whisper ou TinyASR). Se o modelo mal ouviu a palavra (nota baixa), a conferência só é feita para falas curtas (até 3 segundos) e só aceita "Jarbas" escrito exatamente assim, no começo; se houver muita fala de fundo seguida, o Jarbas pausa essas conferências por 10 a 60 segundos para não gastar processador e placa de vídeo. Bater duas palmas sempre funciona.
 
 **Funciona sem internet?** A voz sim, depois de baixados os motores. O cérebro precisa do Claude Code logado.
 
-**Dá para falar em outro idioma?** Hoje o Whisper é usado em português do Brasil; outros idiomas estão só nas ideias futuras.
+**Dá para falar em outro idioma?** Hoje o reconhecimento é usado em português do Brasil; outros idiomas estão só nas ideias futuras.
