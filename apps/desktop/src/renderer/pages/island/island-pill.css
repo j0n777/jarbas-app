@@ -63,6 +63,10 @@ span.ip-core { cursor: default; }
 .ip-shell[data-mode='active'] .ip-r-outer, .ip-shell[data-mode='routine'] .ip-r-outer { animation: ip-spin 7s linear infinite; }
 .ip-shell[data-mode='active'] .ip-r-mid { animation: ip-spin 11s linear infinite reverse; }
 .ip-shell[data-mode='active'] .ip-r-inner { animation: ip-spin 3s linear infinite; }
+/* The hub is open only while it is used: its reactor turns smoothly (at rest it steps, to cost almost nothing). */
+.ip-shell[data-mode='hub'] .ip-r-outer { animation: ip-spin 24s linear infinite; }
+.ip-shell[data-mode='hub'] .ip-r-mid { animation: ip-spin 36s linear infinite reverse; }
+.ip-shell[data-mode='hub'] .ip-r-inner { animation: ip-spin 12s linear infinite; }
 .ip-shell[data-tone='muted'] .ip-reactor g { animation: none; }
 .ip-shell[data-tone='muted'] .ip-r-core { stroke: none; fill: currentColor; }
 
