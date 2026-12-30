@@ -6,32 +6,47 @@ import { approvalItems, countSessions, permissionItems, permissionsTimed } from 
 import { PermissionSection } from '../../island/PermissionCardView';
 import { useNow } from '../../island/useNow';
 import { useOrbView } from '../../orb/OrbDock';
+import { useSavedEffects3d } from '../../orb/effects3d';
+import { useReducedMotion } from '../../orb/hooks';
 import { permissionActions } from '../../permission/actions';
 import { runningRoutineName } from '../../routines/model';
 import { selectWorkerSessions } from '../../state/selectors';
 import { Icon } from '../../ui/Icon';
+import { clockLabel } from '../hud/model';
 import { voiceActions } from '../../voice/actions';
-import type { PageHost } from '../page-host';
-import { islandView } from './model';
+import { ArcReactor } from '../../hud-kit/ArcReactor';
+import { Hub, useHidden, useHubTab, useMinute } from '../../hud-kit/Hub';
+import { useIdleMotion } from '../../hud-kit/useIdleMotion';
+import { Wave } from '../../hud-kit/Wave';
+import type { IslandHost } from './host';
+import { NowView, RoutinesView, SessionsView, TasksView, WorldView } from './HubViews';
+import { TONE_LABEL, islandTone, islandView, tasksInProgress } from './model';
 import '../../island/island.css';
 import './island-pill.css';
 
 /** A pointer moving less than this is a click, not a drag. */
 const DRAG_SLOP_PX = 4;
-/** What the window needs beyond the content: the pill's padding and border, and room under it for the shadow. */
-const SHADOW_PX = 20;
+/** What the window needs beyond the content: the pill's border and room under it for the glow. */
+const SHADOW_PX = 24;
+/** The pointer may leave the pill this long before it closes. */
+export const LEAVE_GRACE_MS = 250;
+/** A routine's play button ignores clicks this long after the hub opens: it can open under a click meant for something else. */
+export const PLAY_ARM_MS = 400;
+const TAB_KEY = 'jarbas.island.tab';
+const NO_WORLD = { subscribe: () => () => {}, get: () => undefined };
 
 export interface IslandAppProps {
-  host: PageHost;
+  host: IslandHost;
   /** Only browser-generated events confirm a card. Tests turn it off: jsdom events are never trusted. */
   trustedOnly?: boolean;
   clock?: () => number;
 }
 
 /**
- * Island mode's page: a pill at the top of the screen. At rest a living core and the running sessions; bigger with the
- * live caption while Jarbas listens or speaks, with the routine that runs, and with the cards that wait for the user
- * (the island's and the dock's own card components, with their arming and trusted-click rules).
+ * Island mode's page: a capsule at the top of the screen. At rest an arc reactor, the clock and what is going on; on hover,
+ * focus or a click on the reactor it opens into a hub with one view per tab; bigger with the live caption while Jarbas
+ * listens or speaks, with the routine that runs, and with the cards that wait for the user (the island's and the dock's own
+ * card components, with their arming and trusted-click rules).
  */
 export function IslandApp({ host, trustedOnly = true, clock = Date.now }: IslandAppProps) {
   const state = useSyncExternalStore(host.store.subscribe, host.store.getState);
@@ -54,35 +69,83 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
 
   const [hover, setHover] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [tab, select] = useHubTab(TAB_KEY, 'agora');
+  const minute = useMinute(clock);
+  const world = useSyncExternalStore((host.world ?? NO_WORLD).subscribe, (host.world ?? NO_WORLD).get);
+  // "Efeitos 3D" off: nothing loops ("reduzir movimento" is the stylesheet's); a hidden window: nothing moves
+  const still = useSavedEffects3d() === 'desligado';
+  const hidden = useHidden();
   const counts = countSessions(selectWorkerSessions(state));
   const routine = runningRoutineName(state.routines);
   const transcribing = state.voice?.phase === 'thinking';
   const active = view.expanded || transcribing;
   const attention = items.length > 0 || permItems.length > 0 || notice !== undefined;
-  const island = islandView({ attention, routine, active, hover: hover || focused });
+  const island = islandView({ attention, routine, active, hover: hover || focused, pinned });
   const orb = view.state === 'idle' && transcribing ? 'thinking' : view.state;
   const muted = state.voice?.muted === true;
-  const tone = attention ? 'attention' : orb === 'idle' && counts.waiting > 0 ? 'attention' : orb === 'idle' && muted ? 'muted' : orb;
+  const tone = islandTone({ attention, voice: orb, waiting: counts.waiting, muted });
+
+  const root = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  // listening and routines turn smoothly in the stylesheet; everything else steps slowly
+  useIdleMotion(root, !still && !hidden && !reduced && tone !== 'muted' && island.mode !== 'active' && island.mode !== 'routine');
 
   // the window is click-through except over the pill: main is told when the pointer reaches it and leaves it
   const hit = useRef(false);
+  const leave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // after Esc the pill stays shut until the pointer leaves it
+  const dismissed = useRef(false);
   useEffect(() => {
     const set = (on: boolean) => {
       if (on !== hit.current) {
         hit.current = on;
         host.api.send({ type: 'island_hit', on });
       }
-      setHover(on);
+      if (on) {
+        clearTimeout(leave.current);
+        leave.current = undefined;
+        if (!dismissed.current) setHover(true);
+      } else {
+        dismissed.current = false;
+        leave.current ??= setTimeout(() => {
+          leave.current = undefined;
+          setHover(false);
+        }, LEAVE_GRACE_MS);
+      }
     };
     const move = (e: MouseEvent) => set(e.target instanceof Element && e.target.closest('[data-hit]') !== null);
     const out = () => set(false);
     window.addEventListener('mousemove', move);
     document.documentElement.addEventListener('mouseleave', out);
     return () => {
+      clearTimeout(leave.current);
+      leave.current = undefined;
       window.removeEventListener('mousemove', move);
       document.documentElement.removeEventListener('mouseleave', out);
     };
   }, [host]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      dismissed.current = hit.current;
+      clearTimeout(leave.current);
+      leave.current = undefined;
+      setPinned(false);
+      setHover(false);
+      setFocused(false);
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const openedAt = useRef(0);
+  const hubOpen = island.mode === 'hub';
+  useLayoutEffect(() => {
+    if (hubOpen) openedAt.current = clock();
+  }, [hubOpen, clock]);
 
   // the height of the content, so main grows the window for a tall card (and shrinks it back)
   const content = useRef<HTMLDivElement>(null);
@@ -106,6 +169,8 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
 
   // drag along the top: screenX stays true while the window moves under the pointer
   const drag = useRef<{ x: number; moved: boolean } | undefined>(undefined);
+  // a click focuses what it hits: only the keyboard's focus holds the hub open
+  const byPointer = useRef(false);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest('button, .ji-approval') !== null) return;
     drag.current = { x: e.screenX, moved: false };
@@ -120,6 +185,7 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
     host.api.send({ type: 'island_drag', dx, done: false });
   };
   const onPointerUp = () => {
+    byPointer.current = false;
     if (drag.current?.moved) host.api.send({ type: 'island_drag', dx: 0, done: true });
     drag.current = undefined;
   };
@@ -145,130 +211,208 @@ export function IslandApp({ host, trustedOnly = true, clock = Date.now }: Island
   const open = (then?: 'menu' | 'hud') => () => host.api.send({ type: 'island_restore', ...(then ? { then } : {}) });
   const card = island.mode === 'attention';
   const line = view.line.who === 'none' ? undefined : view.line;
-  const level = view.level ?? 0;
+  const pending = items.filter((i) => i.phase === 'pending').length + permItems.filter((i) => i.phase === 'pending').length;
+  const inProgress = tasksInProgress(state.tasks);
+  const sessions = Object.values(state.sessions);
+
+  const reactor = (size: number) => (
+    <button type="button" className="ip-core" aria-label={pinned ? 'Soltar o painel da ilha' : 'Fixar o painel da ilha'} aria-pressed={pinned} onClick={() => setPinned((p) => !p)}>
+      <ArcReactor size={size} />
+    </button>
+  );
+
+  const controls = (
+    <div className="ip-controls" role="group" aria-label="Controles rápidos">
+      <button type="button" className="ip-btn" aria-pressed={muted} disabled={!state.voice?.enabled} onClick={() => voice.set({ muted: !muted })}>
+        <Icon name="voice" />
+        {muted ? 'Ativar mic' : 'Silenciar'}
+      </button>
+      <button type="button" className="ip-btn ip-open" onClick={open()}>
+        Abrir Jarbas
+      </button>
+      <button type="button" className="ip-btn" onClick={open('hud')}>
+        Painel
+      </button>
+      <button type="button" className="ip-btn" onClick={open('menu')}>
+        Menu
+      </button>
+    </div>
+  );
 
   return (
-    <div className="ip-root">
-      <div
-        className="ip-pill"
-        data-hit=""
-        data-ui="island-pill"
-        data-mode={island.mode}
-        data-tone={tone}
-        role="region"
-        aria-label="Ilha do Jarbas"
-        tabIndex={0}
-        style={{ width: island.width, ...(island.height !== undefined ? { height: island.height } : {}) }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onFocus={() => setFocused(true)}
-        onBlur={onBlur}
-      >
-        <div ref={content} className="ip-content">
-          {island.mode !== 'controls' && (
-            <div className="ip-row">
-              <span className="ip-core" aria-hidden="true" />
-              {island.mode === 'rest' && counts.running > 0 && (
-                <span className="ip-count" aria-label={`${counts.running} ${counts.running === 1 ? 'sessão rodando' : 'sessões rodando'}`}>
-                  {counts.running}
-                </span>
+    <div ref={root} className="ip-root" data-still={still ? '' : undefined} data-hidden={hidden ? '' : undefined}>
+      <div className="ip-shell ip-kit" data-tone={tone} data-mode={island.mode}>
+        <span className="ip-ear ip-ear-left" aria-hidden="true" />
+        <span className="ip-ear ip-ear-right" aria-hidden="true" />
+        <div
+          className="ip-pill ip-glass"
+          data-hit=""
+          data-ui="island-pill"
+          data-mode={island.mode}
+          data-tone={tone}
+          data-pinned={pinned ? '' : undefined}
+          role="region"
+          aria-label="Ilha do Jarbas"
+          tabIndex={0}
+          style={{ width: island.width, ...(island.height !== undefined ? { height: island.height } : {}) }}
+          onPointerDown={onPointerDown}
+          onPointerDownCapture={() => (byPointer.current = true)}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onKeyDownCapture={() => (byPointer.current = false)}
+          onFocus={() => {
+            if (!byPointer.current) setFocused(true);
+          }}
+          onBlur={onBlur}
+        >
+          <div ref={content} className="ip-content">
+            <div key={island.mode} className="ip-view">
+              {island.mode === 'rest' && (
+                <div className="ip-row ip-rest">
+                  {reactor(26)}
+                  <span className="ip-clock">{clockLabel(new Date(minute)).time}</span>
+                  {counts.running > 0 && (
+                    <span className="ip-badge ip-count" title="Sessões rodando" aria-label={`${counts.running} ${counts.running === 1 ? 'sessão rodando' : 'sessões rodando'}`}>
+                      <Icon name="agents" size={11} />
+                      {counts.running}
+                    </span>
+                  )}
+                  {counts.waiting > 0 && (
+                    <span className="ip-badge ip-waiting" title="Sessões aguardando você" aria-label={`${counts.waiting} ${counts.waiting === 1 ? 'sessão aguardando' : 'sessões aguardando'}`}>
+                      <Icon name="help" size={11} />
+                      {counts.waiting}
+                    </span>
+                  )}
+                  {inProgress > 0 && (
+                    <span className="ip-badge ip-tasks" title="Tarefas em andamento" aria-label={`${inProgress} ${inProgress === 1 ? 'tarefa em andamento' : 'tarefas em andamento'}`}>
+                      <Icon name="tasks" size={11} />
+                      {inProgress}
+                    </span>
+                  )}
+                </div>
               )}
               {island.mode === 'active' && (
-                <>
-                  <span className="ip-level" data-state={orb} aria-hidden="true">
-                    {[0.55, 0.85, 1, 0.75, 0.5].map((k, i) => (
-                      <i key={i} style={orb === 'listening' ? { transform: `scaleY(${Math.max(0.15, level * k).toFixed(2)})` } : undefined} />
-                    ))}
-                  </span>
-                  <span className="ip-caption" role="status">
-                    {line ? (
-                      <>
-                        {line.text}
-                        {line.who === 'user' && line.partial ? <span className="ip-partial"> {line.partial}</span> : null}
-                      </>
-                    ) : (
-                      STATE_LABEL[orb]
-                    )}
-                  </span>
-                </>
+                <div className="ip-row ip-voice">
+                  {reactor(52)}
+                  <div className="ip-voice-body">
+                    <div className="ip-voice-head">
+                      <span className="ip-label ip-state">{TONE_LABEL[tone]}</span>
+                      <Wave state={orb} level={view.level} />
+                    </div>
+                    <span className="ip-caption" role="status">
+                      {line ? (
+                        <>
+                          {line.text}
+                          {line.who === 'user' && line.partial ? <span className="ip-partial"> {line.partial}</span> : null}
+                        </>
+                      ) : null}
+                    </span>
+                  </div>
+                </div>
               )}
               {island.mode === 'routine' && (
-                <>
+                <div className="ip-row ip-routine">
+                  {reactor(32)}
                   <span className="ip-caption" role="status">
                     {`Rotina: ${routine}`}
                   </span>
                   <button type="button" className="ip-btn ip-stop" onClick={() => host.api.send({ type: 'routines_stop' })}>
                     Parar
                   </button>
-                </>
+                </div>
               )}
-              {card && <span className="ip-caption">{notice ?? 'O Jarbas precisa de você'}</span>}
+              {island.controls && controls}
+              {island.mode === 'hub' && (
+                <Hub
+                  tab={tab}
+                  onTab={select}
+                  rail={
+                    <>
+                      {reactor(68)}
+                      <span className="ip-label" data-ui="island-state">{TONE_LABEL[tone]}</span>
+                    </>
+                  }
+                >
+                      {tab === 'agora' && (
+                        <NowView
+                          now={minute}
+                          running={counts.running}
+                          waiting={counts.waiting}
+                          tasks={state.tasks}
+                          routines={state.routines}
+                          controls={controls}
+                        />
+                      )}
+                      {tab === 'sessoes' && <SessionsView sessions={sessions} now={minute} onFocus={(sessionId) => host.api.send({ type: 'session_focus', sessionId })} />}
+                      {tab === 'tarefas' && <TasksView tasks={state.tasks} />}
+                      {tab === 'mundo' && <WorldView world={world} now={minute} />}
+                      {tab === 'rotinas' && (
+                        <RoutinesView
+                          routines={state.routines}
+                          now={minute}
+                          trustedOnly={trustedOnly}
+                          onRun={(id) => {
+                            if (clock() - openedAt.current >= PLAY_ARM_MS) host.api.send({ type: 'routines_run', id });
+                          }}
+                          onStop={() => host.api.send({ type: 'routines_stop' })}
+                        />
+                      )}
+                </Hub>
+              )}
               {card && (
-                <button type="button" className="ip-btn" onClick={open()}>
-                  Abrir Jarbas
-                </button>
+                <div className="ip-row ip-head">
+                  <span className="ip-core" aria-hidden="true">
+                    <ArcReactor size={30} />
+                  </span>
+                  <span className="ip-caption">{notice ?? 'O Jarbas precisa de você'}</span>
+                  {pending > 0 && <span className="ip-badge ip-waiting ip-pending">{`${pending} ${pending === 1 ? 'pedido' : 'pedidos'}`}</span>}
+                  <button type="button" className="ip-btn" onClick={open()}>
+                    Abrir Jarbas
+                  </button>
+                </div>
+              )}
+              {card && (
+                <div className="ip-cards">
+                  {items.length > 0 && (
+                    <section className="ji-approvals" aria-label="Pedidos do Jarbas">
+                      {items.map((it) => (
+                        <ApprovalCard
+                          key={it.request.id}
+                          request={it.request}
+                          phase={it.phase}
+                          sessionTitle={titleOf(it.request.sessionId)}
+                          sessionFolder={it.request.risk ? folderOf(it.request.sessionId) : undefined}
+                          now={now}
+                          clock={clock}
+                          busy={inflight.has(it.request.id)}
+                          error={errors[it.request.id]}
+                          onDecide={(approve) => decide(it.request.id, approve)}
+                          layoutEpoch={layoutEpoch}
+                          trustedOnly={trustedOnly}
+                        />
+                      ))}
+                    </section>
+                  )}
+                  <PermissionSection
+                    items={permItems}
+                    suggestions={[]}
+                    titleOf={titleOf}
+                    folderOf={folderOf}
+                    presetOf={(id) => state.sessions[id]?.preset}
+                    now={now}
+                    clock={clock}
+                    layoutEpoch={layoutEpoch}
+                    trustedOnly={trustedOnly}
+                    answerCard={answer}
+                  />
+                </div>
               )}
             </div>
-          )}
-          {island.controls && (
-            <div className="ip-controls" role="group" aria-label="Controles rápidos">
-              <button type="button" className="ip-btn" aria-pressed={muted} disabled={!state.voice?.enabled} onClick={() => voice.set({ muted: !muted })}>
-                <Icon name="voice" />
-                {muted ? 'Ativar mic' : 'Silenciar'}
-              </button>
-              <button type="button" className="ip-btn ip-open" onClick={open()}>
-                Abrir Jarbas
-              </button>
-              <button type="button" className="ip-btn" onClick={open('hud')}>
-                Painel
-              </button>
-              <button type="button" className="ip-btn" onClick={open('menu')}>
-                Menu
-              </button>
-            </div>
-          )}
-          {card && (
-            <div className="ip-cards">
-              {items.length > 0 && (
-                <section className="ji-approvals" aria-label="Pedidos do Jarbas">
-                  {items.map((it) => (
-                    <ApprovalCard
-                      key={it.request.id}
-                      request={it.request}
-                      phase={it.phase}
-                      sessionTitle={titleOf(it.request.sessionId)}
-                      sessionFolder={it.request.risk ? folderOf(it.request.sessionId) : undefined}
-                      now={now}
-                      clock={clock}
-                      busy={inflight.has(it.request.id)}
-                      error={errors[it.request.id]}
-                      onDecide={(approve) => decide(it.request.id, approve)}
-                      layoutEpoch={layoutEpoch}
-                      trustedOnly={trustedOnly}
-                    />
-                  ))}
-                </section>
-              )}
-              <PermissionSection
-                items={permItems}
-                suggestions={[]}
-                titleOf={titleOf}
-                folderOf={folderOf}
-                presetOf={(id) => state.sessions[id]?.preset}
-                now={now}
-                clock={clock}
-                layoutEpoch={layoutEpoch}
-                trustedOnly={trustedOnly}
-                answerCard={answer}
-              />
-            </div>
-          )}
+          </div>
+          <span className="ip-glint" aria-hidden="true" />
         </div>
       </div>
     </div>
   );
 }
-
-const STATE_LABEL = { idle: 'pronto', listening: 'ouvindo…', thinking: 'pensando…', speaking: 'falando', error: 'erro na voz' } as const;

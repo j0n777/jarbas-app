@@ -883,3 +883,42 @@ describe('VoiceDialog "Modo de uso" (Plan 3E)', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 });
+
+describe('VoiceDialog: "Reconhecimento de fala"', () => {
+  const fastItems = (state: 'missing' | 'ready') => [
+    { id: 'tinyasr-model', engine: 'tinyasr' as const, label: 'TinyASR (modelo)', bytes: 32_201_841, state, optional: true },
+    { id: 'tinyasr-vad', engine: 'tinyasr' as const, label: 'TinyASR (detector de fala)', bytes: 1_936_861, state, optional: true },
+  ];
+  const withFast = (state: 'missing' | 'ready', over: Partial<VoiceState> = {}) => voice({ items: [...voice().items, ...fastItems(state)], ...over });
+  const radio = (name: RegExp) => screen.getByRole('radio', { name }) as HTMLInputElement;
+
+  it('settings without the choice read as "Preciso"; downloaded, "Rápido" is one click', () => {
+    const { actions } = setup(withFast('ready'));
+    expect(radio(/Preciso \(Whisper\)/).checked).toBe(true);
+    expect(screen.queryByRole('button', { name: /Baixar o Rápido/ })).toBeNull();
+    fireEvent.click(radio(/Rápido \(TinyASR\)/));
+    expect(actions.set).toHaveBeenCalledWith({ settings: { sttEngine: 'tinyasr' } });
+  });
+
+  it('not downloaded: "Rápido" is off until the click downloads its files', () => {
+    const { actions } = setup(withFast('missing'));
+    expect(radio(/Rápido \(TinyASR\)/).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar o Rápido (34,1 MB)' }));
+    expect(actions.download).toHaveBeenCalledTimes(2);
+    expect(actions.download).toHaveBeenCalledWith('tinyasr-model');
+    expect(actions.download).toHaveBeenCalledWith('tinyasr-vad');
+    expect(actions.set).not.toHaveBeenCalled();
+  });
+
+  it('with "Rápido" selected the radio stays usable to go back', () => {
+    const { actions } = setup(withFast('ready', { settings: { ...DEFAULT_VOICE_SETTINGS, sttEngine: 'tinyasr' } }));
+    expect(radio(/Rápido \(TinyASR\)/).checked).toBe(true);
+    fireEvent.click(radio(/Preciso \(Whisper\)/));
+    expect(actions.set).toHaveBeenCalledWith({ settings: { sttEngine: 'whisper' } });
+  });
+
+  it('a platform without the fast engine shows no choice', () => {
+    setup();
+    expect(screen.queryByRole('radio', { name: /TinyASR/ })).toBeNull();
+  });
+});

@@ -1,7 +1,7 @@
 import { sanitize } from '@jarbas/client';
 import { useEffect, useState } from 'react';
 import { type CaptionLine, ERROR_STAGE_MS, type ReactorState, captionLabel, captionLine, reactorState } from '../dock/model';
-import { Reactor } from '../dock/Reactor';
+import { ArcReactor } from '../hud-kit/ArcReactor';
 import type { UiState } from '../state/types';
 import { liveVoice } from '../voice/model';
 import { useOrbPresence } from './hooks';
@@ -71,7 +71,9 @@ export function OrbMini({ view, onOpen }: { view: OrbView; onOpen(): void }) {
   if (view.expanded) return null;
   return (
     <button type="button" className="jk-orb-mini" aria-label="Abrir o canvas do Jarbas" title="Abrir o canvas" onClick={onOpen}>
-      <Reactor state={orbMiniState(view.state, view.confirm === true)} size={26} />
+      <span className="jk-orb-core" data-state={orbMiniState(view.state, view.confirm === true)}>
+        <ArcReactor size={28} />
+      </span>
     </button>
   );
 }

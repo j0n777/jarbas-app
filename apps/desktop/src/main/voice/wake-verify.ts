@@ -64,6 +64,19 @@ export function whisperWakeVerifier(o: WhisperVerifierOptions): VerifyWake {
   };
 }
 
+/** The same check on the fast engine (its transcript with the names already spelled right). */
+export function tinyAsrWakeVerifier(o: { transcribe(pcm: Int16Array, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; reason: string }>; now?(): number }): VerifyWake {
+  const now = o.now ?? Date.now;
+  return async (pcm, signal) => {
+    const t0 = now();
+    const r = await o.transcribe(pcm, signal);
+    const ms = Math.max(0, Math.round(now() - t0));
+    if (!r.ok) return { ok: false, text: '', ms, reason: r.reason === 'timeout' || r.reason === 'aborted' ? 'timeout' : 'error' };
+    const text = parseWhisperOutput(r.text);
+    return stripLeadingWakeToken(text) !== undefined ? { ok: true, text, ms } : { ok: false, text, ms, reason: 'no_match' };
+  };
+}
+
 /**
  * Runs a verifier under a hard deadline: past `timeoutMs` the candidate is refused (and the verifier aborted); a throw is
  * a refusal too. Never rejects, never wakes on a failure.

@@ -12,7 +12,7 @@ export interface TaskListProps {
 /** The island's open tasks: title, status, "aguardando você", project · branch (React text from the sanitized store). */
 export function TaskList({ tasks, state, now, onOpen }: TaskListProps) {
   return (
-    <ul className="ji-tasks">
+    <ul className="ip-list ji-tasks">
       {tasks.map((t) => {
         const waiting = taskWaiting(t, state, now);
         const place = projectLabel(t, state.projects);
@@ -20,7 +20,7 @@ export function TaskList({ tasks, state, now, onOpen }: TaskListProps) {
           <li key={t.id}>
             <button
               type="button"
-              className={`ji-task${waiting ? ' is-waiting' : ''}`}
+              className={`ip-item ji-task${waiting ? ' is-waiting' : ''}`}
               aria-label={`Tarefa ${t.title}, ${TASK_STATUS_LABEL[t.status]}${waiting ? ', aguardando você' : ''}`}
               onClick={() => onOpen(t.id)}
             >

@@ -57,12 +57,13 @@ describe('Island — tasks', () => {
     expect(screen.queryByRole('button', { name: /^Tarefas:/ })).toBeNull();
     cleanup();
     setup({ tasks: [task(1)] });
-    expect(screen.getByRole('button', { name: /^Tarefas:/ }).textContent).toBe('● 1 tarefa · 0 aguardando');
+    expect(screen.getByRole('button', { name: /^Tarefas:/ }).textContent).toBe('● 1 tarefa');
   });
 
   it('expanded: the open tasks (status, waiting badge); a click focuses its frame', () => {
     const t = setup({ tasks: [task(1, { sessionIds: ['s1'] }), task(2, { status: 'a_fazer', branch: 'main' })], sessions: { s1: waitingSession } });
     t.expand();
+    fireEvent.click(screen.getByRole('tab', { name: 'Tarefas' }));
     const list = screen.getByRole('region', { name: 'Tarefas' });
     expect(list.textContent).toContain('Tarefa 1em andamentoaguardando você');
     expect(list.textContent).toContain('Tarefa 2a fazermain');

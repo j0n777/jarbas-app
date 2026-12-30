@@ -433,7 +433,7 @@ export function HudApp({ host, sounds: injected }: { host: HudHost; sounds?: Hud
             {cards.rows.map((c) => (
               <li key={c.id}>
                 <span>{c.text}</span>
-                <em>{c.kind === 'claude' ? 'Claude' : c.kind === 'codex' ? 'Codex' : 'Jarbas'}</em>
+                <em>{c.kind === 'claude' ? 'Claude' : c.kind === 'codex' ? 'Codex' : c.kind === 'antigravity' ? 'Gemini (Antigravity)' : c.kind === 'opencode' ? 'OpenCode' : 'Jarbas'}</em>
               </li>
             ))}
           </ul>

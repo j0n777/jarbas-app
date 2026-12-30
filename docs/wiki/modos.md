@@ -32,17 +32,26 @@ cobre:
 
 **Modo sistema**: o Jarbas vira uma camada sobre o Windows. Uma barra fina no topo (o dock) mostra contagens de sessões, tarefas, autonomia, microfone, "＋ Nova sessão" e o Menu; uma aura nas bordas da tela mostra o estado da voz (vigiando, ouvindo, pensando, falando); e cada sessão ganha a sua própria janela, que o Jarbas dispõe lado a lado e traz à frente quando há um pedido de confirmação. As sessões continuam vivas ao trocar de modo.
 
+**As ilhas do canvas e do dock** têm a mesma cara do modo ilha (vidro escuro, reator na cor do estado, relógio e contadores) e o mesmo painel com as abas **Agora**, **Sessões**, **Tarefas**, **Mundo** e **Rotinas**. No canvas o painel abre ao passar o mouse na ilha (começa em Sessões); os pedidos e avisos aparecem acima das abas. No dock ele abre com um clique no relógio da barra e fecha com outro clique ou **Esc**; enquanto um pedido espera resposta, o pedido fica no lugar dele. A aba Mundo só busca os dados do endtimes.live enquanto está aberta.
+
 **Modo ilha** (recolhido): todas as telas do Jarbas saem da frente (canvas ou dock, aura, janelas de sessão, painel e diálogos) e fica só uma pílula pequena no alto da tela, sempre visível. Sessões, voz e rotinas continuam. Não é um terceiro modo: ao voltar, o modo canvas ou sistema está como você deixou, só com o que estava na tela.
 
-A ilha muda de tamanho conforme o que acontece:
+A ilha é uma cápsula escura presa ao alto da tela, com um reator que gira e brilha na cor do estado: ciano em repouso, verde ouvindo, azul claro falando, âmbar quando precisa de você, vermelho no erro, cinza com o microfone mudo. Ela muda de tamanho conforme o que acontece:
 
-- **Repouso**: um ponto de luz com a cor do estado e, se houver, o número de sessões rodando.
-- **Ouvindo, transcrevendo, pensando ou falando**: cresce e mostra a legenda ao vivo e as barras de nível; volta ao repouso alguns segundos depois.
-- **Precisa de você**: mostra o cartão de permissão ou de confirmação, com as mesmas regras de sempre (o destrutivo só com o clique do mouse). Uma memória para guardar ou um aparelho pareado aparecem como aviso com **Abrir Jarbas**.
+- **Repouso**: o reator, a hora e, só quando houver, quantas sessões rodam, quantas esperam você e quantas tarefas estão em andamento.
+- **Mouse em cima, foco do teclado ou clique**: abre o painel, com cinco abas:
+  - **Agora**: hora e data, o resumo (sessões, tarefas, próxima rotina) e **Silenciar**, **Abrir Jarbas**, **Painel** e **Menu**.
+  - **Sessões**: até quatro sessões, com o agente, o título, o estado e há quanto tempo mudaram (as que esperam você vêm primeiro). Um clique abre o Jarbas naquela sessão.
+  - **Tarefas**: até quatro tarefas ativas e o estado de cada uma.
+  - **Mundo**: o índice Ω, a tensão e até três manchetes do endtimes.live (só texto, sem links); diz quando os dados estão sem atualização.
+  - **Rotinas**: as próximas por horário e as saudações prontas que você criou, cada uma com um botão para executar (só com o clique do mouse); enquanto uma roda, o nome dela e **Parar**.
+- **Ouvindo, transcrevendo, pensando ou falando**: o reator cresce, com a onda do microfone e a legenda ao vivo; volta ao repouso alguns segundos depois.
+- **Precisa de você**: mostra o cartão de permissão ou de confirmação, com as mesmas regras de sempre (o destrutivo só com o clique do mouse), e quantos pedidos esperam. O cartão tem prioridade sobre o painel. Uma memória para guardar ou um aparelho pareado aparecem como aviso com **Abrir Jarbas**.
 - **Rotina rodando**: o nome dela e **Parar**.
-- **Mouse em cima ou foco do teclado**: **Silenciar**, **Abrir Jarbas**, **Painel** e **Menu**.
 
-A área transparente em volta deixa o mouse passar. Arraste a pílula para os lados: o lugar fica salvo para cada tela.
+**Fixar e fechar**: um clique no reator mantém o painel aberto; outro clique nele ou **Esc** solta. Sem fixar, ele fecha pouco depois que o mouse sai. Pelo teclado, as abas andam com as setas ou com **Tab**, e a ilha lembra a última aba.
+
+A área transparente em volta deixa o mouse passar. Arraste a cápsula para os lados: o lugar fica salvo para cada tela. Com **Efeitos 3D** desligado, ou "reduzir movimento" no Windows, nada fica girando.
 
 ## Como usar por voz
 
@@ -63,7 +72,7 @@ Para o modo ilha, depois de "Jarbas" diga **"minimiza"**, **"modo ilha"** ou **"
 - **Efeitos 3D** (Menu → Voz e autonomia → Voz, aba "Tela e app"): o orbe que aparece quando o Jarbas ouve, pensa ou fala é um núcleo em 3D, com esfera, três anéis e partículas que reagem ao microfone e à fala; fica ciano e vira vermelho no erro. As opções são **Ligado** (padrão), **Leve** (menos brilho e partículas, gasta menos da placa de vídeo) e **Desligado** (o desenho simples de antes).
 - Com "reduzir movimento" ligado no Windows, o Ligado vira Leve sozinho. Se o computador não tiver aceleração de vídeo, o Jarbas volta ao desenho simples sem mostrar erro.
 - A escolha fica salva. No modo sistema, arraste a alça do dock para mover a barra de monitor; **Ctrl+Shift+J** foca o dock (atalho global, só nesse modo).
-- **Painel (HUD)** (Menu → Sistema → Painel (HUD)): um painel de comando em tela cheia, para os dois modos. No centro fica o núcleo em 3D (cor e movimento seguem o estado: ciano em repouso e pensando, âmbar quando algo espera um clique seu, vermelho no erro, apagado com a voz desligada). Em volta, um painel por sessão ativa (nome, projeto, tipo, rodando, aguardando ou parada, e a última linha de saída); embaixo, tarefas ativas, próximas rotinas por horário, cartões pendentes e as últimas linhas da conversa; no topo, hora, data e uso de processador e memória. Clicar em uma sessão a traz para a frente. No rodapé, **Mundo agora** mostra, do endtimes.live (do criador do Jarbas), o índice Ω e a tensão (de 1 a 5) e até seis manchetes com o lugar e há quanto tempo saíram (os títulos vêm no idioma da fonte, muitas vezes em inglês; é só texto, sem links). O Jarbas busca esses dados a cada 5 minutos e só com o painel na tela; nada sobre você é enviado. Se a busca falhar, ficam os últimos dados com o aviso "sem atualização".
+- **Painel (HUD)** (Menu → Sistema → Painel (HUD)): um painel de comando em tela cheia, para os dois modos. No centro fica o núcleo em 3D (cor e movimento seguem o estado: ciano em repouso e pensando, âmbar quando algo espera um clique seu, vermelho no erro, apagado com a voz desligada). Em volta, um painel por sessão ativa (nome, projeto, tipo, rodando, aguardando ou parada, e a última linha de saída); embaixo, tarefas ativas, próximas rotinas por horário, cartões pendentes e as últimas linhas da conversa; no topo, hora, data e uso de processador e memória. Clicar em uma sessão a traz para a frente. No rodapé, **Mundo agora** mostra, do endtimes.live (do criador do Jarbas), o índice Ω e a tensão (de 1 a 5) e até seis manchetes com o lugar e há quanto tempo saíram (os títulos vêm no idioma da fonte, muitas vezes em inglês; é só texto, sem links). O Jarbas busca esses dados a cada 5 minutos e só com o painel ou a ilha na tela; nada sobre você é enviado. Se a busca falhar, ficam os últimos dados com o aviso "sem atualização".
 - **Com duas ou mais telas**, o painel ocupa sozinho a tela que não tem o canvas (ou o dock), sem tirar o foco do que você está fazendo; no diálogo você liga ou desliga e escolhe a tela (Automática ou uma da lista). Se a tela do painel for desligada, ele muda de lugar; nunca fica fora da tela. **Com uma tela só**, o painel começa escondido: **Ctrl+Shift+H** (ou **Mostrar/ocultar painel** na bandeja) abre por cima de tudo e **Esc** fecha.
 - **Efeitos do painel** seguem o Efeitos 3D: Ligado mostra a abertura de até 2,5 segundos (um clique pula), as linhas de pulso do núcleo até a sessão que mudou de estado, a grade com partículas que acompanha o mouse e, com a câmera ligada, o núcleo se inclina para o seu rosto; a palma aberta congela a animação por 2 segundos. Leve reduz tudo isso; Desligado mostra só um anel parado. Sons curtos de interface existem, mas vêm **desligados**: o botão "Sons" no canto liga.
 

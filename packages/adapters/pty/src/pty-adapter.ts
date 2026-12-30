@@ -429,7 +429,7 @@ export class PtyAdapter implements SessionAdapter {
     this.emit({ type: 'error', code: 'internal', message: message(err) });
   }
 
-  private emit(e: SessionEvent): void {
+  protected emit(e: SessionEvent): void {
     for (const l of [...this.listeners]) {
       try {
         l(e);

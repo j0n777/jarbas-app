@@ -1,66 +1,56 @@
-/* Island mode's window: transparent; only the pill (top centre) is painted and takes the mouse. */
-html, body { margin: 0; background: transparent; overflow: hidden; }
-body { color: #c9dcee; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 12.5px; user-select: none; }
+/* Island mode's window: transparent; only the capsule (top centre), its ears and its glow are painted; only the capsule takes the mouse. */
+/* body as tall as the window: with both clipping their overflow, a body only as tall as the capsule would cut the glow. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { color: #cfe4f5; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 12.5px; font-variant-numeric: tabular-nums; user-select: none; }
 .ip-root { display: flex; justify-content: center; align-items: flex-start; }
+
+/* Concave "ears" where the capsule meets the top of the screen. */
+.ip-shell { position: relative; }
+.ip-ear { position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none; }
+.ip-ear-left { right: 100%; background: radial-gradient(circle at 0 100%, transparent 11px, var(--rim) 11.7px, var(--glass) 12.6px); }
+.ip-ear-right { left: 100%; background: radial-gradient(circle at 100% 100%, transparent 11px, var(--rim) 11.7px, var(--glass) 12.6px); }
+
 .ip-pill {
+  position: relative;
   box-sizing: border-box;
-  max-width: calc(100vw - 4px);
-  max-height: calc(100vh - 8px);
+  max-width: calc(100vw - 30px);
+  max-height: calc(100vh - 22px);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  background: rgba(8, 12, 19, 0.96);
-  border: 1px solid #1d2c3e;
-  border-top: 0;
-  border-radius: 0 0 16px 16px;
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.45);
-  transform-origin: top center;
+  border-radius: 0 0 17px 17px;
+  transition: width 240ms var(--ease), height 240ms var(--ease), border-radius 240ms var(--ease);
   cursor: grab;
 }
-.ip-pill:focus-visible { outline: 2px solid #2f86c9; outline-offset: -2px; }
-.ip-content { display: flex; flex-direction: column; gap: 6px; }
-.ip-row { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; }
-.ip-controls { display: flex; justify-content: center; gap: 6px; padding: 0 8px; }
-.ip-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 9px; background: #0f1a28; color: #c9dcee; border: 1px solid #23384f; border-radius: 8px; font: inherit; white-space: nowrap; cursor: pointer; }
-.ip-btn svg { width: 14px; height: 14px; }
-.ip-btn:hover { background: #16273b; }
-.ip-btn:focus-visible { outline: 2px solid #2f86c9; outline-offset: 1px; }
-.ip-btn:disabled { opacity: 0.45; cursor: default; }
-.ip-open { background: #12324d; border-color: #2f86c9; color: #dff3ff; font-weight: 600; }
-.ip-stop { border-color: #6b2230; color: #ff8b96; }
-/* The living core: its colour is the state. */
-.ip-core { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #35c8ff; box-shadow: 0 0 9px #35c8ff; animation: ip-breathe 2.8s ease-in-out infinite; }
-[data-tone='listening'] .ip-core { background: #4be3a0; box-shadow: 0 0 9px #4be3a0; }
-[data-tone='speaking'] .ip-core { background: #8fd8ff; box-shadow: 0 0 12px #8fd8ff; animation-duration: 0.9s; }
-[data-tone='thinking'] .ip-core { animation-duration: 1.1s; }
-[data-tone='attention'] .ip-core { background: #f5b942; box-shadow: 0 0 9px #f5b942; animation-duration: 1.2s; }
-[data-tone='error'] .ip-core { background: #ff5f57; box-shadow: 0 0 9px #ff5f57; }
-[data-tone='muted'] .ip-core { background: #5b6b7f; box-shadow: none; animation: none; }
-.ip-count { font-variant-numeric: tabular-nums; font-size: 12px; color: #8aa0b8; }
-.ip-caption { flex: 1; min-width: 0; line-height: 1.35; max-height: 2.7em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.ip-partial { color: #8aa0b8; }
-.ip-level { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 22px; }
-.ip-level i { width: 3px; height: 22px; border-radius: 2px; background: #35c8ff; transform: scaleY(0.18); transition: transform 80ms linear; }
-.ip-level[data-state='speaking'] i { animation: ip-wave 0.7s ease-in-out infinite alternate; }
-.ip-level[data-state='speaking'] i:nth-child(2n) { animation-delay: -0.35s; }
-/* A card: as tall as it needs, scrolling past the screen's share main allows. */
-.ip-pill[data-mode='attention'] { justify-content: flex-start; overflow-y: auto; border-color: #5a4512; cursor: default; padding-top: 8px; }
-.ip-cards { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; text-align: left; }
-/* A state change settles in. A card only fades: nothing about to be clicked moves. */
-.ip-pill[data-mode='rest'] { animation: ip-in-rest 180ms ease-out; }
-.ip-pill[data-mode='controls'] { animation: ip-in-controls 180ms ease-out; }
-.ip-pill[data-mode='active'] { animation: ip-in-active 200ms ease-out; }
-.ip-pill[data-mode='routine'] { animation: ip-in-routine 180ms ease-out; }
-.ip-pill[data-mode='attention'] { animation: ip-fade 180ms ease-out; }
-@keyframes ip-in-rest { from { transform: scale(1.12); opacity: 0.6; } }
-@keyframes ip-in-controls { from { transform: scale(0.92); opacity: 0.6; } }
-@keyframes ip-in-active { from { transform: scale(0.88); opacity: 0.5; } }
-@keyframes ip-in-routine { from { transform: scale(0.92); opacity: 0.6; } }
-@keyframes ip-fade { from { opacity: 0; } }
-@keyframes ip-breathe { 50% { transform: scale(0.72); opacity: 0.75; } }
-@keyframes ip-wave { from { transform: scaleY(0.2); } to { transform: scaleY(0.95); } }
-@media (prefers-reduced-motion: reduce) {
-  .ip-pill, .ip-pill[data-mode], .ip-core, .ip-level i, .ip-level[data-state='speaking'] i { animation: none; transition: none; }
-  .ip-level[data-state='speaking'] i { transform: scaleY(0.6); }
-}
+.ip-pill.ip-glass { border-top: 0; }
+.ip-pill:not([data-mode='rest']) { border-radius: 0 0 22px 22px; }
+.ip-pill:focus-visible { outline: 1px solid var(--tone); outline-offset: -3px; }
+.ip-content { display: flex; flex-direction: column; }
+.ip-view { display: flex; flex-direction: column; animation: ip-fade 200ms ease-out; }
+
+.ip-row { display: flex; align-items: center; gap: 9px; box-sizing: border-box; }
+
+/* Listening or running a routine, the rings turn smoothly. */
+.ip-shell[data-mode='active'] .ip-r-outer, .ip-shell[data-mode='routine'] .ip-r-outer { animation: ip-spin 7s linear infinite; }
+.ip-shell[data-mode='active'] .ip-r-mid { animation: ip-spin 11s linear infinite reverse; }
+.ip-shell[data-mode='active'] .ip-r-inner { animation: ip-spin 3s linear infinite; }
+
+/* Rest. */
+.ip-rest { justify-content: center; height: 33px; padding: 0 10px; }
+
+/* Voice. */
+.ip-voice { gap: 12px; height: 75px; padding: 0 16px; }
+.ip-voice-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ip-voice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ip-state { color: var(--tone); }
+.ip-caption { flex: 1; min-width: 0; line-height: 1.35; max-height: 2.7em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #eaf6ff; }
+.ip-voice .ip-caption { flex: none; font-size: 13px; }
+.ip-partial { color: #86a1ba; }
+
+/* Routine. */
+.ip-routine { height: 47px; padding: 0 12px; }
+
+/* A card: as tall as it needs, scrolling past the screen's share main allows. It only fades: nothing about to be clicked moves. */
+.ip-pill[data-mode='attention'] { overflow-y: auto; cursor: default; transition: none; }
+.ip-pill[data-mode='attention'] .ip-glint { display: none; }
+.ip-head { padding: 8px 12px 6px; }
+.ip-pending { flex: none; }
+.ip-cards { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 10px; text-align: left; }

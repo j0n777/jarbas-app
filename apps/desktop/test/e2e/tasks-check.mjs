@@ -253,8 +253,8 @@ try {
   await waitFor(async () => (await w1.count()) === 1, 'window 1');
   check('the frame surrounds the task window', inside(await w1.boundingBox(), await frame.boundingBox()));
   check('the frame shows project · branch and the status', /e2e · main/.test(await frame.innerText()) && /a fazer/.test(await frame.innerText()), await frame.innerText());
-  await reached(async () => (await island(page).innerText()).includes('● 1 tarefa · 0 aguardando'), 'island count', 5_000);
-  check('the island shows "● 1 tarefa · 0 aguardando"', (await island(page).innerText()).includes('● 1 tarefa · 0 aguardando'), await island(page).innerText());
+  await reached(async () => (await island(page).innerText()).includes('● 1 tarefa'), 'island count', 5_000);
+  check('the island shows "● 1 tarefa"', (await island(page).innerText()).includes('● 1 tarefa'), await island(page).innerText());
   await page.screenshot({ path: path.join(shots, '3m2-frame.png') });
 
   // ---- 3. dragging the frame header moves the window with it ----
@@ -288,8 +288,8 @@ try {
     (await frameB.locator('.jt-frame-title').innerText()) === TITLE2 && (await frameB.locator('img, code').count()) === 0,
     await frameB.locator('.jt-frame-title').innerText(),
   );
-  await reached(async () => (await island(page).innerText()).includes('● 2 tarefas · 0 aguardando'), 'island count 2', 5_000);
-  check('the island shows "● 2 tarefas · 0 aguardando"', (await island(page).innerText()).includes('● 2 tarefas · 0 aguardando'), await island(page).innerText());
+  await reached(async () => (await island(page).innerText()).includes('● 2 tarefas'), 'island count 2', 5_000);
+  check('the island shows "● 2 tarefas"', (await island(page).innerText()).includes('● 2 tarefas'), await island(page).innerText());
 
   // ---- 4b. "Ver sessão" in the card closes the dialog and brings the minimized window back ----
   await w1.getByRole('button', { name: /^Minimizar/ }).click();
@@ -468,8 +468,8 @@ try {
   check('the deleted task\'s frame is gone', (await frameOf(page, 'Corrigir login').count()) === 0 && !(await request(page, { type: 'list_tasks' })).result.some((t) => t.id === 1));
   await page.keyboard.press('Escape');
   check('the windows stay after the task is deleted', (await page.locator('.jw').count()) === 3, String(await page.locator('.jw').count()));
-  await reached(async () => (await island(page).innerText()).includes('● 1 tarefa · 0 aguardando'), 'island count after delete', 5_000);
-  check('the island counts only the remaining task', (await island(page).innerText()).includes('● 1 tarefa · 0 aguardando'), await island(page).innerText());
+  await reached(async () => (await island(page).innerText()).includes('● 1 tarefa'), 'island count after delete', 5_000);
+  check('the island counts only the remaining task', (await island(page).innerText()).includes('● 1 tarefa'), await island(page).innerText());
 } catch (e) {
   exitCode = 1;
   log('ERROR', e instanceof Error ? e.stack : e);

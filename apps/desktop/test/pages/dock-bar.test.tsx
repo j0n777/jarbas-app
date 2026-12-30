@@ -96,6 +96,12 @@ describe('DockBar (spec §2: counts, autonomy, mic, quick actions, Canvas, appro
     expect(screen.getByRole('menu', { name: 'Menu' })).toBeTruthy();
   });
 
+  it('an auto-saved notice shows even when nothing else waits, with its "Desfazer"', () => {
+    show({ state: baseState({ sessions: {}, autoSaved: [{ proposalId: 7, texts: ['gosta de café'], at: T0 }] }), undoAuto: vi.fn(async () => null), dismissAutoSaved: vi.fn() });
+    expect(screen.getByText(/gosta de café/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Desfazer/ })).toBeTruthy();
+  });
+
   it('the bar carries only two actions — "Nova sessão" (primary) and "Menu" — after the grip and the status', () => {
     const p = show();
     const actions = [...document.querySelectorAll('.jk-bar .jk-action')].map((b) => b.getAttribute('aria-label') ?? b.textContent);

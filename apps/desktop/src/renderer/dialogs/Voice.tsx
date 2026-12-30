@@ -40,6 +40,9 @@ export const ITEM_STATE_LABEL: Record<VoiceItemStatus, string> = {
   error: 'erro (baixe de novo)',
   unavailable: 'indisponível nesta plataforma',
 };
+/** One honest line each (measured 30/12/2026, see docs/wiki/voz.md). */
+export const STT_FAST_HINT = 'Só o processador: resposta em 0,1 a 0,3 s e uns 300 MB de memória. Erra mais com ruído, em fala longa e ao conferir a palavra “Jarbas”.';
+export const STT_WHISPER_HINT = 'Com o modelo medium numa placa NVIDIA: cerca de 0,4 s e 2 GB de memória de vídeo. Erra menos, mas pode inventar texto no silêncio.';
 const MODEL_LABEL: Record<WhisperModel, string> = { base: 'base (rápido)', small: 'small (padrão)', medium: 'medium (mais preciso, mais lento)' };
 const ENGINE_ERROR_LABEL: Record<'whisper' | 'piper' | 'kokoro' | 'wake', string> = {
   whisper: 'os arquivos de transcrição não conferem com a tabela: baixe de novo',
@@ -66,6 +69,7 @@ const DOWNLOAD_ERROR_LABEL: Record<VoiceDownloadErrorCode, string> = {
 };
 /** phase `error` with no code, engine error or download failure to name. */
 const GENERIC_ERROR = 'falha na voz';
+const FAST_ENGINE_ERROR = 'O reconhecimento rápido falhou. Baixe-o de novo ou escolha Preciso.';
 /** main's notices (codes) that are problems: shown in the alert; the CPU fallback is a hint; missing engines have their own line. */
 const PROBLEM_NOTICES: ReadonlySet<VoiceNotice> = new Set(['device_lost', 'device_gave_up', 'mic_denied', 'audio_failed', 'wake_user_invalid']);
 
@@ -103,7 +107,8 @@ function errorLabels(v: VoiceState): string[] {
   const out: string[] = [];
   if (v.lastError) out.push(VOICE_ERROR_LABEL[v.lastError]);
   if (v.notice && PROBLEM_NOTICES.has(v.notice)) out.push(VOICE_NOTICE_LABEL[v.notice]);
-  for (const engine of ['whisper', 'piper', 'kokoro', 'wake'] as const) if (v.engines[engine] === 'error') out.push(ENGINE_ERROR_LABEL[engine]);
+  for (const engine of ['whisper', 'piper', 'kokoro', 'wake'] as const)
+    if (v.engines[engine] === 'error') out.push(engine === 'whisper' && v.settings.sttEngine === 'tinyasr' ? FAST_ENGINE_ERROR : ENGINE_ERROR_LABEL[engine]);
   for (const item of v.items) if (item.error) out.push(`${item.label}: ${DOWNLOAD_ERROR_LABEL[item.error]}`);
   if (out.length === 0 && v.phase === 'error') out.push(GENERIC_ERROR);
   return out;
@@ -178,7 +183,7 @@ function ModeSelect({ appearance, disabled }: { appearance: Appearance; disabled
  * at a time. Nothing here touches autonomy, projects, rules, pairing or memory.
  */
 export function VoiceDialog({ voice: raw, actions, onClose, onOpenSetup, onOpenRoutines, appearance, vision }: VoiceDialogProps) {
-  const ids = { wake: useId(), wakeHint: useId(), claps: useId(), input: useId(), output: useId(), model: useId(), modelHint: useId(), voice: useId(), speech: useId(), kokoroVoice: useId(), kokoroHint: useId(), tabs: useId() };
+  const ids = { wake: useId(), stt: useId(), sttFast: useId(), sttExact: useId(), wakeHint: useId(), claps: useId(), input: useId(), output: useId(), model: useId(), modelHint: useId(), voice: useId(), speech: useId(), kokoroVoice: useId(), kokoroHint: useId(), tabs: useId() };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [requested, setRequested] = useState<ReadonlySet<string>>(() => new Set());
@@ -320,6 +325,10 @@ export function VoiceDialog({ voice: raw, actions, onClose, onOpenSetup, onOpenR
   const speech = s.speech ?? 'piper';
   const kokoroSelected = speech === 'kokoro';
   const kokoroReady = voice.engines.kokoro === 'ready';
+  const fast = s.sttEngine === 'tinyasr';
+  const fastItems = voice.items.filter((i) => i.engine === 'tinyasr' && i.state !== 'unavailable');
+  const fastReady = fastItems.length > 0 && fastItems.every((i) => i.state === 'ready');
+  const fastMissing = fastItems.filter((i) => i.state === 'missing' || i.state === 'error');
   const wakeAvailable = voice.engines.wake === 'ready';
   // main is still checking the files at start: nothing is missing yet (no "faltando", no "Baixar")
   const checking = voice.checking === true;
@@ -440,6 +449,30 @@ export function VoiceDialog({ voice: raw, actions, onClose, onOpenSetup, onOpenR
           <p role="note" className="jdlg-hint">
             {PRIVACY_TEXT}
           </p>
+        )}
+        {fastItems.length > 0 && (
+          <fieldset className="jdlg-field jv-group">
+            <legend>Reconhecimento de fala</legend>
+            <label className="jdlg-check">
+              <input type="radio" name={ids.stt} checked={fast} disabled={busy || (!fast && !fastReady)} aria-describedby={ids.sttFast} onChange={() => set({ sttEngine: 'tinyasr' })} />
+              Rápido (TinyASR)
+            </label>
+            <span id={ids.sttFast} className="jdlg-hint">
+              {STT_FAST_HINT}
+            </span>
+            <label className="jdlg-check">
+              <input type="radio" name={ids.stt} checked={!fast} disabled={busy} aria-describedby={ids.sttExact} onChange={() => set({ sttEngine: 'whisper' })} />
+              Preciso (Whisper)
+            </label>
+            <span id={ids.sttExact} className="jdlg-hint">
+              {STT_WHISPER_HINT}
+            </span>
+            {!checking && fastMissing.length > 0 && (
+              <button type="button" className="jdlg-btn" disabled={busy} onClick={() => fastMissing.forEach(download)}>
+                {`Baixar o Rápido (${formatBytes(fastMissing.reduce((n, i) => n + i.bytes, 0))})`}
+              </button>
+            )}
+          </fieldset>
         )}
         <fieldset className="jdlg-field jv-group">
           <legend>Dispositivos</legend>

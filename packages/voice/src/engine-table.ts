@@ -9,8 +9,8 @@ export type PiperVoiceName = 'pt_BR-faber-medium' | 'pt_BR-edresson-low';
 
 export interface VoiceItemSpec {
   id: string;
-  engine: 'whisper' | 'piper' | 'kokoro';
-  role: 'whisper-cpu' | 'whisper-cuda' | 'model' | 'piper' | 'voice' | 'voice-config' | 'kokoro';
+  engine: 'whisper' | 'piper' | 'kokoro' | 'tinyasr';
+  role: 'whisper-cpu' | 'whisper-cuda' | 'model' | 'piper' | 'voice' | 'voice-config' | 'kokoro' | 'tinyasr';
   label: string;
   url: string;
   bytes: number;
@@ -77,11 +77,28 @@ const PT_VOICES: readonly VoiceItemSpec[] = [
   { id: 'voice-edresson-config', engine: 'piper', role: 'voice-config', label: 'Configuração da voz edresson', url: `${VOICES}/edresson/low/pt_BR-edresson-low.onnx.json`, bytes: 4_168, sha256: 'f138992d2e777d1e3aa0bbb14c2d324307b0f342c1bcf20978765b3bea506c56', kind: 'file', dest: 'voices/pt_BR-edresson-low.onnx.json', voice: 'pt_BR-edresson-low' },
 ];
 
+/**
+ * TinyASR, the fast recognition engine (dkaraush/tinyasr, Apache-2.0, Silero VAD inside is MIT): the prebuilt
+ * WebAssembly builds and the models, straight from the repository at one commit (checked on 30/12/2026: no Git LFS, no
+ * redirect). WebAssembly: the same files on every platform.
+ */
+const TINYASR = 'https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84';
+const tinyasr = (id: string, label: string, repoPath: string, bytes: number, sha256: string): VoiceItemSpec => ({ id, engine: 'tinyasr', role: 'tinyasr', label, url: `${TINYASR}/${repoPath}`, bytes, sha256, kind: 'file', dest: `models/tinyasr/${repoPath.slice(repoPath.lastIndexOf('/') + 1)}` });
+const TINYASR_ITEMS: readonly VoiceItemSpec[] = [
+  tinyasr('tinyasr-model', 'TinyASR: modelo (pt, en, es, it)', 'models/en-es-it-pt.tzf.gz', 32_201_841, '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20'),
+  tinyasr('tinyasr-vad', 'TinyASR: detector de fala (Silero)', 'models/silero_vad.onnx.gz', 1_936_861, '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13'),
+  tinyasr('tinyasr-mt-relaxed', 'TinyASR: motor (vários núcleos)', 'web/tinyasr-mt-relaxed.wasm', 935_138, 'a129bb4e1eb5beabd3bdf544fc0491c7d3231d2f01aad5d1273eeb960dc4923f'),
+  tinyasr('tinyasr-mt', 'TinyASR: motor (vários núcleos, CPU antiga)', 'web/tinyasr-mt.wasm', 940_066, '80207fee72bef4b7302531f47707c33529e33c2d49f2e6cb9b9f227e8c91676e'),
+  tinyasr('tinyasr-st-relaxed', 'TinyASR: motor (um núcleo)', 'web/tinyasr-relaxed.wasm', 881_201, '02f5b68c069a71596817992adfdfeb1657e979b39fdb9463c48ecbef7acf1e1d'),
+  tinyasr('tinyasr-st', 'TinyASR: motor (um núcleo, CPU antiga)', 'web/tinyasr.wasm', 885_977, 'feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7'),
+];
+
 export const VOICE_ITEMS: Readonly<Record<VoiceOs, readonly VoiceItemSpec[]>> = {
   win32: [
     { id: 'whisper-cpu', engine: 'whisper', role: 'whisper-cpu', label: 'whisper-cli (CPU)', url: `${WHISPER_RELEASE}/whisper-bin-x64.zip`, bytes: 8_194_445, sha256: '49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a', kind: 'zip', dest: 'engines/whisper-cpu', exe: 'Release/whisper-cli.exe', treeSha256: TREE_WHISPER_CPU_WIN },
     { id: 'whisper-cuda', engine: 'whisper', role: 'whisper-cuda', label: 'whisper-cli (GPU, CUDA 12)', url: `${WHISPER_RELEASE}/whisper-cublas-12.4.0-bin-x64.zip`, bytes: 670_611_449, sha256: '443110ddaad70d4290ab2e77179e31cf712035bbc4fad56bb4519a90c917b39c', kind: 'zip', dest: 'engines/whisper-cuda', exe: 'Release/whisper-cli.exe', treeSha256: TREE_WHISPER_CUDA_WIN },
     ...MODELS,
+    ...TINYASR_ITEMS,
     { id: 'piper', engine: 'piper', role: 'piper', label: 'Piper (voz do Jarbas)', url: `${PIPER_RELEASE}/piper_windows_amd64.zip`, bytes: 22_477_236, sha256: 'f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea', kind: 'zip', dest: 'engines/piper', exe: 'piper/piper.exe', treeSha256: TREE_PIPER_WIN },
     ...PT_VOICES,
     { id: 'kokoro-node', engine: 'kokoro', role: 'kokoro', label: 'Kokoro: sherpa-onnx (JavaScript)', url: `${NPM}/sherpa-onnx-node/-/sherpa-onnx-node-1.13.8.tgz`, bytes: 11_954, sha256: 'db2a7b8b18d950b6e9ca5c1c919afec33fd3dd2bfef1aade0bea5a9fe7a1f0f1', kind: 'tgz', dest: 'engines/kokoro-rt/sherpa-onnx-node', exe: 'sherpa-onnx.js', strip: 1, treeSha256: TREE_KOKORO_NODE },
@@ -94,10 +111,11 @@ export const VOICE_ITEMS: Readonly<Record<VoiceOs, readonly VoiceItemSpec[]>> = 
   linux: [
     { id: 'whisper-cpu', engine: 'whisper', role: 'whisper-cpu', label: 'whisper-cli (CPU)', url: `${WHISPER_RELEASE}/whisper-bin-ubuntu-x64.tar.gz`, bytes: 9_497_583, sha256: '46811a3ecf584307480a220b9ef5ff81b7b22dc41577cbc274ce3afc61f753b1', kind: 'tgz', dest: 'engines/whisper-cpu', exe: 'whisper-bin-ubuntu-x64/whisper-cli' },
     ...MODELS,
+    ...TINYASR_ITEMS,
     { id: 'piper', engine: 'piper', role: 'piper', label: 'Piper (voz do Jarbas)', url: `${PIPER_RELEASE}/piper_linux_x86_64.tar.gz`, bytes: 26_460_462, sha256: 'a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992', kind: 'tgz', dest: 'engines/piper', exe: 'piper/piper' },
     ...PT_VOICES,
   ],
-  darwin: [...MODELS, ...PT_VOICES],
+  darwin: [...MODELS, ...TINYASR_ITEMS, ...PT_VOICES],
 };
 
 const DARWIN_PIPER: Readonly<Record<string, VoiceItemSpec>> = {
@@ -116,7 +134,7 @@ export function itemsFor(os: string, arch: string): readonly VoiceItemSpec[] {
 }
 
 /** Hosts a download may start at (each table URL's host). */
-export const DOWNLOAD_HOSTS: readonly string[] = ['github.com', 'huggingface.co', 'registry.npmjs.org', 'files.pythonhosted.org'];
+export const DOWNLOAD_HOSTS: readonly string[] = ['github.com', 'raw.githubusercontent.com', 'huggingface.co', 'registry.npmjs.org', 'files.pythonhosted.org'];
 /**
  * The ONE redirect a download may follow, only to these exact hosts (observed for every pinned URL on 2026-10-05):
  * GitHub releases → its release CDN; Hugging Face large files → its Xet CDN; small files → `/api/resolve-cache` on

@@ -16,7 +16,7 @@ const PROMPT_NAME_MAX = 40;
 const PROMPT_RESERVED: ReadonlySet<string> = new Set(['confirmo', 'recuso']);
 
 /** A title as plain words for the prompt (letters, digits, `. _ -`; bounded), without the reserved words. */
-function promptName(title: string): string {
+export function promptName(title: string): string {
   const plain = sanitizeSpoken(safeCut(title, 200)).replace(/[^\p{L}\p{N} ._-]+/gu, ' ');
   const kept = plain.split(/[ ]+/).filter((w) => w !== '' && !PROMPT_RESERVED.has(foldText(w)) && !isWakeWord(w.replace(/[._-]+$/, '')));
   return safeCut(kept.join(' '), PROMPT_NAME_MAX).trim();

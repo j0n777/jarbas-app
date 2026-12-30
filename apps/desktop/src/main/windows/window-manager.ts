@@ -132,6 +132,8 @@ export interface WindowManagerOptions {
   dockPlacement?: DockPlacement;
   /** The user dropped the dock (or its display changed): persist the new placement (fire and forget; the caller logs failures). */
   saveDockPlacement?(p: DockPlacement): void;
+  /** A canvas or dock "Mundo" view opened or went away (also when its page reloads or its window closes). */
+  onWorldWatch?(viewer: 'canvas' | 'dock', on: boolean): void;
   /** A window finished loading: the caller resends the states (bridge, voice, routines, backup, external, appearance). */
   onLoaded(kind: WindowKind, w: WindowLike): void;
   now?(): number;
@@ -358,12 +360,14 @@ export class WindowManager {
         this.#wins.delete(w.contentsId);
         this.#sessionPending.delete(w.contentsId);
       }
+      this.#unwatchWorld(spec.kind);
     });
     w.on('loading', () => {
       // the page starts over: a new load generation, so its old requests' answers never match the new page's tags
       // (the same ids — state:1, ui:1 — possibly for another request type); their tracking goes too
       e.gen++;
       this.#sessionPending.delete(w.contentsId);
+      this.#unwatchWorld(spec.kind);
       // never a dialogs window on screen over a page that cannot answer yet (the new page re-reports dialog_visible)
       if (spec.kind === 'dialogs' && w.isVisible()) this.#hideDialogs(w);
     });
@@ -722,6 +726,7 @@ export class WindowManager {
         // the dock's session list, or "Ver sessão" in a task's card (the dialogs window)
         if ((e.kind === 'dock' || e.kind === 'dialogs') && this.#mode === 'system') this.#apply({ type: 'voice_target', sessionId: msg.sessionId, at: this.#now() });
         else if (e.kind === 'hud') this.#hudFocusSession(msg.sessionId);
+        else if (e.kind === 'island') this.#islandFocusSession(msg.sessionId);
         return;
       case 'hud_set':
         if (e.kind === 'canvas' || e.kind === 'dialogs') this.#hudSet(msg);
@@ -763,6 +768,9 @@ export class WindowManager {
         this.#placeIsland();
         return;
       }
+      case 'world_watch':
+        if (e.kind === 'canvas' || e.kind === 'dock') this.#o.onWorldWatch?.(e.kind, msg.on);
+        return;
       case 'island_hit':
         // the transparent area around the pill lets the mouse through; over the pill it takes it
         if (e.kind === 'island') e.w.setIgnoreMouseEvents(!msg.on);
@@ -1163,6 +1171,17 @@ export class WindowManager {
   }
 
   // ---- island mode ----
+
+  /** A click on a session in the island: everything comes back first, then that session is brought to the front. */
+  #unwatchWorld(kind: WindowKind): void {
+    if (kind === 'canvas' || kind === 'dock') this.#o.onWorldWatch?.(kind, false);
+  }
+
+  #islandFocusSession(sessionId: string): void {
+    if (this.#sessions.get(sessionId)?.role !== 'worker') return;
+    this.restore({ open: true });
+    this.#hudFocusSession(sessionId);
+  }
 
   get collapsed(): boolean {
     return this.#collapsed;

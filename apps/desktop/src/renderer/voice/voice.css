@@ -8,9 +8,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: none;
-  border: 1px solid #26517a;
-  color: #c9d4e3;
+  background: rgba(56, 214, 255, 0.07);
+  border: 1px solid rgba(100, 180, 230, 0.26);
+  color: #d5ecfb;
   border-radius: 14px;
   min-height: 28px;
   padding: 1px 9px;

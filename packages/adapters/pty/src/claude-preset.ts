@@ -177,11 +177,11 @@ export function createClaudePreset(deps: ClaudePresetDeps): PtyPreset {
   };
 }
 
-/** Claude sessions resume through Claude's own session id, learned from the hook payloads. */
+/** Claude (and agy) sessions resume through the agent's own session id, learned from the hook payloads. */
 export class ClaudePtyAdapter extends PtyAdapter {
   private externalSessionId: string | undefined;
 
-  constructor(info: SessionInfo, preset: PtyPreset, deps: PtyAdapterDeps = {}) {
+  constructor(info: SessionInfo, preset: PtyPreset, deps: PtyAdapterDeps = {}, private readonly validId = isSafeClaudeSessionId) {
     super(info, preset, deps);
     const resume = this.resume;
     if (resume) {
@@ -193,7 +193,7 @@ export class ClaudePtyAdapter extends PtyAdapter {
   }
 
   noteExternalSessionId(id: string): void {
-    if (isSafeClaudeSessionId(id)) this.externalSessionId = id;
+    if (this.validId(id)) this.externalSessionId = id;
   }
 
   override resumeState(): string | undefined {
