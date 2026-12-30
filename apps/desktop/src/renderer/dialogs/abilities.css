@@ -17,6 +17,12 @@
 .jdlg-routines .jdlg-hint, .jdlg-abilities .jdlg-hint { color: var(--j-text-3); }
 .jab-code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: var(--j-fs-s); color: #c9dcee; overflow-wrap: anywhere; user-select: all; }
 
+/* Rotinas: the music picker and the ready-made routines */
+.jr-music, .jr-ready { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.jr-music .jdlg-row > input { flex: 1 1 180px; min-width: 0; }
+.jr-result { align-self: stretch; text-align: left; overflow-wrap: anywhere; }
+.jr-result[aria-pressed='true'] { border-color: var(--j-accent); }
+
 /* Conexões */
 .jdlg .jcn-focused { border-color: var(--j-accent); box-shadow: 0 0 0 2px var(--j-accent-soft); }
 .jcn-state { font-size: var(--j-fs-m); color: var(--j-text-3); }

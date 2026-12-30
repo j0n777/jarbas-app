@@ -44,7 +44,7 @@ import { readWorldFeed } from './world/feed';
 import { WorldFeedService } from './world/service';
 import { readNews } from './routines/news';
 import { RoutineService } from './routines/routine-service';
-import { SpotifyPlayer, fakeRoutineWorld } from './routines/spotify';
+import { SpotifyPlayer, fakeRoutineWorld, fakeSpotifySearch } from './routines/spotify';
 import { type DaemonInfo, DaemonSupervisor } from './supervisor';
 import { cameraConfirmDetail, lookConfirmDetail } from './vision/texts';
 import { VisionService } from './vision/vision-service';
@@ -529,6 +529,7 @@ async function main(): Promise<void> {
     { isAvailable: () => safeStorage.isEncryptionAvailable(), encrypt: (t) => safeStorage.encryptString(t), decrypt: (b) => safeStorage.decryptString(b) },
     log,
   );
+  let searchSpotify: (m: { id: string; query: string }) => Promise<void> = async () => {};
   bridge = new Bridge({
     emit,
     layout,
@@ -616,6 +617,7 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     onVisionLook: (m) => vision?.onRendererLook(m),
     // Plan 3R: the "Rotinas" dialog's messages go to main's RoutineService (never to the daemon)
     onRoutines: (m) => routines?.onRenderer(m),
+    onSpotifySearch: (m) => void searchSpotify(m),
     routineCatalog: () => routines?.catalog() ?? [],
     fireRoutine: (id) => routines?.fireByRouter(id) ?? false,
     // Plan 3S-1: the "Backup" dialog's messages go to main's BackupService (never to the daemon)
@@ -782,6 +784,18 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     log,
   });
   const rs = routines;
+  // "Buscar pelo nome": one search at a time; the text is never logged or audited
+  let searching = false;
+  searchSpotify = async ({ id, query }) => {
+    if (searching) return void b.send({ type: 'spotify_results', id, result: { status: 'failed', tracks: [] } });
+    searching = true;
+    try {
+      const result = await (fakeVoice ? fakeSpotifySearch() : music.search(query));
+      b.send({ type: 'spotify_results', id, result });
+    } finally {
+      searching = false;
+    }
+  };
   // Camera vision (opt-in, off by default; local only): the hidden window, the models downloaded after the user's click, and the
   // gestures mapped onto the voice (calar / ouvir) and the spoken `confirmo N`; presence feeds the `chegada` routine trigger.
   visionWin = new VisionWindow({ preload: visionPreloadPath, html: visionHtml, rendererDir, packaged: app.isPackaged, optIn: () => vision?.optIn ?? false, log, onGone: () => vision?.onWindowGone() });

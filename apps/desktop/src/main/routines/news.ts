@@ -28,6 +28,42 @@ const unescapeXml = (s: string): string =>
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
   });
 
+/** The dollar: the Banco Central do Brasil's official PTAX service (open data, no key). */
+export const PTAX_URL = 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)';
+/** Long enough to hold two quotes over a holiday week. */
+const PTAX_DAYS = 12;
+
+export function ptaxUrl(now: number): string {
+  const day = (back: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - back);
+    return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${d.getFullYear()}`;
+  };
+  return `${PTAX_URL}?@dataInicial='${day(PTAX_DAYS)}'&@dataFinalCotacao='${day(0)}'&$format=json`;
+}
+
+/** The last closing sell rate, its day (it may not be today's) and the change from the one before. */
+export function dollarLine(json: string): string | undefined {
+  const rows = (JSON.parse(json) as { value?: unknown } | null)?.value;
+  if (!Array.isArray(rows)) return undefined;
+  const quotes = rows.flatMap((raw) => {
+    const r = raw as { cotacaoVenda?: unknown; dataHoraCotacao?: unknown } | null;
+    const price = num(r?.cotacaoVenda);
+    const day = typeof r?.dataHoraCotacao === 'string' ? /^\d{4}-(\d{2})-(\d{2})/.exec(r.dataHoraCotacao) : null;
+    return price !== undefined && price > 0 && day ? [{ price, day: `${day[2]}/${day[1]}` }] : [];
+  });
+  const last = quotes.at(-1);
+  if (!last) return undefined;
+  const cents = Math.round(last.price * 100);
+  const rest = cents % 100;
+  const price = `${Math.floor(cents / 100)} reais${rest === 0 ? '' : ` e ${rest} centavos`}`;
+  const before = quotes.at(-2);
+  const change = before === undefined ? undefined : ((last.price - before.price) / before.price) * 100;
+  const pct = change === undefined ? undefined : Math.round(Math.abs(change) * 10) / 10;
+  const move = pct === undefined ? '' : pct === 0 ? ', estável sobre a cotação anterior' : `, ${change! > 0 ? 'alta' : 'queda'} de ${String(pct).replace('.', ',')} por cento sobre a cotação anterior`;
+  return `Dólar a ${price} (Banco Central, ${last.day})${move}.`;
+}
+
 /** "US$ 278 milhões" → "278 milhões de dólares": the voice reads the sign as letters. */
 export const spokenMoney = (s: string): string =>
   s.replace(/(US|R)\$\s?(\d[\d.,]*\d|\d)(?:\s?(mil|milh(?:ão|ões)|bilh(?:ão|ões)|trilh(?:ão|ões))(?![\p{L}]))?/gu, (_all, cur: string, n: string, unit?: string) => {
@@ -101,7 +137,7 @@ async function endtimesLines(fetch: NewsFetch, signal: AbortSignal, items: numbe
 }
 
 /** The sources in the order asked, all fetched at once. Never rejects: what failed is a missing part. */
-export async function readNews(a: Extract<RoutineAction, { kind: 'news' }>, signal: AbortSignal, fetch: NewsFetch): Promise<NewsLines> {
+export async function readNews(a: Extract<RoutineAction, { kind: 'news' }>, signal: AbortSignal, fetch: NewsFetch, now = Date.now()): Promise<NewsLines> {
   const read: Record<RoutineNewsSource, () => Promise<(string | undefined)[]>> = {
     jornal_bitcoin: async () => {
       const titles = feedTitles(await getText(fetch, FEED_URL, signal, 'application/rss+xml, application/xml'), a.items);
@@ -113,6 +149,7 @@ export async function readNews(a: Extract<RoutineAction, { kind: 'news' }>, sign
         getText(fetch, `${MARKET_URL}?type=fear_greed`, signal, 'application/json').then(fearLine).catch(() => undefined),
       ]),
     endtimes: () => endtimesLines(fetch, signal, a.items),
+    mercado: async () => [dollarLine(await getText(fetch, ptaxUrl(now), signal, 'application/json'))],
   };
   const parts = (await Promise.all([...new Set(a.sources)].map((s) => read[s]().catch(() => [undefined])))).flat();
   const lines = parts.filter((l): l is string => l !== undefined);

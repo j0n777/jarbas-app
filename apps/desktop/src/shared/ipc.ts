@@ -26,6 +26,8 @@ import {
   RoutinesSetRequest,
   RoutinesStopRequest,
   RoutinesState,
+  SpotifySearchRequest,
+  SpotifySearchResult,
   ServerMessage,
   VOICE_TEXT_MAX,
   VoiceDownloadRequest,
@@ -393,6 +395,7 @@ export const RendererToMain = z.discriminatedUnion('type', [
   RoutinesDeleteRequest,
   RoutinesRunRequest,
   RoutinesStopRequest,
+  SpotifySearchRequest,
   /** Camera vision (opt-in): the Voz dialog's switch. Handled by main's VisionService, never forwarded to the daemon; the camera is only ever opened by this click. */
   z.object({ type: z.literal('vision_set'), enabled: z.boolean() }).strict(),
   /**
@@ -538,6 +541,8 @@ export const MainToRenderer = z.discriminatedUnion('type', [
   z.object({ type: z.literal('routines_state'), state: RoutinesState }).strict(),
   /** A save or delete from the "Rotinas" dialog was refused: a backup is being restored. */
   z.object({ type: z.literal('routines_refused') }).strict(),
+  /** The answer to `spotify_search` (same `id`): titles and artists from Spotify, sanitised by main. */
+  z.object({ type: z.literal('spotify_results'), id: z.string().min(1).max(64), result: SpotifySearchResult }).strict(),
   /** Plan 3R: a routine's `focus_task` — the canvas brings the task's frame (or card) to the front; nothing reaches any session. */
   z.object({ type: z.literal('focus_task'), taskId: z.number().int().positive() }).strict(),
   /** Plan 3S-1: the backup/restore state as main holds it; main → renderer only. */

@@ -35,7 +35,6 @@ import {
   SpotifyTrackId,
   isClosedStatus,
   isRoutineSite,
-  spotifyTrackId,
 } from '@jarbas/protocol';
 import { routineProblems } from '@jarbas/voice';
 import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -48,6 +47,7 @@ import {
   INVALID_ROUTINE,
   NEWS_SOURCE_LABEL,
   NO_STATE,
+  RECAP_LABEL,
   ROUTINE_PROBLEM_LABEL,
   SKILL_ARGS_PROBLEM,
   TRIGGER_KIND_LABEL,
@@ -65,6 +65,8 @@ import { JARVIS_ID, jarvisOf, jarvisPlan, jarvisProblem, sendJarvisPlan } from '
 import { MONITOR_INTERVAL_CHOICES, MONITOR_SKILL, monitorRoutine } from '../routines/monitor';
 import type { UiState } from '../state/types';
 import { Modal } from './Modal';
+import { MusicPicker } from './MusicPicker';
+import { ReadyRoutines } from './ReadyRoutines';
 import './abilities.css';
 
 /** A click main never answers with a new routines_state (an identical list) stops holding the dialog after this. */
@@ -97,6 +99,8 @@ const defaultAction = (kind: RoutineAction['kind'], ctx: { firstProject?: string
     case 'briefing':
     case 'new_conversation':
       return { kind };
+    case 'recap':
+      return { kind, since: 'morning' };
     case 'open_project':
       return { kind, projectId: ctx.firstProject ?? '' };
     case 'focus_task':
@@ -160,33 +164,6 @@ function nextRunOf({ enabled, trigger, nextRunAt }: Routine): number | undefined
 }
 
 /**
- * The Spotify link or code of a `music` action. The field keeps what the user typed; the draft gets the track id once it parses
- * and the raw text until then (so Salvar refuses it with a clear message instead of keeping the old track).
- */
-function MusicField({ n, track, onChange }: { n: number; track: string; onChange(track: string): void }) {
-  const [text, setText] = useState(track);
-  const [seen, setSeen] = useState(track);
-  if (track !== seen) {
-    setSeen(track);
-    if ((spotifyTrackId(text) ?? text) !== track) setText(track);
-  }
-  return (
-    <input
-      aria-label={`Link do Spotify da ação ${n}`}
-      placeholder="Link da música no Spotify"
-      value={text}
-      maxLength={ROUTINE_SITE_URL_MAX}
-      onChange={(e) => {
-        const next = spotifyTrackId(e.target.value) ?? e.target.value;
-        setText(e.target.value);
-        setSeen(next);
-        onChange(next);
-      }}
-    />
-  );
-}
-
-/**
  * Rotinas (spec 3R §7): the list (name, trigger in words, action count, the enable switch, Executar agora, Editar,
  * Apagar with a second click) and the editor (name, trigger, actions as rows). Everything is validated by the protocol's
  * zod and by routineProblems against the current list before one routines_set goes out; the dialog shows only what
@@ -209,8 +186,8 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
   /** The routine whose switch or button the last send came from: a refusal is shown on its card. */
   const [errorAt, setErrorAt] = useState<string | undefined>();
   const sentFrom = useRef<string | undefined>(undefined);
-  /** "Criar Modo Jarvis" was clicked: the routine opens in the editor as soon as main lists it. */
-  const openJarvis = useRef(false);
+  /** "Criar Modo Jarvis" or a ready routine's "Adicionar" was clicked: it opens in the editor as soon as main lists it. */
+  const openAdded = useRef<{ id: string; notice: string } | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>();
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** A save is waiting for main's answer: the next routines_state closes the editor (any other keeps the draft). */
@@ -238,10 +215,11 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
       setNotice(undefined);
     }
     release();
-    const made = openJarvis.current && routines ? jarvisOf(routines) : undefined;
-    if (made) {
-      openJarvis.current = false;
-      setNotice(JARVIS_CREATED);
+    const added = openAdded.current;
+    const made = added ? routines?.routines.find((r) => r.id === added.id) : undefined;
+    if (added && made) {
+      openAdded.current = undefined;
+      setNotice(added.notice);
       setEditing({ draft: stripLastRun(made), isNew: false });
     }
   }, [routines]);
@@ -252,7 +230,7 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
     if (state.routinesRefused === seenRefusal.current) return;
     seenRefusal.current = state.routinesRefused;
     release();
-    openJarvis.current = false;
+    openAdded.current = undefined;
     setErrorAt(sentFrom.current);
     setError(RESTORING_PROBLEM);
     if (sentMonitor.current) setMonitor(sentMonitor.current);
@@ -310,7 +288,7 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
     undoDeletes.schedule('rotina', r.id, `Rotina “${r.name}” apagada.`, async () => actions.delete(r.id), undefined, wasOn ? () => actions.set({ ...stripLastRun(r), enabled: true }) : undefined);
   };
   const clear = () => {
-    openJarvis.current = false;
+    openAdded.current = undefined;
     setNotice(undefined);
     setErrorAt(undefined);
     setError(undefined);
@@ -323,6 +301,19 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
     clear();
     // the whole list, including a routine waiting out its delete: main still has it, so its id is not free yet
     setEditing({ draft: emptyRoutine(newRoutineId(routines.routines)), isNew: true });
+  };
+
+  const addReady = (ready: RoutineInput, holder: Routine | undefined) => {
+    if (busy) return;
+    clear();
+    // the phrase is taken: nothing is sent; the editor shows it and Salvar asks for another phrase
+    if (holder) {
+      setNotice(`A sua rotina “${holder.name}” já usa essa frase: escolha outra frase para salvar esta.`);
+      return setEditing({ draft: ready, isNew: true });
+    }
+    hold();
+    openAdded.current = { id: ready.id, notice: `“${ready.name}” criada, desligada. Ligue em “Ligada” e salve quando quiser.` };
+    actions.set(ready);
   };
 
   if (monitor) {
@@ -516,6 +507,14 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
                       <input aria-label={`Texto da ação ${n}`} value={a.text} maxLength={a.kind === 'speak' ? ROUTINE_SPEAK_MAX : ROUTINE_BRAIN_SAY_MAX} onChange={(e) => setAction(i, { kind: a.kind, text: e.target.value })} />
                     </Field>
                   )}
+                  {a.kind === 'recap' && (
+                    <Field label="O que contar">
+                      <select aria-label={`Balanço da ação ${n}`} value={a.since} onChange={(e) => setAction(i, { kind: 'recap', since: e.target.value === 'day' ? 'day' : 'morning' })}>
+                        <option value="morning">{RECAP_LABEL.morning}</option>
+                        <option value="day">{RECAP_LABEL.day}</option>
+                      </select>
+                    </Field>
+                  )}
                   {a.kind === 'open_project' && (
                     <Field label="Projeto">
                       <select aria-label={`Projeto da ação ${n}`} value={a.projectId} onChange={(e) => setAction(i, { ...a, projectId: e.target.value })}>
@@ -592,7 +591,7 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
                   )}
                   {a.kind === 'music' && (
                     <>
-                      <Field label="Link do Spotify"><MusicField n={n} track={a.track} onChange={(track) => setAction(i, { ...a, track })} /></Field>
+                      <MusicPicker n={n} track={a.track} search={actions.search} onChange={(track) => setAction(i, { ...a, track })} />
                       <Field label="Segundos">
 <input
                         aria-label={`Segundos da ação ${n}`}
@@ -762,7 +761,7 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
               clear();
               if (problem) return setError(problem);
               hold();
-              openJarvis.current = true;
+              openAdded.current = { id: JARVIS_ID, notice: JARVIS_CREATED };
               sendJarvisPlan(actions, plan);
             }}
           >
@@ -834,6 +833,7 @@ export function RoutinesDialog({ state, actions, onClose, trustedOnly = true }: 
           })}
         </ul>
       )}
+      <ReadyRoutines routines={list} busy={busy} onAdd={addReady} onEdit={startEdit} />
       <UndoToasts kind="rotina" />
       <div className="jdlg-buttons">
         <button type="button" className="jdlg-btn ghost" disabled={busy} onClick={onClose}>
