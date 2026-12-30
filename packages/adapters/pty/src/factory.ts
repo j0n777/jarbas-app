@@ -2,7 +2,7 @@ import type { AdapterFactory } from '@jarbas/core';
 import { getPlatform, resolveExecutable as platformResolve } from '@jarbas/platform';
 import { ClaudePtyAdapter } from './claude-preset';
 import { PtyAdapter, type PtyAdapterDeps } from './pty-adapter';
-import type { PtyPreset } from './presets';
+import { isAgyConversationId, type PtyPreset } from './presets';
 
 export function createPtyFactory(presets: readonly PtyPreset[], deps: PtyAdapterDeps = {}): AdapterFactory {
   const byId = new Map<string, PtyPreset>();
@@ -19,7 +19,9 @@ export function createPtyFactory(presets: readonly PtyPreset[], deps: PtyAdapter
     create(info) {
       const preset = byId.get(info.preset);
       if (!preset) throw new Error(`preset desconhecido: ${info.preset}`);
-      return preset.id === 'claude' ? new ClaudePtyAdapter(info, preset, deps) : new PtyAdapter(info, preset, deps);
+      if (preset.id === 'claude') return new ClaudePtyAdapter(info, preset, deps);
+      if (preset.id === 'antigravity' && preset.resumeArgs) return new ClaudePtyAdapter(info, preset, deps, isAgyConversationId);
+      return new PtyAdapter(info, preset, deps);
     },
   };
 }

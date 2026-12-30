@@ -20,7 +20,7 @@ afterEach(async () => {
 const hmac = (key: Buffer | string, data: string) => createHmac('sha256', key).update(data).digest();
 
 /** The whole path with a scripted reviewer: a signed hook request in, the decision out. */
-async function boot(preset: 'codex' | 'claude', verdict: (state: string) => string) {
+async function boot(preset: 'codex' | 'claude' | 'antigravity', verdict: (state: string) => string) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'jarbas-missao-')));
   dirs.push(base);
   const project = path.join(base, 'proj');
@@ -61,7 +61,7 @@ async function boot(preset: 'codex' | 'claude', verdict: (state: string) => stri
   return { d, ctl, s, project, ask, card, states };
 }
 
-describe.each(['codex', 'claude'] as const)('aprovação por missão, %s', (preset) => {
+describe.each(['codex', 'claude', 'antigravity'] as const)('aprovação por missão, %s', (preset) => {
   it('off: a card, and the reviewer is never called', async () => {
     const t = await boot(preset, () => '{"serve":"sim"}');
     await t.d.manager.send(t.s.id, 'roda os testes', 'user');
@@ -139,5 +139,57 @@ describe('claude', () => {
     const elsewhere = run('t4', 'pnpm test', os.tmpdir());
     await answer('deny');
     expect((await elsewhere).decision).toBe('deny');
+  });
+});
+
+describe('antigravity (agy)', () => {
+  const on = async () => {
+    const t = await boot('antigravity', () => '{"serve":"sim"}');
+    await t.ctl.request({ type: 'set_mission_approval', projectRoot: t.project, enabled: true });
+    await t.d.manager.send(t.s.id, 'roda os testes', 'user');
+    return t;
+  };
+
+  it('a command in another folder, or one PowerShell reads differently, goes to a card without a review', async () => {
+    const t = await on();
+    for (const [command, cwd] of [['pnpm test', os.tmpdir()], ['pnpm te^st', t.project]] as const) {
+      const p = t.ask(command, cwd);
+      await t.ctl.request({ type: 'answer_permission_card', requestId: (await t.card()).id, decision: 'deny' });
+      expect((await p).decision).toBe('deny');
+    }
+    expect(t.states).toHaveLength(0);
+  });
+
+  it('after a line that may change folder, later lines stay with the user (agy reports the session folder, not the shell’s)', async () => {
+    const t = await on();
+    for (const command of ['cd sub', 'pnpm test']) {
+      const p = t.ask(command);
+      await t.ctl.request({ type: 'answer_permission_card', requestId: (await t.card()).id, decision: 'deny' });
+      expect((await p).decision).toBe('deny');
+    }
+  });
+
+  it('the card names Gemini (Antigravity), also in the audit', async () => {
+    const t = await on();
+    const p = t.ask('rm -rf src');
+    const c = await t.card();
+    expect(c.spoken?.agent).toBe('antigravity');
+    await t.ctl.request({ type: 'answer_permission_card', requestId: c.id, decision: 'deny' });
+    await p;
+    expect(JSON.stringify(t.d.audit.list())).toContain('Gemini (Antigravity)');
+  });
+
+  it('a card nobody answers leaves agy’s own prompt: the key that answers it, or Stop, ends the wait', async () => {
+    for (const end of ['key', 'stop'] as const) {
+      const t = await on();
+      // no control client: there is nobody to answer a card
+      t.ctl.close();
+      await vi.waitFor(async () => expect((await t.ask('rm -rf src')).decision).toBe('ask'));
+      expect(t.d.manager.get(t.s.id)?.status).toBe('waiting_user');
+      await expect(t.d.manager.send(t.s.id, 'oi', 'brain')).rejects.toThrow();
+      if (end === 'key') await t.d.manager.sendKeys(t.s.id, '\r', 'user');
+      else t.d.manager.hookStop(t.s.id, { hook_event_name: 'Stop' });
+      expect(t.d.manager.get(t.s.id)?.status).toBe('running');
+    }
   });
 });

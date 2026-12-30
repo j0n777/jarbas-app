@@ -8,7 +8,7 @@ import { ClaudeBrainProvider } from '@jarbas/brain';
 import {
   BRAIN_HELP_FLAGS,
   brainSetupFromProbe,
-  buildPtyPresets,
+  buildPtyPresets, probeAgy,
   HANDOFF_HELP_FLAGS,
   helpListsResume,
   helpSupportsPromptTool,
@@ -341,6 +341,16 @@ describe('brainSetupFromProbe', () => {
   });
 });
 
+describe('probeAgy', () => {
+  const deps = (help: string, file: string | undefined = '/bin/agy') => ({ resolve: async () => file, run: async () => help, log: () => {} });
+
+  it('resumes only when the help lists --conversation as a flag', async () => {
+    expect(await probeAgy(deps('Usage:\n  --continue     x\n  --conversation   Resume a previous conversation by ID\n'))).toEqual({ ok: true, path: '/bin/agy' });
+    expect((await probeAgy(deps('  --continue  like --conversation\n'))).ok).toBe(false);
+    expect((await probeAgy(deps('', undefined))).ok).toBe(false);
+  });
+});
+
 describe('buildPtyPresets', () => {
   const info = (id: string, root: string): SessionInfo => ({
     id, nodeId: 'local', kind: 'pty', preset: 'claude', projectRoot: root, title: 't', role: 'worker', status: 'starting', createdAt: 1, updatedAt: 1,
@@ -351,6 +361,18 @@ describe('buildPtyPresets', () => {
     const ctx = { hooks, hookUrl: () => '', dataDir: os.tmpdir() };
     expect(buildPtyPresets(ctx, { claude: false }).map((p) => p.id)).toEqual(['shell', 'codex', 'hermes', 'gemini', 'antigravity']);
     expect(buildPtyPresets(ctx, { claude: true }).map((p) => p.id)).toEqual(['shell', 'codex', 'hermes', 'gemini', 'antigravity', 'claude']);
+  });
+
+  it('agy: the Jarbas hook only with the mission approval on, resume only when the probe saw the flag', () => {
+    const dataDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'jarbas-agents-agy-')));
+    dirs.push(dataDir);
+    const agy = (mission: boolean, agyResume: boolean) =>
+      buildPtyPresets({ hooks: new HookRegistry(), hookUrl: () => '', dataDir, missionApproval: () => mission }, { claude: false, agyResume }).find((p) => p.id === 'antigravity')!;
+    const run = { info: info('a1', dataDir), platform: getPlatform(), baseEnv: {} };
+    expect(agy(false, false).args(run)).toEqual([]);
+    expect(agy(false, false).resumeArgs).toBeUndefined();
+    expect(agy(true, true).args(run)).toEqual([`--add-dir=${path.join(dataDir, 'agy-hook')}`]);
+    expect(agy(true, true).resumeArgs).toBeDefined();
   });
 
   it('passes the project permission mode to the claude preset', () => {

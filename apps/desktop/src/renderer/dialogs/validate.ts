@@ -10,8 +10,8 @@ export const PRESETS = [
   { id: 'shell', label: 'Shell', hint: 'terminal do sistema' },
   { id: 'codex', label: 'Codex', hint: 'CLI do Codex' },
   { id: 'hermes', label: 'Hermes', hint: 'CLI do Hermes' },
-  { id: 'gemini', label: 'Gemini CLI', hint: 'CLI do Gemini (o texto inicial é digitado no terminal)' },
-  { id: 'antigravity', label: 'Antigravity', hint: 'CLI do Antigravity (agy)' },
+  { id: 'gemini', label: 'Gemini CLI (antigo)', hint: 'CLI antiga do Gemini (o texto inicial é digitado no terminal)' },
+  { id: 'antigravity', label: 'Gemini (Antigravity)', hint: 'Gemini pela CLI do Antigravity (comando agy)' },
 ] as const;
 export type PresetId = (typeof PRESETS)[number]['id'];
 

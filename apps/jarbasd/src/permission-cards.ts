@@ -69,7 +69,7 @@ export interface PermissionCardsOptions {
   /** "Aceitar minha voz também em pedido destrutivo"; absent: off. */
   voiceRisk?: () => boolean;
   /** Whose session asks, for the spoken line; absent: Claude. */
-  agentOf?: (sessionId: string) => 'claude' | 'codex';
+  agentOf?: (sessionId: string) => 'claude' | 'codex' | 'antigravity';
   /** The Jarbas' own paths, so a command that touches them is never learnable. */
   protectedPaths?: () => readonly string[];
   ttlMs?: number;

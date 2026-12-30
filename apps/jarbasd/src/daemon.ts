@@ -69,7 +69,7 @@ export interface FactoryContext {
   dataDir: string;
   /** 'plan' for a project in "Planejar" (spec 3M §5.1), else 'default'; known once the store is open (before any session starts). */
   claudePermissionMode?: (projectRoot: string) => 'default' | 'plan';
-  /** "Aprovação por missão" is on for this session root: a codex session then opens with the Jarbas hook. */
+  /** "Aprovação por missão" is on for this session root: a codex or agy session then opens with the Jarbas hook. */
   missionApproval?: (projectRoot: string) => boolean;
   /**
    * Front 4: the plugin roots a claude session loads (`--plugin-dir`): the skill base, verified against the database first; [] when

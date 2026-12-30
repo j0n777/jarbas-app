@@ -8,6 +8,9 @@ import {
   buildPtyPresets,
   CLAUDE_UNAVAILABLE,
   type ClaudeProbe,
+  type AgyProbe,
+  agyProbeDeps,
+  probeAgy,
   type CodexProbe,
   defaultProbeDeps,
   probeClaude,
@@ -26,6 +29,8 @@ let probe: Promise<ClaudeProbe> | undefined;
 const claudeProbe = () => (probe ??= probeClaude(defaultProbeDeps(log)));
 let codex: Promise<CodexProbe> | undefined;
 const codexProbe = () => (codex ??= probeCodex(defaultProbeDeps(log)));
+let agy: Promise<AgyProbe> | undefined;
+const agyProbe = () => (agy ??= probeAgy(agyProbeDeps(log)));
 
 await runCli(
   async (ctx) => {
@@ -34,9 +39,9 @@ await runCli(
       log('TEST ONLY: fake agents enabled (JARBAS_TEST_AGENTS=fake with a temporary data dir)');
       return { pty: createPtyFactory(fakeAgentPresets(ctx)) };
     }
-    const [p, cx] = await Promise.all([claudeProbe(), codexProbe()]);
+    const [p, cx, ag] = await Promise.all([claudeProbe(), codexProbe(), agyProbe()]);
     ctx.skillsSupported = p.ok && p.skills;
-    const pty = createPtyFactory(buildPtyPresets(ctx, { claude: p.ok, codexResume: cx.ok, skills: p.ok && p.skills }));
+    const pty = createPtyFactory(buildPtyPresets(ctx, { claude: p.ok, codexResume: cx.ok, agyResume: ag.ok, skills: p.ok && p.skills }));
     return { pty: p.ok ? pty : withUnavailablePreset(pty, 'claude', `${CLAUDE_UNAVAILABLE}: ${p.reason}`) };
   },
   {

@@ -124,15 +124,15 @@ export interface UserAsk {
   tool: string;
   input: Record<string, unknown>;
   /** The session's agent, when it is not Claude Code. */
-  agent?: 'codex';
+  agent?: 'codex' | 'antigravity';
 }
 
 interface TerminalAsk {
   tool: string;
   /** False when no PostToolUse/PostToolUseFailure can ever name it (missing, oversized or reused tool_use_id). */
   matchable: boolean;
-  /** Codex: the ask went on to Codex's own prompt, which reports no answer. */
-  inCodex?: true;
+  /** Codex and agy: the ask went on to the agent's own prompt, whose answer may never be reported. */
+  inTerminal?: true;
 }
 
 /** Bounded so a long session cannot grow it without limit; old ids are forgotten first. */
@@ -575,9 +575,9 @@ export class SessionManager {
     const live = this.requireLive(sessionId);
     if (!live.adapter.sendRaw) throw new Error(`session ${sessionId} does not accept raw keys`);
     this.deps.audit.record(actor, 'send_keys', { sessionId, bytes: data.length });
-    // Codex reports no answer to its own prompts: a key that can answer one closes the ask kept for it
-    if (live.terminalAsks.size > 0 && this.get(sessionId)?.preset === 'codex' && (/[\r\n123ypn]/i.test(data) || data === '\x1b')) {
-      this.closeTerminalAsks(sessionId, live, (ask, id) => ask.inCodex === true || id === CODEX_REVIEW_ASK, NO_CONFIRMATION);
+    // Codex and agy may report no answer to their own prompts: a key that can answer one closes the ask kept for it
+    if (live.terminalAsks.size > 0 && ['codex', 'antigravity'].includes(this.get(sessionId)?.preset ?? '') && (/[\r\n123ypn]/i.test(data) || data === '\x1b')) {
+      this.closeTerminalAsks(sessionId, live, (ask, id) => ask.inTerminal === true || id === CODEX_REVIEW_ASK, NO_CONFIRMATION);
       this.resumeIfNoAsks(sessionId, live);
     }
     if (/[\r\n]/.test(data)) {
@@ -686,11 +686,14 @@ export class SessionManager {
 
   private async permission(sessionId: string, raw: HookToolPayload, event: 'PreToolUse' | 'PermissionRequest', signal?: AbortSignal): Promise<HookDecision> {
     const codex = event === 'PermissionRequest';
+    // agy sends the same PreToolUse as Claude; its session says which agent it is
+    const agy = !codex && this.get(sessionId)?.preset === 'antigravity';
+    const agentDetail = agy ? { agent: 'Gemini (Antigravity)' } : {};
     const live = this.activeLive(sessionId);
     if (!live) return { decision: 'deny', reason: 'sessão não está ativa' };
     const payload = this.toolPayload(raw, event);
     // the previous Codex ask was answered in its terminal, or it would not be asking again
-    if (codex) this.closeTerminalAsks(sessionId, live, (ask) => ask.inCodex === true, NO_CONFIRMATION);
+    if (codex) this.closeTerminalAsks(sessionId, live, (ask) => ask.inTerminal === true, NO_CONFIRMATION);
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
@@ -708,6 +711,7 @@ export class SessionManager {
       ...(payload.cwd === undefined ? {} : { cwd: payload.cwd }),
       cwdChanged: live.cwdChanged,
       ...(codex ? { codex: true } : {}),
+      ...(agy ? { agy: true } : {}),
     };
     const result = evaluatePermission(request, gate);
     // with or without the hook's `cwd` (final review I2 + re-review): once a Bash line may change folder (or is unreadable), the
@@ -718,20 +722,21 @@ export class SessionManager {
     }
     if (result.decision === 'allow') {
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: result.rule });
-      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: result.rule, ...classifierOf(result) });
+      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: result.rule, ...classifierOf(result), ...agentDetail });
       this.resumeIfNoAsks(sessionId, live);
       this.deps.onPermission?.(sessionId, info.projectRoot, 'rule');
       return { decision: 'allow', reason: `regra ${result.rule}` };
     }
     const mission = this.deps.missionReview !== undefined && this.deps.missionOn?.(info.projectRoot) !== false;
     // Claude reports the shell's folder with every request; it holds for the mission (never for the rules above) once no line that may move it is running
-    const settled = mission && !codex && payload.cwd !== undefined && [...live.movers].every((id) => id === requestId);
+    // agy reports the session's folder, not where its shell is now: it never settles
+    const settled = mission && !codex && !agy && payload.cwd !== undefined && [...live.movers].every((id) => id === requestId);
     const missionGate = settled ? { ...gate, cwdChanged: false } : gate;
     const search = mission && missionSearch(request, missionGate);
     if (mission && (search || missionEligible(request, missionGate)) && (await this.servesMission(sessionId, info.projectRoot, live, request.input, search, signal))) {
       if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: 'mission' });
-      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: 'mission' });
+      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: 'mission', ...agentDetail });
       this.resumeIfNoAsks(sessionId, live);
       this.deps.onPermission?.(sessionId, info.projectRoot, 'mission');
       return { decision: 'allow', reason: 'serve à missão da sessão' };
@@ -739,17 +744,17 @@ export class SessionManager {
     if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
     this.deps.onPermission?.(sessionId, info.projectRoot, 'card');
     // a code, never the reason text (it names paths) nor the input (it holds the command)
-    this.deps.audit.record('system', 'permission_ask', { sessionId, requestId, tool: request.tool, reason: askCode(result), ...classifierOf(result) });
+    this.deps.audit.record('system', 'permission_ask', { sessionId, requestId, tool: request.tool, reason: askCode(result), ...classifierOf(result), ...agentDetail });
     // the open ask is tracked while the card is up, so the session reads as waiting for the user and nothing closes it early
     live.terminalAsks.set(requestId, { tool: request.tool, matchable });
     this.setStatus(sessionId, 'waiting_user');
     const answer = await this.askUser(
-      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input, ...(codex ? { agent: 'codex' as const } : {}) },
+      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input, ...(codex ? { agent: 'codex' as const } : agy ? { agent: 'antigravity' as const } : {}) },
       signal ?? new AbortController().signal,
     );
     if (answer === 'unavailable') {
       const open = live.terminalAsks.get(requestId);
-      if (codex && open) open.inCodex = true;
+      if ((codex || agy) && open) open.inTerminal = true;
       return { decision: 'ask', reason: result.reason };
     }
     // The card was answered. Whatever the user clicked, a session that ended meanwhile gets nothing but a refusal.
@@ -759,7 +764,7 @@ export class SessionManager {
     live.terminalAsks.delete(requestId);
     const decision: PermissionDecision = answer === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: 'recusado no cartão' };
     this.record(sessionId, { type: 'permission_resolved', requestId, decision, decidedBy: 'user' });
-    this.deps.audit.record('user', answer === 'allow' ? 'permission_allow' : 'permission_deny', { sessionId, requestId, tool: request.tool });
+    this.deps.audit.record('user', answer === 'allow' ? 'permission_allow' : 'permission_deny', { sessionId, requestId, tool: request.tool, ...agentDetail });
     this.resumeIfNoAsks(sessionId, live);
     return answer === 'allow' ? { decision: 'allow', reason: 'liberado no cartão' } : { decision: 'deny', reason: 'recusado no cartão' };
   }
@@ -810,6 +815,8 @@ export class SessionManager {
         rules: this.deps.rules.get(info.projectRoot),
         autonomy: this.autonomyFor(info.projectRoot),
         cwdChanged: live.cwdChanged,
+        // with no folder known, an agy shell line always asks: a learned rule never closes its open card
+        ...(info.preset === 'antigravity' ? { agy: true } : {}),
       },
     );
   }

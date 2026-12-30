@@ -110,3 +110,17 @@ export const antigravityPreset: PtyPreset = {
   envAllow: [],
   initialPromptAsArg: true,
 };
+
+export const isAgyConversationId = (id: string): boolean => UUID.test(id);
+
+/**
+ * Antigravity with native continuation: `agy --conversation=<id>`, the id its hook reported. Offered by jarbasd only when
+ * `agy --help` lists the flag. A UUID only (anything else could be read as a flag or a path).
+ */
+export const antigravityResumablePreset: PtyPreset = {
+  ...antigravityPreset,
+  resumeArgs(_ctx, state) {
+    if (!isAgyConversationId(state)) throw new Error(`estado de retomada inválido: ${JSON.stringify(state)}`);
+    return [`--conversation=${state}`];
+  },
+};

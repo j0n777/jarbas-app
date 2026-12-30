@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { antigravityPreset, codexPreset, codexResumablePreset, withCodexHooks, createClaudePreset, geminiPreset, HOOK_SCRIPT_PATH, hermesPreset, type PtyPreset, shellPreset, toSpawnCommand } from '@jarbas/adapter-pty';
+import { antigravityPreset, antigravityResumablePreset, withAgyHooks, codexPreset, codexResumablePreset, withCodexHooks, createClaudePreset, geminiPreset, HOOK_SCRIPT_PATH, hermesPreset, type PtyPreset, shellPreset, toSpawnCommand } from '@jarbas/adapter-pty';
 import { ClaudeBrainProvider, runCommitDraft, runGrounding, runHandoffSummary, runMissionReview, runReflection } from '@jarbas/brain';
 import type { AdapterFactory, SessionAdapter } from '@jarbas/core';
 import { minimalEnv, resolveExecutable } from '@jarbas/platform';
@@ -124,7 +124,7 @@ export type ClaudeProbe =
   | { ok: false; reason: string };
 
 /** Runs `<absolute claude> <args>` with a timeout, a minimal environment and no shell (cmd shims go through cmd.exe, fail closed). */
-export async function runProbe(file: string, args: string[]): Promise<string> {
+export async function runProbe(file: string, args: string[], opts2: { stderr?: boolean } = {}): Promise<string> {
   const cmd = toSpawnCommand(file, args);
   const opts = {
     env: minimalEnv(process.env, ['CLAUDE_CONFIG_DIR']),
@@ -133,11 +133,11 @@ export async function runProbe(file: string, args: string[]): Promise<string> {
     windowsHide: true,
     maxBuffer: 1024 * 1024,
   };
-  const { stdout } =
+  const { stdout, stderr } =
     typeof cmd.args === 'string'
       ? await execFileAsync(cmd.file, [cmd.args], { ...opts, windowsVerbatimArguments: true })
       : await execFileAsync(cmd.file, cmd.args, opts);
-  return stdout;
+  return opts2.stderr ? `${stdout}\n${stderr}` : stdout;
 }
 
 /**
@@ -247,6 +247,24 @@ export async function probeCodex(deps: ProbeDeps): Promise<CodexProbe> {
   }
 }
 
+export type AgyProbe = { ok: true; path: string } | { ok: false; reason: string };
+
+/**
+ * agy sessions are continued natively (`agy --conversation=<id>`) only when the `agy` executable resolves AND `agy --help`
+ * (printed on stderr) lists the flag.
+ */
+export async function probeAgy(deps: ProbeDeps): Promise<AgyProbe> {
+  const file = await deps.resolve('agy');
+  if (!file) return { ok: false, reason: 'agy não encontrado' };
+  try {
+    if (!/^\s*--conversation(?:\s|$)/m.test(await deps.run(file, ['--help']))) return { ok: false, reason: 'agy sem a opção --conversation' };
+    return { ok: true, path: file };
+  } catch (err) {
+    deps.log('falha ao executar o agy; sessões do agy sem retomada', { path: file, error: err instanceof Error ? err.message : String(err) });
+    return { ok: false, reason: 'falha ao executar o agy' };
+  }
+}
+
 /**
  * The brain setup for jarbasd: unavailable with the probe's reason, or when the probe found only a batch shim
  * (the provider never runs a shell); otherwise ClaudeBrainProviders on the probed native executable.
@@ -294,7 +312,9 @@ export function brainSetupFromProbe(probe: ClaudeProbe, log: Logger): BrainSetup
   };
 }
 
-export const defaultProbeDeps = (log: Logger): ProbeDeps => ({ resolve: (name) => resolveExecutable(name), run: runProbe, log });
+export const defaultProbeDeps = (log: Logger): ProbeDeps => ({ resolve: (name) => resolveExecutable(name), run: (file, args) => runProbe(file, args), log });
+/** agy writes its help to stderr. */
+export const agyProbeDeps = (log: Logger): ProbeDeps => ({ ...defaultProbeDeps(log), run: (file, args) => runProbe(file, args, { stderr: true }) });
 
 /** The claude preset for jarbasd: the Jarbas hook, settings under `<dataDir>/sessions`, the project's permission mode. */
 export function claudePresetFor(ctx: FactoryContext, opts: { skills?: boolean } = {}): PtyPreset {
@@ -310,8 +330,8 @@ export function claudePresetFor(ctx: FactoryContext, opts: { skills?: boolean } 
   });
 }
 
-/** The PTY presets jarbasd offers. `codexResume` (3S-2): the codex preset with `resumeArgs` (probeCodex ok). */
-export function buildPtyPresets(ctx: FactoryContext, opts: { claude: boolean; codexResume?: boolean; skills?: boolean }): PtyPreset[] {
+/** The PTY presets jarbasd offers. `codexResume` / `agyResume`: that preset with `resumeArgs` (its probe ok). */
+export function buildPtyPresets(ctx: FactoryContext, opts: { claude: boolean; codexResume?: boolean; agyResume?: boolean; skills?: boolean }): PtyPreset[] {
   const codex = withCodexHooks(opts.codexResume === true ? codexResumablePreset : codexPreset, {
     hookScript: HOOK_SCRIPT_PATH,
     nodePath: process.execPath,
@@ -319,7 +339,16 @@ export function buildPtyPresets(ctx: FactoryContext, opts: { claude: boolean; co
     hookUrl: ctx.hookUrl,
     enabled: (info) => ctx.missionApproval?.(info.projectRoot) === true,
   });
-  const presets = [shellPreset, codex, hermesPreset, geminiPreset, antigravityPreset];
+  const agy = withAgyHooks(opts.agyResume === true ? antigravityResumablePreset : antigravityPreset, {
+    hookScript: HOOK_SCRIPT_PATH,
+    nodePath: process.execPath,
+    hookDir: path.join(ctx.dataDir, 'agy-hook'),
+    issueHookToken: (sessionId) => ctx.hooks.issue(sessionId),
+    hookUrl: ctx.hookUrl,
+    enabled: (info) => ctx.missionApproval?.(info.projectRoot) === true,
+    onSkipped: (why) => ctx.log?.('sessão do agy sem o hook do Jarbas', { why }),
+  });
+  const presets = [shellPreset, codex, hermesPreset, geminiPreset, agy];
   if (!opts.claude) return presets;
   return [...presets, claudePresetFor(ctx, { skills: opts.skills === true })];
 }
