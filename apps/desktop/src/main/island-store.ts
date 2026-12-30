@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import type { Log } from './layout-store';
+import { renameOver } from './rename-over';
 
 /**
  * `<userData>/island.json`: where the user left the island on each display (its center as a share of the display's
@@ -44,7 +45,7 @@ export class IslandStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${data}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

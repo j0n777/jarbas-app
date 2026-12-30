@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Log } from '../layout-store';
+import { renameOver } from '../rename-over';
 import { DEFAULT_HUD_PREFS, HudPrefs } from './logic';
 
 /** `<userData>/hud.json`: the "Painel (HUD)" choice. Missing, unreadable or invalid → the defaults. Saves are validated, atomic and serialized. */
@@ -43,7 +44,7 @@ export class HudPrefsStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${JSON.stringify(data)}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

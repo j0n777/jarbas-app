@@ -5,6 +5,7 @@ import type { BrowserWindowConstructorOptions } from 'electron';
 import { z } from 'zod';
 import { AppearanceMode, Effects3D } from '../shared/ipc';
 import type { Log } from './layout-store';
+import { renameOver } from './rename-over';
 
 /**
  * `<userData>/appearance.json` (Plan 3E): the mode the app runs in (changed at runtime by `mode_set`, no relaunch),
@@ -66,7 +67,7 @@ export class AppearanceStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

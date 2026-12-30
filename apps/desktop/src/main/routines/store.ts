@@ -5,6 +5,7 @@ import { ROUTINES_MAX, Routine } from '@jarbas/protocol';
 import { routineProblems } from '@jarbas/voice';
 import { z } from 'zod';
 import type { Log } from '../layout-store';
+import { renameOver } from '../rename-over';
 
 /** `<userData>/routines.json` (spec 3R §1): the user's own file, next to voice-settings.json. */
 export const RoutinesFile = z.object({ version: z.literal(1), routines: z.array(Routine).max(ROUTINES_MAX) }).strict();
@@ -83,7 +84,7 @@ export class RoutineStore {
       const tmp = `${this.#file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.promises.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-        await fs.promises.rename(tmp, this.#file);
+        await renameOver(tmp, this.#file);
       } catch (e) {
         await fs.promises.rm(tmp, { force: true }).catch(() => {});
         throw e;

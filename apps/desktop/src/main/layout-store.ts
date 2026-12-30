@@ -2,10 +2,9 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_LAYOUT, Layout } from '../shared/ipc';
+import { renameOver } from './rename-over';
 
 export type Log = (msg: string, extra?: Record<string, unknown>) => void;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Canvas layout in a JSON file (normally `userData/layout.json`). Reads fall back to the default on any problem;
@@ -62,17 +61,7 @@ export class LayoutStore {
     const tmp = `${this.file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(layout), { mode: 0o600 });
     try {
-      // Windows: rename over a file another process has open fails transiently (EPERM/EBUSY).
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await fs.rename(tmp, this.file);
-          return;
-        } catch (err) {
-          const code = (err as NodeJS.ErrnoException).code;
-          if (attempt >= 5 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw err;
-          await sleep(20 * (attempt + 1));
-        }
-      }
+      await renameOver(tmp, this.file);
     } catch (err) {
       await fs.rm(tmp, { force: true });
       throw err;
