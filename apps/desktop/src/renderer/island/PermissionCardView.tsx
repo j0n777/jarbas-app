@@ -235,7 +235,7 @@ export function PermissionSection({ items, suggestions, titleOf, folderOf, prese
   return (
     <>
       {items.length > 0 && (
-        <section className="ji-approvals" aria-label={items.some((it) => presetOf?.(it.card.sessionId) === 'codex') ? 'Pedidos de permissão das sessões' : 'Pedidos de permissão do Claude'}>
+        <section className="ji-approvals" aria-label={items.some((it) => (presetOf?.(it.card.sessionId) ?? 'claude') !== 'claude') ? 'Pedidos de permissão das sessões' : 'Pedidos de permissão do Claude'}>
           {items.map((it) => (
             <PermissionCardView
               key={it.card.id}
