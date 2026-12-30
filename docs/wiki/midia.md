@@ -40,11 +40,13 @@ O Jarbas aperta as teclas de mídia do teclado do Windows por você: tocar ou pa
 
 Uma **rotina** (página rotinas) também pode tocar uma faixa do Spotify: a ação "tocar música no Spotify" toca a faixa do link que você colou por 5 a 25 segundos e pausa (abre o Spotify se ele estiver fechado). O Jarbas usa o programa de comandos que vem com o próprio app do Spotify e confere se a faixa tocando é mesmo a pedida; numa versão antiga do Spotify, sem esse programa, a rotina segue sem a música. É o que o Modo Jarvis faz com "Back in Black". Só funciona no Windows e com o app do Spotify; sem ele a rotina segue sem a música.
 
+Para escolher a faixa de uma rotina há três jeitos (página rotinas): a lista de clássicos que vem no app, a busca pelo nome (no Spotify instalado e aberto; a busca não toca nada) ou o link colado.
+
 Não pede cartão de confirmação, em nenhum nível de autonomia: é local e se desfaz com a tecla contrária.
 
 ## Como usar pela interface
 
-Não há tela própria; o recurso é só por voz ou pelo chat. As teclas de mídia reais do seu teclado continuam funcionando como sempre.
+Não há tela própria; o recurso é só por voz ou pelo chat (a música de uma rotina é escolhida na tela Rotinas). As teclas de mídia reais do seu teclado continuam funcionando como sempre.
 
 ## Limites e segurança
 
@@ -60,6 +62,6 @@ Não há tela própria; o recurso é só por voz ou pelo chat. As teclas de míd
 
 **Funciona com qualquer player?** Com os que respondem às teclas de mídia do Windows, que são a maioria (Spotify, navegadores, VLC, YouTube Music).
 
-**Dá para pedir uma música específica?** Só abrir a busca no Spotify; dar o play continua sendo com você.
+**Dá para pedir uma música específica?** Na conversa, só abrir a busca no Spotify; dar o play continua sendo com você. Numa rotina você escolhe a faixa e o Jarbas toca.
 
 **Posso mudar o volume de um app só?** Não: as teclas mexem no volume geral do sistema.

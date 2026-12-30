@@ -10,7 +10,7 @@ export const WINDOW_KINDS: readonly WindowKind[] = ['canvas', 'dock', 'aura', 's
 
 type R = RendererToMain['type'];
 const VOICE: R[] = ['voice_set', 'voice_download', 'voice_stop_speaking', 'voice_setup'];
-const ROUTINES: R[] = ['routines_set', 'routines_delete', 'routines_run', 'routines_stop'];
+const ROUTINES: R[] = ['routines_set', 'routines_delete', 'routines_run', 'routines_stop', 'spotify_search'];
 /** Camera vision's two switches (camera, and "olhar pela câmera"; the Voz dialog: canvas and dialogs windows only; the dock, HUD and session windows cannot turn either on). */
 const VISION: R[] = ['vision_set', 'vision_look_set'];
 const BACKUP: R[] = ['backup_run', 'backup_auto_set', 'backup_auto_folder', 'restore_pick', 'restore_confirm', 'restore_cancel', 'restore_aside_delete'];
@@ -151,7 +151,7 @@ export function routeResponse(msg: MainToRenderer): { to: number; gen: number; m
 type M = MainToRenderer['type'];
 const SHARED: M[] = ['conn', 'pairing', 'push', 'voice_state', 'vision_state', 'routines_state', 'backup_state', 'external_state', 'appearance', 'first_run_state'];
 const DOCK = new Set<M>([...SHARED, 'notice', 'voice_utterance', 'voice_utterance_result', 'pc_state', 'open_menu']);
-const DIALOGS = new Set<M>([...SHARED, 'routines_refused', 'focus_task', 'open_dialog', 'close_dialog', 'hud_state', 'local_model_state']);
+const DIALOGS = new Set<M>([...SHARED, 'routines_refused', 'focus_task', 'open_dialog', 'close_dialog', 'hud_state', 'local_model_state', 'spotify_results']);
 const NOT_CANVAS = new Set<M>(['open_dialog', 'close_dialog', 'session_id', 'pc_state', 'hud_stats', 'hud_world', 'hud_look', 'hud_palm']);
 /** The pushes the HUD renders: sessions (and their output), the pending cards, the tasks, the conversation and the bridge waits (read-only: it cannot cancel). */
 const HUD_PUSHES = new Set(['event', 'session_update', 'brain_request', 'brain_request_resolved', 'permission_card', 'permission_card_resolved', 'task_update', 'brain_message', 'brain_status', 'bridge_wait']);

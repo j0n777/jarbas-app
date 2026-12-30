@@ -82,7 +82,7 @@ export interface DialogsProps {
 /** Only used with `voice: undefined`, whose view has no control that could call it. */
 const NO_VOICE: VoiceActions = { set: () => {}, download: () => {}, stopSpeaking: () => {} };
 /** A host that did not wire the routines: no routines_state ever arrives, so the dialog only shows its unavailable view. */
-const NO_ROUTINES: RoutineActions = { set: () => {}, delete: () => {}, run: () => {}, stop: () => {} };
+const NO_ROUTINES: RoutineActions = { set: () => {}, delete: () => {}, run: () => {}, stop: () => {}, search: async () => ({ status: 'failed', tracks: [] }) };
 /** A host that did not wire the backup: no backup_state ever arrives, so the dialog only shows its unavailable view. */
 const NO_BACKUP: BackupActions = { run: () => {}, autoSet: () => {}, autoFolder: () => {}, restorePick: () => {}, restoreConfirm: () => {}, restoreCancel: () => {}, asideDelete: () => {} };
 /** A host that did not wire the external sessions: an empty list, and every request refused. */

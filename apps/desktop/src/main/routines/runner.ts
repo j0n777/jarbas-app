@@ -17,7 +17,7 @@ import {
 } from '@jarbas/protocol';
 import { type Clock, isConfirmLike, normalizeForSpeech, safeCut } from '@jarbas/voice';
 import type { Log } from '../layout-store';
-import { composeBriefing, greeting } from './briefing';
+import { composeBriefing, composeRecap, greeting } from './briefing';
 import type { NewsLines } from './news';
 
 type ActionOf<K extends RoutineAction['kind']> = Extract<RoutineAction, { kind: K }>;
@@ -247,6 +247,12 @@ export class RoutineRunner {
       case 'briefing': {
         const b = await composeBriefing(this.#o.bridge, this.#o.clock.now(), ctx.greeted);
         return this.#speak(b.text, ctx) ?? (b.partial ? 'briefing_partial' : undefined);
+      }
+      case 'recap': {
+        const r = await composeRecap(this.#o.bridge, a.since, this.#o.clock.now());
+        let note: RoutineCode | undefined;
+        for (const line of r.lines) note = this.#speak(line, ctx) ?? note;
+        return note ?? (r.partial ? 'briefing_partial' : undefined);
       }
       case 'greet': {
         const name = await this.#o.world.userName().catch(() => '');

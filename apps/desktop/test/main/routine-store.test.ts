@@ -8,7 +8,10 @@ import { RoutineStore, RoutinesFile, SAMPLE_ROUTINES } from '../../src/main/rout
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarbas-routines-store-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
-const sample = (): Routine => ({ ...SAMPLE_ROUTINES[0]!, enabled: true, lastRunAt: 1_700_000_000_000 });
+/** The sample seeded until 2026-12: still the routine a user of that time has. */
+const BOM_DIA: Routine = { id: 'bom-dia-jarbas', name: 'Bom dia, Jarbas', enabled: false, trigger: { kind: 'phrase', text: 'bom dia Jarbas' }, actions: [{ kind: 'briefing' }] };
+
+const sample = (): Routine => ({ ...BOM_DIA, enabled: true, lastRunAt: 1_700_000_000_000 });
 
 describe('RoutineStore (<userData>/routines.json, the VoicePrefsStore pattern)', () => {
   it('no file: fresh and empty (the service seeds the samples); round-trip; invalid or corrupt → empty, not fresh', async () => {
@@ -66,7 +69,7 @@ describe('RoutineStore (<userData>/routines.json, the VoicePrefsStore pattern)',
     const sub = path.join(dir, 'limits');
     fs.mkdirSync(sub);
     const file = path.join(sub, 'routines.json');
-    const twoClaps = { version: 1, routines: [{ ...SAMPLE_ROUTINES[1]!, id: 'a' }, { ...SAMPLE_ROUTINES[1]!, id: 'b' }] };
+    const twoClaps = { version: 1, routines: [{ ...SAMPLE_ROUTINES[0]!, id: 'a' }, { ...SAMPLE_ROUTINES[0]!, id: 'b' }] };
     expect(RoutinesFile.safeParse(twoClaps).success).toBe(true);
     const text = JSON.stringify(twoClaps);
     fs.writeFileSync(file, text);
@@ -105,11 +108,11 @@ describe('RoutineStore (<userData>/routines.json, the VoicePrefsStore pattern)',
     expect((await s.load()).routines[0]!.name).toBe('d');
   });
 
-  it("the two samples are valid, disabled, and exactly the spec's (§7)", () => {
-    expect(SAMPLE_ROUTINES.map((r) => Routine.safeParse(r).success)).toEqual([true, true]);
-    expect(SAMPLE_ROUTINES.map((r) => r.enabled)).toEqual([false, false]);
-    expect(SAMPLE_ROUTINES[0]).toEqual({ id: 'bom-dia-jarbas', name: 'Bom dia, Jarbas', enabled: false, trigger: { kind: 'phrase', text: 'bom dia Jarbas' }, actions: [{ kind: 'briefing' }] });
-    expect(SAMPLE_ROUTINES[1]).toEqual({ id: 'tres-palmas', name: 'Três palmas', enabled: false, trigger: { kind: 'claps3' }, actions: [{ kind: 'speak', text: 'Pois não.' }, { kind: 'briefing' }] });
+  it("the sample is valid and disabled; bom dia is left to the ready routine", () => {
+    expect(SAMPLE_ROUTINES.map((r) => Routine.safeParse(r).success)).toEqual([true]);
+    expect(SAMPLE_ROUTINES.map((r) => r.enabled)).toEqual([false]);
+    expect(SAMPLE_ROUTINES).toHaveLength(1);
+    expect(SAMPLE_ROUTINES[0]).toEqual({ id: 'tres-palmas', name: 'Três palmas', enabled: false, trigger: { kind: 'claps3' }, actions: [{ kind: 'speak', text: 'Pois não.' }, { kind: 'briefing' }] });
     expect(routineProblems(SAMPLE_ROUTINES)).toEqual([]);
     expect(RoutinesFile.safeParse({ version: 1, routines: SAMPLE_ROUTINES }).success).toBe(true);
   });

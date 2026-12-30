@@ -68,7 +68,7 @@ export function isRoutineSite(url: string): boolean {
 }
 
 /** The fixed sources the app itself reads (headlines and numbers, never through the brain). */
-export const RoutineNewsSource = z.enum(['jornal_bitcoin', 'gasnow', 'endtimes']);
+export const RoutineNewsSource = z.enum(['jornal_bitcoin', 'gasnow', 'endtimes', 'mercado']);
 export type RoutineNewsSource = z.infer<typeof RoutineNewsSource>;
 
 export const RoutineTrigger = z.discriminatedUnion('kind', [
@@ -99,6 +99,8 @@ export const RoutineAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('speak'), text: text(ROUTINE_SPEAK_MAX) }).strict(),
   /** Composed by the app from list_tasks / list_brain_requests / list_sessions / get_autonomy, never by the brain. */
   z.object({ kind: z.literal('briefing') }).strict(),
+  /** What the sessions finished and what waits ('morning'), or the day's wrap-up ('day'): composed by the app from the task and session lists, never by the brain. */
+  z.object({ kind: z.literal('recap'), since: z.enum(['morning', 'day']) }).strict(),
   /** `projectId` is the canonical root of a registered project (`Project.root`: its only id). No `preset` = Claude Code. */
   z.object({ kind: z.literal('open_project'), projectId: z.string().min(1).max(1024), preset: z.enum(ROUTINE_PRESETS).optional() }).strict(),
   /** Brings the task's card to the front in the renderer; sends nothing to any session. */
@@ -125,7 +127,7 @@ export const RoutineAction = z.discriminatedUnion('kind', [
 ]);
 export type RoutineAction = z.infer<typeof RoutineAction>;
 export type RoutineActionKind = RoutineAction['kind'];
-export const ROUTINE_ACTION_KINDS: readonly RoutineActionKind[] = ['speak', 'briefing', 'open_project', 'focus_task', 'lower_autonomy', 'voice', 'new_conversation', 'brain_say', 'run_skill', 'greet', 'music', 'open_sites', 'news'];
+export const ROUTINE_ACTION_KINDS: readonly RoutineActionKind[] = ['speak', 'briefing', 'recap', 'open_project', 'focus_task', 'lower_autonomy', 'voice', 'new_conversation', 'brain_say', 'run_skill', 'greet', 'music', 'open_sites', 'news'];
 
 export const Routine = z
   .object({
@@ -164,6 +166,68 @@ export const JARVIS_ROUTINE: RoutineInput = {
     { kind: 'briefing' },
   ],
 };
+
+/** The three ready-made shows of the "Rotinas" dialog. Offered, never seeded: the user adds them (switched off) with a click. */
+export const READY_ROUTINES: readonly RoutineInput[] = [
+  {
+    id: 'rotina-bom-dia',
+    name: 'Bom dia',
+    enabled: false,
+    trigger: { kind: 'phrase', text: 'bom dia' },
+    actions: [
+      { kind: 'music', track: '6dGnYIeXmHdcikdzNNDMm2', seconds: 15 },
+      { kind: 'greet' },
+      { kind: 'open_sites', urls: ['https://jornalbitcoin.com.br/', 'https://endtimes.live/'] },
+      { kind: 'news', sources: ['jornal_bitcoin', 'endtimes', 'gasnow', 'mercado'], items: 2 },
+      { kind: 'briefing' },
+    ],
+  },
+  {
+    id: 'rotina-boa-tarde',
+    name: 'Boa tarde',
+    enabled: false,
+    trigger: { kind: 'phrase', text: 'boa tarde' },
+    actions: [
+      { kind: 'music', track: '4LhxdvP3lfgH3ciOyO1BX1', seconds: 8 },
+      { kind: 'greet' },
+      { kind: 'news', sources: ['gasnow', 'mercado'], items: 1 },
+      { kind: 'recap', since: 'morning' },
+    ],
+  },
+  {
+    id: 'rotina-boa-noite',
+    name: 'Boa noite',
+    enabled: false,
+    trigger: { kind: 'phrase', text: 'boa noite' },
+    actions: [
+      { kind: 'music', track: '29U7stRjqHU6rMiS8BfaI9', seconds: 20 },
+      { kind: 'greet' },
+      { kind: 'news', sources: ['gasnow', 'mercado'], items: 1 },
+      { kind: 'recap', since: 'day' },
+      { kind: 'news', sources: ['jornal_bitcoin', 'endtimes'], items: 2 },
+    ],
+  },
+];
+/** What each ready routine does, in the card's words (by id). */
+export const READY_ROUTINE_ABOUT: Readonly<Record<string, string>> = {
+  'rotina-bom-dia': 'Música, cumprimento, Jornal Bitcoin e EndTimes (abertos e lidos), Bitcoin, dólar e o resumo do dia.',
+  'rotina-boa-tarde': 'Música curta, cumprimento, o mercado agora, o que está esperando você e o que as sessões terminaram desde cedo.',
+  'rotina-boa-noite': 'Música calma, cumprimento, o fechamento do mercado, o balanço do dia e as manchetes. Não abre site nenhum.',
+};
+
+/** Renderer → main: "Buscar pelo nome" in the music picker. The text goes to Spotify's own tool as one argument, never a shell. */
+export const SPOTIFY_QUERY_MAX = 80;
+export const SPOTIFY_RESULTS_MAX = 6;
+export const SpotifyQuery = z
+  .string()
+  .max(SPOTIFY_QUERY_MAX)
+  .refine((q) => q.trim() !== '' && !q.trim().startsWith('-') && !/\p{Cc}/u.test(q), { message: 'unsafe query' });
+export const SpotifySearchRequest = z.object({ type: z.literal('spotify_search'), id: z.string().min(1).max(64), query: SpotifyQuery }).strict();
+export const SpotifyTrack = z.object({ track: SpotifyTrackId, title: z.string().min(1).max(120), artist: z.string().max(120) }).strict();
+export type SpotifyTrack = z.infer<typeof SpotifyTrack>;
+/** `no_app`: Spotify is not installed here; `closed`: it is not running (the app is never opened by a search). */
+export const SpotifySearchResult = z.object({ status: z.enum(['ok', 'no_app', 'closed', 'failed']), tracks: z.array(SpotifyTrack).max(SPOTIFY_RESULTS_MAX) }).strict();
+export type SpotifySearchResult = z.infer<typeof SpotifySearchResult>;
 
 /** Push main → renderer `routines_state`. `said`: the lines of the last routine that spoke (or would have, with the voice off); memory only. */
 export const RoutinesState = z.object({ routines: z.array(Routine).max(ROUTINES_MAX), running: RoutineId.optional(), said: z.string().max(ROUTINE_SAID_MAX).optional() }).strict();

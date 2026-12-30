@@ -32,7 +32,7 @@ describe('foldPhrase / matchPhrase (spec §3: exact match after folding)', () =>
     expect(matchPhrase('Bom dia, Jarbas!', list)).toBe('a');
     expect(matchPhrase('bom dia jarbas', list)).toBe('a');
     expect(matchPhrase('bom dia jarbas, abre o infra', list)).toBeUndefined();
-    expect(matchPhrase('bom dia', list)).toBeUndefined();
+    expect(matchPhrase('bom dia', list)).toBe('a');
     expect(matchPhrase('boa noite jarbas', list)).toBeUndefined();
     expect(matchPhrase('', list)).toBeUndefined();
     expect(matchPhrase('bom dia jarbas', [])).toBeUndefined();
@@ -152,5 +152,23 @@ describe('interval trigger arithmetic (Lote G)', () => {
     expect(bumpIntervalRuns({ day: '2026-10-14', n: 48 }, noon)).toEqual({ day: '2026-10-15', n: 1 });
     expect(intervalRunsToday({ day: '2026-10-14', n: 48 }, noon)).toBe(0);
     expect(intervalRunsToday({ day: '2026-10-15', n: 7 }, noon)).toBe(7);
+  });
+});
+
+describe("the assistant's name is optional in a phrase", () => {
+  const list = [r('a', 'bom dia Jarbas'), r('b', 'boa tarde')];
+  it('fires with or without the name, at either end, still as a whole utterance', () => {
+    for (const heard of ['bom dia', 'Jarbas, bom dia', 'bom dia, Jarbas!', 'ei Jarbas, bom dia']) expect(matchPhrase(heard, list), heard).toBe('a');
+    for (const heard of ['boa tarde', 'boa tarde jarbas', 'jarbas boa tarde']) expect(matchPhrase(heard, list), heard).toBe('b');
+    for (const heard of ['bom dia pessoal', 'um bom dia', 'bom jarbas dia', 'jarbas']) expect(matchPhrase(heard, list), heard).toBeUndefined();
+  });
+  it('an exact phrase wins over one that only matches without the name', () => {
+    expect(matchPhrase('bom dia', [r('a', 'bom dia jarbas'), r('b', 'bom dia')])).toBe('b');
+  });
+  it('phrases equal without the name are a conflict, and a command with the name stays reserved', () => {
+    expect(routineProblems([r('a', 'bom dia Jarbas'), r('b', 'bom dia')])).toEqual([{ code: 'phrase_duplicate', id: 'b' }]);
+    expect(routineProblems([r('a', 'parar jarbas')])).toEqual([{ code: 'phrase_reserved', id: 'a' }]);
+    // a file written before this rule still loads
+    expect(routineProblems([r('a', 'bom dia Jarbas'), r('b', 'bom dia')], { exactPhrases: true })).toEqual([]);
   });
 });
