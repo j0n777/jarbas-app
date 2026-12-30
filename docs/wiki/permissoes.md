@@ -54,8 +54,8 @@ Qualquer outra coisa ("sim, mas…", "não sei", uma frase mais longa) não vale
 
 O sim pela voz vale como **Permitir uma vez**, nunca como regra. O não sempre vale, até num pedido destrutivo. O que o sim pode liberar:
 
-- **"sim" basta:** comando sem risco, edição de arquivo comum, leitura, página ou busca na internet e ferramenta externa (MCP) cujo nome é de leitura.
-- **Só o clique:** edição (ou comando que cite o arquivo) da configuração de agente ou de automação, como `.claude`, `.mcp.json`, `.codex`, `CLAUDE.md`, `AGENTS.md`, `.git`, `.husky`, `.github` e `.env`; edição sem caminho que dê para ler; comando ilegível; conexão nova.
+- **"sim" basta:** comando sem risco e edição de arquivo comum, os dois dentro do projeto, leitura, página ou busca na internet e ferramenta externa (MCP) cujo nome é de leitura.
+- **Só o clique:** edição ou comando fora da pasta do projeto; edição (ou comando que cite o arquivo) da configuração de agente ou de automação, como `.claude`, `.mcp.json`, `.codex`, `CLAUDE.md`, `AGENTS.md`, `.git`, `.husky`, `.github` e `.env`; edição sem caminho que dê para ler; comando ilegível; conexão nova.
 - **Só o clique, a não ser com a chave abaixo:** pedido destrutivo, ferramenta MCP que não é de leitura e ferramenta que o Jarbas não conhece.
 
 A frase diz o que é pedido ("rodar os testes", "enviar código para o servidor do git", "editar um arquivo fora do projeto", "mudar a configuração do agente"); num comando com mais de uma parte, diz a de maior efeito e avisa "e mais comandos".

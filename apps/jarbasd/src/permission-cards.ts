@@ -196,6 +196,12 @@ function guarded(raw: string, r: VoiceRequest): boolean {
   return isGuardedPath(below(r.projectRoot, abs)) || isGuardedPath(below(realResolve(r.projectRoot), realResolve(abs))) || isUnderAny(abs, r.protectedPaths);
 }
 
+/** Inside the project, by name and after following links. */
+function inProject(raw: string, r: VoiceRequest): boolean {
+  const abs = path.resolve(r.projectRoot, raw);
+  return isInside(r.projectRoot, abs) && isInside(realResolve(r.projectRoot), realResolve(abs));
+}
+
 /** The words and redirect targets of a line, cut where a path can be glued to something else (`--x=.env`, a script text). */
 function commandTokens(inspection: Inspection): string[] {
   return inspection.commands.flatMap((c) =>
@@ -213,11 +219,13 @@ export function voiceGate(r: VoiceRequest, riskSwitch: boolean): VoiceGate {
   if (r.tool === 'Bash') {
     const line = commandOf(r.input);
     if (line === '') return { voice: 'click' };
-    return { voice: commandTokens(inspectCommand(line)).some((t) => t !== '' && guarded(t, r)) ? 'click' : 'yes' };
+    const inspection = inspectCommand(line);
+    // outside the project nobody hears where: a startup folder or a shell profile runs later
+    return { voice: reachesOutside(inspection, r.projectRoot) || commandTokens(inspection).some((t) => t !== '' && guarded(t, r)) ? 'click' : 'yes' };
   }
   if (EDIT_TOOLS.has(r.tool)) {
     const paths = editPaths(r.input);
-    return { voice: paths === undefined || paths.some((p) => guarded(p, r)) ? 'click' : 'yes' };
+    return { voice: paths === undefined || paths.some((p) => guarded(p, r) || !inProject(p, r)) ? 'click' : 'yes' };
   }
   if (READ_ONLY_SESSION_TOOLS.has(r.tool) || WEB_TOOLS.has(r.tool)) return { voice: 'yes' };
   const mcpName = r.tool.startsWith('mcp__') ? r.tool.split('__').slice(2).join('__') : '';
@@ -225,7 +233,7 @@ export function voiceGate(r: VoiceRequest, riskSwitch: boolean): VoiceGate {
   return { voice: phrase, unknown: true };
 }
 
-/** Does any word of the line point outside the project? (only for what is said) */
+/** Does any word of the line point outside the project? */
 function reachesOutside(inspection: Inspection, projectRoot: string): boolean {
   return commandTokens(inspection).some(
     (t) => (/^(~|[A-Za-z]:|[\\/].{2,})/.test(t) || t.split(/[\\/]/).includes('..')) && (t.startsWith('~') || !isInside(projectRoot, path.resolve(projectRoot, t))),
@@ -247,7 +255,7 @@ function asksOf(r: VoiceRequest): string {
     const paths = editPaths(r.input);
     if (paths === undefined) return 'editar arquivos';
     if (paths.some((p) => guarded(p, r))) return 'mudar a configuração do agente';
-    return paths.every((p) => isInside(r.projectRoot, path.resolve(r.projectRoot, p))) ? 'editar um arquivo do projeto' : 'editar um arquivo fora do projeto';
+    return paths.every((p) => inProject(p, r)) ? 'editar um arquivo do projeto' : 'editar um arquivo fora do projeto';
   }
   if (r.tool === 'WebFetch') return 'abrir uma página na internet';
   if (r.tool === 'WebSearch') return 'buscar na internet';

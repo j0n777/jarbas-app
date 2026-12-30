@@ -479,7 +479,7 @@ describe('a permission card answered aloud (voice_card_answer)', () => {
     const calls = [];
     const expected: [string, Record<string, unknown>, string, string][] = [
       ['Bash', { command: 'pnpm test' }, 'rodar os testes', 'yes'],
-      ['Write', { file_path: '/x/segredo.ts', content: 'a' }, 'editar um arquivo fora do projeto', 'yes'],
+      ['Write', { file_path: '/x/segredo.ts', content: 'a' }, 'editar um arquivo fora do projeto', 'click'],
       ['Bash', { command: 'rm -rf zzpasta' }, 'apagar arquivos ou pastas, sem lixeira', 'click'],
       ['Bash', { command: 'curl -X DELETE https://api.exemplo.com/zz' }, 'mandar um pedido que altera ou apaga dados num servidor', 'click'],
     ];
@@ -491,9 +491,9 @@ describe('a permission card answered aloud (voice_card_answer)', () => {
     for (const c of calls) c.abort();
   });
 
-  it('a yes releases a careful card (a file edit) once, audited by voice with no words; no rule is learned', async () => {
-    const { d, s, ctl, token, project } = await boot();
-    const call = hook(d.port, s.id, token, 'Write', { file_path: path.join(project, '..', 'zz.ts'), content: 'a' }, 'tu1');
+  it('a yes releases a careful card (a web page) once, audited by voice with no words; no rule is learned', async () => {
+    const { d, s, ctl, token } = await boot();
+    const call = hook(d.port, s.id, token, 'WebFetch', { url: 'https://example.com/zz.ts' }, 'tu1');
     const card = await cardOf(ctl!);
     expect(card.careful).toBe(true);
     expect(await say(ctl!, card.number, true)).toBe('Autorizado.');
@@ -581,8 +581,8 @@ describe('what the card says and what voice_card_answer then allows', () => {
       ['Bash', { command: 'git push origin zzramo' }, 'enviar código para o servidor do git', 'yes', undefined],
       ['Bash', { command: 'git commit -m zz && pnpm test' }, 'fazer um commit e mais comandos', 'yes', undefined],
       ['Bash', { command: 'git commit -m zz && npm publish' }, 'publicar um pacote', 'click', undefined],
-      ['Bash', { command: 'node ../zz.js' }, 'rodar um programa, fora da pasta do projeto', 'yes', undefined],
-      ['Write', { file_path: path.join(project, '..', 'zz.ts') }, 'editar um arquivo fora do projeto', 'yes', undefined],
+      ['Bash', { command: 'node ../zz.js' }, 'rodar um programa, fora da pasta do projeto', 'click', undefined],
+      ['Write', { file_path: path.join(project, '..', 'zz.ts') }, 'editar um arquivo fora do projeto', 'click', undefined],
       ['Edit', { file_path: path.join(project, '.mcp.json') }, 'mudar a configuração do agente', 'click', undefined],
       ['mcp__db__update_row', {}, 'usar uma ferramenta externa', 'click', true],
       ['ZzTool', {}, 'usar uma ferramenta', 'click', true],
