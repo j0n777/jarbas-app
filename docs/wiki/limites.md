@@ -41,7 +41,7 @@ O que o Jarbas não faz hoje:
 
 - **Plataformas**: o app foi feito e testado no Windows. O macOS não foi validado e lá o motor de transcrição aparece como indisponível. Não há instalador nem pacote ainda.
 - **Cérebro**: só o Claude Code (com a sua assinatura). Outros cérebros (OpenRouter, opencode) estão nas ideias futuras.
-- **Aprovação por missão**: só para comandos de terminal de Claude Code e Codex; não vê o que você digita direto no terminal; não aprova nada destrutivo, de rede ou fora do projeto; usa créditos do Hermes ou a cota do Claude. Não é garantia de que o comando é seguro (página permissoes).
+- **Aprovação por missão**: só para comandos de terminal de Claude Code, Codex e Gemini (Antigravity); não vê o que você digita direto no terminal; não aprova nada destrutivo, de rede ou fora do projeto; usa créditos do Hermes ou a cota do Claude. Não é garantia de que o comando é seguro (página permissoes).
 - **Idiomas**: a voz e a transcrição são em português do Brasil; inglês e espanhol estão só nas ideias futuras.
 - **Casa**: não há integração própria com dispositivos de casa. Para controlar algo, conecte o servidor MCP do fabricante em Conexões (o Jarbas pode propor a conexão e você aprova no cartão).
 - **Skills do Jarbas** (procedimentos aprendidos) e busca semântica por embeddings: ideias futuras.
