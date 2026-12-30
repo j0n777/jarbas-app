@@ -42,9 +42,9 @@ describe('tray: island mode', () => {
     expect(a.collapse).toHaveBeenCalledTimes(1);
     expect(labels(trayMenuTemplate({ mode: 'canvas', voiceOn: true, muted: false, collapsed: true }, a))).not.toContain('Recolher para a ilha');
   });
-  it('the shortcut is Ctrl+Shift+I', async () => {
+  it('the shortcut is Ctrl+Alt+J', async () => {
     const { ISLAND_SHORTCUT } = await import('../../src/main/tray');
-    expect(ISLAND_SHORTCUT).toBe('CommandOrControl+Shift+I');
+    expect(ISLAND_SHORTCUT).toBe('CommandOrControl+Alt+J');
   });
 });
 

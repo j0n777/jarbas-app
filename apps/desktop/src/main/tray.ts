@@ -12,7 +12,7 @@ export const MENU_SHORTCUT = 'CommandOrControl+Shift+M';
 export const HUD_SHORTCUT = 'CommandOrControl+Shift+H';
 
 /** Island mode: every window put away, or back (the same key brings them). */
-export const ISLAND_SHORTCUT = 'CommandOrControl+Shift+I';
+export const ISLAND_SHORTCUT = 'CommandOrControl+Alt+J';
 
 export interface TrayItem {
   label?: string;

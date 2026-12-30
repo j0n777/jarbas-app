@@ -210,7 +210,7 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
           <span aria-hidden="true">＋ </span>Nova sessão
         </button>
         {onCollapse && (
-          <button type="button" className="jk-action" aria-label="Recolher para a ilha" title="Recolher para a ilha (Ctrl+Shift+I)" onClick={onCollapse}>
+          <button type="button" className="jk-action" aria-label="Recolher para a ilha" title="Recolher para a ilha (Ctrl+Alt+J)" onClick={onCollapse}>
             <Icon name="island" />
           </button>
         )}

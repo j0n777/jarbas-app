@@ -134,7 +134,7 @@ try {
     pid = undefined;
   }
   log('connected');
-  check('Ctrl+Shift+I is registered as a global shortcut', await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('CommandOrControl+Shift+I')));
+  check('Ctrl+Alt+J is registered as a global shortcut', await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('CommandOrControl+Alt+J')));
 
   await app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });

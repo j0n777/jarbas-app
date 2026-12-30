@@ -114,7 +114,7 @@ export function menuGroups(
 export const quitItem = (onSelect: () => void): MenuItem => ({ key: 'quit', icon: 'quit', label: 'Sair do Jarbas', title: 'Encerra o Jarbas por completo (voz e sessões param)', onSelect });
 
 /** "Recolher para a ilha": every window put away, a small pill left at the top of the screen. */
-export const collapseItem = (onSelect: () => void): MenuItem => ({ key: 'island', icon: 'island', label: 'Recolher para a ilha', title: 'Guarda as telas e deixa só a ilha (Ctrl+Shift+I)', onSelect });
+export const collapseItem = (onSelect: () => void): MenuItem => ({ key: 'island', icon: 'island', label: 'Recolher para a ilha', title: 'Guarda as telas e deixa só a ilha (Ctrl+Alt+J)', onSelect });
 
 /** "Mapa ao vivo": End Times Monitor (endtimes.live) in the Navegador pane. */
 export const mapItem = (onSelect: () => void): MenuItem => ({ key: 'map', icon: 'map', label: 'Mapa ao vivo', title: 'Conflitos, desastres e notícias do mundo no mapa do endtimes.live', onSelect });
