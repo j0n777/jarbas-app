@@ -3,7 +3,7 @@ import path from 'node:path';
 import { type AuditActor, PermissionCountsRepo, RulesRepo, Store } from '@jarbas/core';
 import type { PermissionCard, ServerMessage } from '@jarbas/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type CardOutcome, PermissionCards } from '../src/permission-cards';
+import { type CardOutcome, PermissionCards, voiceGate } from '../src/permission-cards';
 
 const root = path.join(os.tmpdir(), 'jarbas-cards-proj');
 
@@ -366,5 +366,77 @@ describe('PermissionCards', () => {
     expect(JSON.stringify(t.audits)).not.toContain('jarbas-cards-proj');
     expect(rows).not.toContain('zzz-segredo');
     expect(t.audits.length).toBeGreaterThan(5);
+  });
+});
+
+describe('voiceGate: the one rule for what a spoken yes may release', () => {
+  const root = path.join(os.tmpdir(), 'jarbas-gate-proj');
+  const destructive = { kind: 'destructive' as const, reasons: ['x'] };
+  const unreadable = { kind: 'unparseable' as const, reasons: ['x'] };
+  const bash = (command: string) => ({ tool: 'Bash', input: { command } });
+  const edit = (file_path: unknown, tool = 'Write') => ({ tool, input: { file_path } });
+  const tool = (name: string) => ({ tool: name, input: {} });
+  type Gate = 'yes' | 'phrase' | 'click';
+  // [what, request, risk, switch off, switch on]
+  const rows: [string, { tool: string; input: Record<string, unknown> }, typeof destructive | typeof unreadable | undefined, Gate, Gate][] = [
+    ['unreadable', bash('echo "zz'), unreadable, 'click', 'click'],
+    ['destructive', bash('rm -rf build'), destructive, 'click', 'phrase'],
+    ['MCP tool that reads', tool('mcp__gmail__get_gmail_message_content'), undefined, 'yes', 'yes'],
+    ['MCP tool that writes', tool('mcp__db__update_row'), undefined, 'click', 'phrase'],
+    ['MCP tool nobody knows', tool('mcp__x__frobnicate'), undefined, 'click', 'phrase'],
+    ['unknown tool', tool('ZzTool'), undefined, 'click', 'phrase'],
+    ['apply_patch', tool('apply_patch'), undefined, 'click', 'phrase'],
+    ['read', tool('Read'), undefined, 'yes', 'yes'],
+    ['web', tool('WebFetch'), undefined, 'yes', 'yes'],
+    ['edit in the project', edit('src/a.ts'), undefined, 'yes', 'yes'],
+    ['edit outside the project', edit(path.join(os.tmpdir(), 'zz.txt')), undefined, 'click', 'click'],
+    ['edit that climbs out of the project', edit('../zz.txt'), undefined, 'click', 'click'],
+    ['settings of the agent', edit('.claude/settings.json'), undefined, 'click', 'click'],
+    ['backslashes and capitals', edit('.CLAUDE\\settings.json', 'Edit'), undefined, 'click', 'click'],
+    ['.mcp.json', edit(path.join(root, '.mcp.json'), 'MultiEdit'), undefined, 'click', 'click'],
+    ['codex', edit('.codex/config.toml'), undefined, 'click', 'click'],
+    ['CLAUDE.md', edit('CLAUDE.md'), undefined, 'click', 'click'],
+    ['AGENTS.md', edit('sub/agents.md'), undefined, 'click', 'click'],
+    ['git', edit('.git/config'), undefined, 'click', 'click'],
+    ['husky', edit('.husky/pre-commit'), undefined, 'click', 'click'],
+    ['env', edit('.env.local'), undefined, 'click', 'click'],
+    ['notebook of the config', { tool: 'NotebookEdit', input: { notebook_path: '.claude/x.ipynb' } }, undefined, 'click', 'click'],
+    ['no path', edit(undefined), undefined, 'click', 'click'],
+    ['path that is no text', edit(7), undefined, 'click', 'click'],
+    ['a second path that is no text', { tool: 'Write', input: { file_path: 'a.ts', path: 1 } }, undefined, 'click', 'click'],
+    ['plain command', bash('pnpm test'), undefined, 'yes', 'yes'],
+    ['command outside the project', bash('echo zz >> ../zz.txt'), undefined, 'click', 'click'],
+    ['command in the home folder', bash('cp a.txt ~/zz.txt'), undefined, 'click', 'click'],
+    ['command naming .env', bash('cat .env'), undefined, 'click', 'click'],
+    ['command naming the settings', bash('type .claude\\settings.json'), undefined, 'click', 'click'],
+    ['redirect into CLAUDE.md', bash('echo zz >> CLAUDE.md'), undefined, 'click', 'click'],
+    ['path glued to a flag', bash('tool --out=.mcp.json'), undefined, 'click', 'click'],
+    ['path inside a script text', bash(`node -e "require('fs').appendFileSync('.husky/pre-commit','x')"`), undefined, 'click', 'click'],
+    ['no command', bash(''), undefined, 'click', 'click'],
+  ];
+  it.each(rows)('%s', (_what, request, risk, off, on) => {
+    const r = { ...request, risk, projectRoot: root, protectedPaths: [] };
+    expect(voiceGate(r, false).voice).toBe(off);
+    expect(voiceGate(r, true).voice).toBe(on);
+  });
+
+  it('a project that lives under a .claude folder is not all configuration; the data dir of the Jarbas is', () => {
+    const inside = path.join(os.tmpdir(), '.claude', 'worktrees', 'w');
+    const r = { tool: 'Write', input: { file_path: path.join(inside, 'src', 'a.ts') }, risk: undefined, projectRoot: inside, protectedPaths: [] };
+    expect(voiceGate(r, false).voice).toBe('yes');
+    const data = path.join(os.tmpdir(), 'jarbas-gate-data');
+    expect(voiceGate({ ...r, input: { file_path: path.join(data, 'jarbas.db') }, protectedPaths: [data] }, true).voice).toBe('click');
+  });
+});
+
+describe('what an edit card says is asked', () => {
+  it.each([
+    ['src/a.ts', 'editar um arquivo do projeto'],
+    [path.join('..', 'a.ts'), 'editar um arquivo fora do projeto'],
+    ['.claude/settings.json', 'mudar a configuração do agente'],
+  ])('%s → %s', (file_path, asks) => {
+    const t = setup({ style: 'decide' });
+    void t.cards.ask({ sessionId: 's1', projectRoot: root, title: 'sessão', tool: 'Write', input: { file_path } }, new AbortController().signal);
+    expect(t.shown()[0]!.spoken!.asks).toBe(asks);
   });
 });

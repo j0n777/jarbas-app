@@ -1,9 +1,9 @@
 import { SAMPLE_RATE, concatInt16 } from './audio';
-import { type LocalCommand, localCommand, spokenConfirm, spokenBare, spokenConfirmText, spokenPermit } from './commands';
+import { type CardAnswer, type LocalCommand, localCommand, spokenCardAnswer, spokenConfirm, spokenBare, spokenConfirmText, spokenPermit } from './commands';
 import { PHRASE_END_SILENCE_MS, PHRASE_MAX_MS, PHRASE_NO_VOICE_MS, type PhraseEvent, PhraseSegmenter } from './segmenter';
 import { foldLookalike, foldText, safeCut, sanitizeSpoken } from './text';
 import { stripLeadingWakeToken } from './wake-match';
-import { NOT_UNDERSTOOD, type RequestAction, expiredPhrase, requestPhrase, splitSentences } from './tts';
+import { NOT_UNDERSTOOD, type RequestAction, type VoiceCard, cardPhrase, expiredPhrase, requestPhrase, splitSentences } from './tts';
 import { PARTIAL_MAX, WAKE_GREETINGS, WAKE_SPELLINGS, cleanTranscript, confirmBody, judgeTranscript, stripWakeWord } from './whisper-output';
 
 /** Lote B: the longest one-breath command (wake word + request): 12 words and 6 s of audio (lead and trail included). */
@@ -67,6 +67,18 @@ export const FRAME_STALL_MS = 3_000;
 export const DEFERRED_SPEECH_MAX = 10;
 /** Spoken when a confirm-like utterance is not the exact `confirmo|recuso <1–20>` form (it is never sent). */
 export const CONFIRM_REFUSED_NOTICE = 'para confirmar diga confirmo e o número; pedidos destrutivos só pelo clique no botão do cartão';
+
+/** A spoken answer to a card; the daemon decides what each form may release. */
+export interface SpokenCardAnswer {
+  number: number;
+  yes: boolean;
+  /** `bound`: a bare word right after that card's line. `only`: a bare word after a wake. `numbered` / `phrase`: with the number. */
+  form: 'bound' | 'only' | 'numbered' | 'phrase';
+}
+
+/** Said when a bare word could mean more than one card, or one the user did not hear. */
+export const CARD_NEEDS_NUMBER = 'diga autorizo ou recuso, o pedido e o número';
+export const cardNotUnderstood = (n: number): string => `não entendi; o pedido ${n} continua no cartão`;
 
 export type VoicePhaseName = 'off' | 'sleeping' | 'listening' | 'thinking' | 'speaking' | 'error';
 export type MicMode = 'off' | 'watching' | 'listening';
@@ -145,6 +157,8 @@ export interface ControllerPorts {
    * player, nothing speakable): the line counts as not spoken (no follow-up window, not remembered for "repete").
    */
   speak(text: string, source: SpeechSource): MaybeAsync<void | boolean>;
+  /** A spoken answer to a permission card. Never a transcript: a number, yes or no, and the form. */
+  answerCard?(answer: SpokenCardAnswer, signal: AbortSignal): MaybeAsync<{ notice?: string } | undefined | void>;
   /** Clears the speech queue and the playback now. */
   stopSpeaking(): MaybeAsync<void>;
   /** The USER asked for silence (the stop button, "parar", the open palm), not a barge-in: a running routine stops too. */
@@ -216,7 +230,7 @@ interface Turn {
 }
 
 /** What a spoken line is: the answer to a voice turn, a brain request phrase, or anything else (notices, announcements). */
-type SpeechKind = 'answer' | 'request' | 'other';
+type SpeechKind = 'answer' | 'request' | 'card' | 'other';
 
 /** `ms`: from the call to its outcome (clock time). */
 type Outcome<T> = ({ ok: true; value: T } | { ok: false; reason: 'error' | 'timeout' | 'cancelled' }) & { ms: number };
@@ -308,6 +322,21 @@ export class VoiceController {
   #announced: number | undefined;
   /** `#announced` as it was when the current turn opened: a request announced while the user is already answering is not what they answer. */
   #turnAnnounced: number | undefined;
+  /** The open permission cards, oldest first. */
+  readonly #cards = new Map<string, VoiceCard>();
+  /** Cards whose line was said (each is said once), and of those the ones whose line played to the end. */
+  readonly #cardsSaid = new Set<string>();
+  readonly #cardsHeard = new Set<string>();
+  /** The card announced now: the next one waits for it to end. */
+  #cardCurrent: string | undefined;
+  /** The card whose line is the last thing handed to `speak` and has not finished playing. */
+  #cardSounding: string | undefined;
+  /** The card a bare word means: the one Jarbas's LAST spoken line was about, heard to the end. */
+  #cardAnnounced: { id: string; number: number } | undefined;
+  /** `#cardAnnounced` as it was when the current turn opened. */
+  #turnCard: { id: string; number: number } | undefined;
+  /** A wake is cutting the speech: no card line may slip in before its turn opens. */
+  #holdCards = false;
   /** The last reply and who wrote it ("repete" speaks it again with the same source). */
   #lastReply: { text: string; source: SpeechSource } | undefined;
   #heard: string | undefined;
@@ -393,15 +422,18 @@ export class VoiceController {
     if (!this.#enabled || this.#muted || this.#turn || this.#transcribing) return false;
     const echo = this.#speaking || this.#clock.now() < this.#echoUntil;
     if (echo && !(e.peakDb >= e.outputDb + ECHO_MARGIN_DB)) return false;
+    this.#holdCards = true;
     if (this.#speaking) {
       // barge-in: stop now; the follow-up of the interrupted answer is replaced by this turn
       this.#followUp = false;
+      this.#cardSounding = undefined;
       this.#fire('port_failed', () => this.#ports.stopSpeaking());
     }
     this.#error = undefined;
     this.#fire('port_failed', () => this.#ports.audit('voice_wake', { by: e.by }));
     this.#fire('port_failed', () => this.#ports.playSound('online'));
     this.#fire('port_failed', () => this.#ports.focusWindow());
+    this.#holdCards = false;
     this.#openTurn(false, e.by === 'word');
     return this.#turn !== undefined;
   }
@@ -425,8 +457,10 @@ export class VoiceController {
     // lote B: a one-breath command is short. Longer speech after the wake word (a video line, other people talking) needs a
     // pause — a normal turn, where the listening window and the pre-roll decide — so it can never become a command by itself.
     if (d.audioMs > ONE_BREATH_MAX_MS || (text.match(/[\p{L}\p{N}]+/gu) ?? []).length > ONE_BREATH_MAX_WORDS) return false;
+    this.#holdCards = true;
     if (this.#speaking) {
       this.#followUp = false;
+      this.#cardSounding = undefined;
       this.#fire('port_failed', () => this.#ports.stopSpeaking());
     }
     this.#error = undefined;
@@ -436,6 +470,8 @@ export class VoiceController {
     this.#submit(++this.#seq, judged.text, text, true, false, () =>
       this.#auditTurn({ chars: text.length, ms: d.whisperMs, endReason: 'silence', voiceMs: d.audioMs, audioMs: d.audioMs, outcome: 'ok', whisperMs: d.whisperMs, partials: 0, oneBreath: true }),
     );
+    this.#holdCards = false;
+    this.#emit();
     return true;
   }
 
@@ -482,6 +518,14 @@ export class VoiceController {
       this.#waitSounding = false;
       this.#speechPending = false;
       this.#echoUntil = this.#clock.now() + ECHO_TAIL_MS;
+      const card = this.#cardSounding === undefined ? undefined : this.#cards.get(this.#cardSounding);
+      this.#cardSounding = undefined;
+      if (card) {
+        // its line played to the end: the window opens and a bare word means this card
+        this.#cardsHeard.add(card.id);
+        this.#cardAnnounced = { id: card.id, number: card.number };
+        this.#followUp = true;
+      }
       if (this.#followUp) {
         this.#followUp = false;
         // never over a final pass in flight: that phrase's own outcome decides what comes next
@@ -562,6 +606,7 @@ export class VoiceController {
   /** The stop button (or "parar"): speech stops and the follow-up window is cancelled. */
   stopSpeaking(): void {
     this.#followUp = false;
+    this.#cardSounding = undefined;
     // "parar" also means: no reminder about the wait
     this.#dropWaitSpeech();
     // what was said so far of a pending answer opens no window when the brain finishes
@@ -694,6 +739,96 @@ export class VoiceController {
     if (this.#enabled) this.#say(expiredPhrase(number), 'system');
   }
 
+  // ── permission cards ─────────────────────────────────────────────────────
+
+  /**
+   * The engine could not say all of what it was handed (it failed, died, timed out or was cut): a card line that was
+   * sounding does not count as heard.
+   */
+  speechFailed(): void {
+    this.#cardSounding = undefined;
+  }
+
+  /** A session's request the daemon could not decide: announced when nothing else is going on, one card at a time. */
+  cardOpened(card: VoiceCard): void {
+    this.#cards.set(card.id, card);
+    this.#emit();
+  }
+
+  /** The card ended, however it did. A line not said yet is dropped; one still sounding is cut. */
+  cardClosed(id: string): void {
+    if (!this.#cards.delete(id)) return;
+    this.#cardsSaid.delete(id);
+    this.#cardsHeard.delete(id);
+    if (this.#cardCurrent === id) this.#cardCurrent = undefined;
+    if (this.#cardAnnounced?.id === id) this.#cardAnnounced = undefined;
+    if (this.#cardSounding === id) {
+      this.#cardSounding = undefined;
+      this.#speechPending = false;
+      this.#cancelPendingTimer();
+      this.#fire('port_failed', () => this.#ports.stopSpeaking());
+    }
+    this.#emit();
+  }
+
+  /** The daemon is gone: no card can be answered any more. */
+  cardsCleared(): void {
+    for (const id of [...this.#cards.keys()]) this.cardClosed(id);
+  }
+
+  #announceCard(): void {
+    if (!this.#enabled || this.#muted || this.#holdCards || this.#cards.size === 0 || this.#cardCurrent !== undefined) return;
+    if (this.#turn || this.#transcribing || this.#sending !== undefined || this.#speaking || this.#speechPending || this.#followUp) return;
+    const card = [...this.#cards.values()].find((c) => !this.#cardsSaid.has(c.id));
+    if (!card) return;
+    this.#cardsSaid.add(card.id);
+    this.#cardCurrent = card.id;
+    this.#cardSounding = card.id;
+    if (!this.#say(cardPhrase(card), 'system', 'card')) this.#cardSounding = undefined;
+  }
+
+  /**
+   * A transcript as an answer to a card. True: it was taken (sent to the daemon as a card answer, or answered here) and
+   * goes nowhere else.
+   */
+  #cardAnswer(id: number, answer: CardAnswer | undefined, raw: string, followUp: boolean): boolean {
+    if (!this.#ports.answerCard) return false;
+    const bound = followUp ? this.#turnCard : undefined;
+    if (answer?.n !== undefined) {
+      const n = answer.n;
+      // a number that is no card's stays with the older forms ("confirmo N" for a request of the brain)
+      const known = [...this.#cards.values()].some((c) => c.number === n);
+      if (!known && (this.#cards.size === 0 || spokenConfirm(raw) !== undefined)) return false;
+      this.#sendCard(id, { number: n, yes: answer.yes, form: answer.form === 'phrase' ? 'phrase' : 'numbered' });
+      return true;
+    }
+    if (bound) {
+      if (answer) {
+        this.#cardAnnounced = undefined;
+        this.#turnCard = undefined;
+        this.#sendCard(id, { number: bound.number, yes: answer.yes, form: 'bound' });
+        return true;
+      }
+      if (looksLikeConfirm(raw)) return false;
+      if (this.#reply(cardNotUnderstood(bound.number), 'system')) this.#followUp = false;
+      this.#emit();
+      return true;
+    }
+    // after a wake, with no window: only the one open card, and only if the user heard it
+    if (!answer || followUp || this.#cards.size === 0) return false;
+    const [only] = this.#cards.values();
+    if (this.#cards.size === 1 && only && this.#cardsHeard.has(only.id)) this.#sendCard(id, { number: only.number, yes: answer.yes, form: 'only' });
+    else {
+      this.#reply(CARD_NEEDS_NUMBER, 'system');
+      this.#emit();
+    }
+    return true;
+  }
+
+  #sendCard(id: number, answer: SpokenCardAnswer): void {
+    this.#deliver(id, (signal) => this.#ports.answerCard!(answer, signal), false);
+  }
+
   /** An engine problem reported by the service (whisper/piper/audio); undefined clears it. */
   engineError(detail: string | undefined): void {
     this.#engineDetail = detail;
@@ -725,6 +860,7 @@ export class VoiceController {
     };
     this.#turn = t;
     this.#turnAnnounced = this.#announced;
+    this.#turnCard = this.#cardAnnounced;
     this.#followUp = false;
     // a new turn replaces the window of what was said before it
     this.#answerSpoken = false;
@@ -902,6 +1038,8 @@ export class VoiceController {
     }
     const cmd = localCommand(text);
     if (cmd) return this.#local(cmd);
+    const spoken = byWord ? confirmBody(raw) : raw;
+    if (this.#cardAnswer(id, spokenCardAnswer(spoken), spoken, followUp)) return;
     // orchestrator ruling (r1): on the confirmation path, at most ONE leading wake word (optionally after "ei") — a word
     // wake's own, so a clap's turn gets none — before the exact form; looksLikeConfirm sees the unstripped transcript
     const confirm = spokenConfirm(byWord ? confirmBody(raw) : raw);
@@ -927,6 +1065,11 @@ export class VoiceController {
   }
 
   #send(id: number, text: string, followUp: boolean): void {
+    this.#deliver(id, (signal) => this.#ports.send(text, signal, { followUp }), true);
+  }
+
+  /** `window`: a notice answered by the daemon itself opens the follow-up window (not after a card answer: the next card speaks). */
+  #deliver(id: number, call: (signal: AbortSignal) => MaybeAsync<{ notice?: string; handled?: true } | undefined | void>, window: boolean): void {
     this.#sending = id;
     this.#dropNextAnswer = false;
     // optimistic: the brain may answer before brain_say resolves
@@ -934,7 +1077,7 @@ export class VoiceController {
     this.#answerSpoken = false;
     this.#brainRan = this.#brainBusy;
     this.#emit();
-    void this.#run((signal) => this.#ports.send(text, signal, { followUp })).promise.then((o) => {
+    void this.#run(call).promise.then((o) => {
       if (this.#sending !== id) {
         // superseded (a newer turn is being sent): a real failure is still shown
         if (!o.ok && o.reason !== 'cancelled' && this.#enabled) {
@@ -961,7 +1104,7 @@ export class VoiceController {
           // answered by the daemon itself (a spoken confirmation): no brain turn follows
           this.#awaitingAnswer = false;
           this.#answerSpoken = false;
-          if (this.#reply(notice, 'system')) this.#followUp = true;
+          if (this.#reply(notice, 'system') && window) this.#followUp = true;
         } else if (this.#awaitingAnswer && this.#brainRan && !this.#brainBusy) {
           // the brain already ran this turn and is idle: nothing else will end it
           this.#finishAnswer();
@@ -1038,6 +1181,8 @@ export class VoiceController {
   #say(text: string, source: SpeechSource, kind: SpeechKind = 'other'): boolean {
     // whatever is spoken last decides what a bare yes means: only a request phrase (set by request()) keeps it
     if (kind !== 'request') this.#announced = undefined;
+    this.#cardAnnounced = undefined;
+    if (kind !== 'card') this.#cardSounding = undefined;
     if (typeof text !== 'string' || splitSentences(text).length === 0) return false;
     if (this.#turn) {
       if (this.#deferred.length >= DEFERRED_SPEECH_MAX) {
@@ -1079,6 +1224,8 @@ export class VoiceController {
       if (this.#speaking || !this.#speechPending) return;
       this.#speechPending = false;
       this.#followUp = false;
+      // a card line that never sounded was not heard
+      this.#cardSounding = undefined;
       this.#emit();
     }, SPEECH_START_MS);
   }
@@ -1108,6 +1255,9 @@ export class VoiceController {
 
   /** Disable/mute: everything stops, buffers cleared, late results ignored, ports aborted. */
   #stopAll(disable: boolean): void {
+    this.#holdCards = true;
+    this.#cardSounding = undefined;
+    this.#cardAnnounced = undefined;
     // mute = silence: the pending answer of a voice turn is never spoken
     if (this.#awaitingAnswer || this.#sending !== undefined) this.#dropNextAnswer = true;
     // disable drops every held line; mute drops the voice turn's answer and keeps announcements
@@ -1135,6 +1285,7 @@ export class VoiceController {
     if (this.#turn) this.#endTurn(this.#turn);
     this.#deferred.length = 0;
     this.#seg.reset();
+    this.#holdCards = false;
   }
 
   /** Fire-and-forget port call: a throw or a rejection becomes the error phase with `code`. */
@@ -1155,6 +1306,7 @@ export class VoiceController {
       this.#followUp = false;
       this.#answerSpoken = false;
       this.#speechPending = false;
+      this.#cardSounding = undefined;
     }
     this.#error = { code, detail: code === 'speak_failed' ? 'a fala falhou' : code === 'brain_stop_failed' ? 'não parou o cérebro' : 'falha interna da voz' };
     this.#emit();
@@ -1196,6 +1348,8 @@ export class VoiceController {
   }
 
   #emit(): void {
+    // every state change is a chance for a waiting card to be announced
+    this.#announceCard();
     const s = this.snapshot;
     const key = JSON.stringify(s);
     if (key === this.#last) return;

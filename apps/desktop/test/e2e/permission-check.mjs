@@ -9,6 +9,11 @@
 // real ~/.claude): JARBAS_TEST_AGENTS=fake runs the claude preset on fake-agent.mjs, which turns a typed line
 // `hook Bash <command>` into a PreToolUse call of the session's own hook script and records the daemon's answer in
 // `<dataDir>/fake-agent.log.hooks`. Needs a display; not part of `pnpm test`.
+//
+// Then the same cards answered aloud with the fake voice (JARBAS_TEST_VOICE=fake: the words come from
+// `<dataDir>/voice/run/fake-transcript.txt`, synthetic claps and the fixture phrase are injected, nothing is recorded or
+// played from a real person): the card is announced, "sim" in the window allows it, a destructive one waits with the
+// switch off, "não" refuses it, and with the switch turned on by a click only the full phrase allows it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,6 +77,39 @@ function dbRows(sql) {
     db.close();
   }
 }
+
+// ---- synthetic audio (16 kHz floats), as voice-check.mjs: two claps and the fixture phrase; the fake whisper decides the words ----
+const SR = 16_000;
+function noise(samples, amp, seed, decay) {
+  let s = seed >>> 0;
+  return Float32Array.from({ length: samples }, (_, i) => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x6d2b79f5) >>> 0;
+    return ((s / 4294967296) * 2 - 1) * amp * (decay ? Math.exp(-i / decay) : 1);
+  });
+}
+const silence = (ms) => noise(Math.round((ms * SR) / 1000), 0.003, 7);
+const clap = (seed) => noise(Math.round(0.04 * SR), 0.8, seed, 0.006 * SR);
+const concat = (...parts) => {
+  const out = new Float32Array(parts.reduce((k, p) => k + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+};
+function readWav(file) {
+  const b = fs.readFileSync(file);
+  for (let o = 12; o + 8 <= b.length; ) {
+    const size = b.readUInt32LE(o + 4);
+    if (b.toString('latin1', o, o + 4) === 'data') return Float32Array.from({ length: size / 2 }, (_, i) => b.readInt16LE(o + 8 + i * 2) / 32768);
+    o += 8 + size + (size % 2);
+  }
+  throw new Error('no data chunk');
+}
+const phrase = readWav(path.join(appDir, 'test', 'fixtures', 'voice', 'phrase-sample.wav'));
+const phraseAudio = () => concat(silence(300), phrase, silence(1500));
+const turnAudio = () => concat(silence(700), clap(3), silence(260), clap(4), silence(1200), phrase, silence(1500));
 
 let app;
 let pid;
@@ -235,6 +273,99 @@ try {
   const actions = new Set(audit.map((r) => r.action));
   check('…and records the rule learned, the answers and the removal as codes', ['rule_learned', 'permission_answered', 'rule_removed', 'permission_ask'].every((a) => actions.has(a)), [...actions].filter((a) => /rule|permission/.test(a)).join(','));
   check('permission_counts holds no command', !JSON.stringify(dbRows('SELECT * FROM permission_counts')).includes('pnpm'));
+
+  // ---- 8. by voice (fake engines, synthetic audio) ----
+  const voiceState = () => app.evaluate(() => globalThis.__jarbasVoiceTest?.state());
+  const phase = async () => (await voiceState())?.phase;
+  const inject = (samples) => app.evaluate((_e, s) => globalThis.__jarbasVoiceTest.inject(s), Array.from(samples));
+  const markers = path.join(dataDir, 'voice', 'run');
+  const hears = (text) => {
+    fs.mkdirSync(markers, { recursive: true });
+    fs.writeFileSync(path.join(markers, 'fake-transcript.txt'), text);
+  };
+  const spoken = () => {
+    try {
+      return fs.readFileSync(path.join(markers, 'fake-piper-lines.txt'), 'utf8').split('\n').filter(Boolean).length;
+    } catch {
+      return 0;
+    }
+  };
+  const dlgOf = () => page.locator('[role="dialog"][aria-modal="true"]');
+
+  await moveAway();
+  await island.hover();
+  await page.getByRole('button', { name: 'Abrir voz' }).click();
+  await waitFor(async () => (await dlgOf().locator('h2').innerText().catch(() => '')) === 'Voz', 'voice dialog');
+  await dlgOf().getByRole('checkbox', { name: 'Voz ligada' }).click();
+  await waitFor(async () => (await voiceState())?.enabled === true && (await phase()) === 'sleeping', 'voice on', 30_000);
+  await page.keyboard.press('Escape');
+  await waitFor(async () => (await dlgOf().count()) === 0, 'voice dialog closed');
+  await sleep(1500);
+
+  /** Asks, waits for the card, then for the line to be spoken and the window it opens. */
+  const announced = async (tool, text) => {
+    await waitFor(async () => (await phase()) === 'sleeping' && (await cards.count()) === 0, 'idle', 40_000);
+    const lines = spoken();
+    hears('');
+    await ask(tool, text);
+    await waitFor(async () => (await cards.count()) === 1, 'the card', 20_000);
+    const number = Number(/#(\d+)/.exec(await cards.first().innerText())?.[1]);
+    const open = await reached(async () => spoken() > lines && (await phase()) === 'listening', 'announced, listening', 30_000);
+    check(`the card #${number} was announced aloud and the listening window opened`, !!open, `lines=${spoken() - lines} phase=${await phase()}`);
+    return number;
+  };
+  /** A phrase into the open window (no wake). */
+  const reply = async (text) => {
+    hears(text);
+    await inject(phraseAudio());
+  };
+  /** Two claps, then the phrase. */
+  const wakeReply = async (text) => {
+    await waitFor(async () => (await phase()) === 'sleeping', 'asleep', 40_000);
+    hears(text);
+    await inject(turnAudio());
+  };
+  const answered = (n) => reached(async () => hookAnswers().length === n, `answer ${n}`, 25_000);
+  const voiceRows = () => dbRows("SELECT detail FROM audit WHERE action = 'permission_answered' ORDER BY id").map((r) => JSON.parse(r.detail)).filter((d) => d.via === 'voice');
+
+  let n = hookAnswers().length;
+  await announced('Bash', 'pnpm lint');
+  await reply('Sim, autorizo.');
+  check('a spoken "sim, autorizo" allowed the announced card once', !!(await answered(++n)) && hookAnswers()[n - 1].decision === 'allow', JSON.stringify(hookAnswers()[n - 1]));
+  check('…audited as the user, by voice, with the switch off', voiceRows().at(-1)?.decision === 'once' && voiceRows().at(-1)?.riskSwitch === false, JSON.stringify(voiceRows().at(-1)));
+
+  const destructiveNumber = await announced('Bash', `rm -rf ${MARK}`);
+  await reply('sim');
+  await sleep(6000);
+  check('switch off: "sim" leaves a destructive card waiting', hookAnswers().length === n && (await cards.count()) === 1, `answers=${hookAnswers().length}`);
+  await wakeReply(`autorizo o pedido ${destructiveNumber}`);
+  await sleep(6000);
+  check('switch off: not even the full phrase releases it', hookAnswers().length === n && (await cards.count()) === 1);
+  await wakeReply('não');
+  check('a spoken "não" refuses it', !!(await answered(++n)) && hookAnswers()[n - 1].decision === 'deny', JSON.stringify(hookAnswers()[n - 1]));
+
+  await moveAway();
+  await menuItem('Autonomia');
+  const voiceSwitch = dlgOf().getByRole('switch', { name: 'Aceitar minha voz também em pedido destrutivo' });
+  await waitFor(async () => (await voiceSwitch.count()) === 1, 'the switch');
+  check('the switch "Aceitar minha voz também em pedido destrutivo" is off by default', !(await voiceSwitch.isChecked()));
+  await voiceSwitch.click();
+  const on = await reached(async () => voiceSwitch.isChecked(), 'switch on', 10_000);
+  check('a mouse click turns it on', !!on);
+  await shot('perm-8-chave-voz.png');
+  await dlgOf().getByRole('button', { name: 'Fechar', exact: true }).click();
+  await waitFor(async () => (await dlgOf().count()) === 0, 'dialog closed');
+
+  const second = await announced('Bash', `rm -rf ${MARK}`);
+  await shot('perm-8-destrutivo-por-voz.png');
+  await reply('sim');
+  await sleep(6000);
+  check('switch on: a bare "sim" still leaves it waiting', hookAnswers().length === n && (await cards.count()) === 1);
+  await wakeReply(`autorizo o pedido ${second}`);
+  check('switch on: "autorizo o pedido N" allows it', !!(await answered(++n)) && hookAnswers()[n - 1].decision === 'allow', JSON.stringify(hookAnswers()[n - 1]));
+  check('…audited with the switch on', voiceRows().at(-1)?.riskSwitch === true, JSON.stringify(voiceRows().at(-1)));
+  const after = JSON.stringify(dbRows('SELECT action, detail FROM audit ORDER BY id'));
+  check('the audit still has no command and no spoken words', !after.includes('pnpm lint') && !after.includes(MARK) && !/autorizo/i.test(after));
 } catch (e) {
   exitCode = 1;
   log('ERROR', e instanceof Error ? e.stack : e);

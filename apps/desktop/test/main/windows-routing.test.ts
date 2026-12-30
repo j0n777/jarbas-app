@@ -252,7 +252,7 @@ describe('the dock request allowlist: only what the dock bar and its store send'
 describe('set_mission_approval: the same windows as set_autonomy', () => {
   it('only the canvas and dialogs windows; never the dock, a session window, the HUD or the aura', () => {
     for (const k of ['canvas', 'dialogs'] as const) expect(RENDERER_TYPES_FOR[k].has('request'), k).toBe(true);
-    for (const type of ['set_autonomy', 'set_mission_approval', 'set_mission_decider']) {
+    for (const type of ['set_autonomy', 'set_mission_approval', 'set_mission_decider', 'set_voice_risk']) {
       expect(allowsDockRequest(type), type).toBe(false);
       expect(allowsSessionRequest('s1', { type, sessionId: 's1' }), type).toBe(false);
     }

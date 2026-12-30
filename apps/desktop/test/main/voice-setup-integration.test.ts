@@ -70,6 +70,7 @@ function setup(prefs: Record<string, unknown> = {}, loadModels?: VoiceServiceOpt
       sayVoice: async () => null,
       listSessions: async () => [],
       brainStop: async () => {},
+      answerCard: async () => null,
       voiceEvent: async (event, detail) => void events.push({ event, detail }),
       send: (m) => (toRenderer.push(m), true),
     },

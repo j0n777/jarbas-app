@@ -315,6 +315,8 @@ export interface ServerOptions {
   externalMcp?: ExternalMcp;
   /** Permission cards (plan permissoes): approval counts, the usage style and the audit log. Absent: PERMISSIONS_UNAVAILABLE and no cards. */
   permissions?: { counts: PermissionCountsRepo; style: PermissionStyleStore; audit: AuditLog };
+  /** "Aceitar minha voz também em pedido destrutivo" (off until the user's click). Absent: off and unchangeable. */
+  voiceRisk?: { get(): boolean; set(on: boolean): void };
   /** The grounding check of the automatic memory: the OpenRouter key (memory only) and, in tests, a fake `fetch` for Jev. The claude backend comes from the brain setup (`ground`). */
   grounding?: { keys: Pick<import('./brain-backend').BrainKeys, 'get'>; fetch?: typeof fetch; /** where the day's checker calls are counted (a restart does not reset them); absent: in memory */ store?: Store };
   /** Fase 4: the git runners of the diff panel and Commit / Push / PR (tests inject fakes; the defaults are `git` and `gh` from PATH). */
@@ -650,6 +652,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         audit: (action, detail) => opts.manager.auditUserAction(action, detail),
         ...(opts.notify ? { notify: opts.notify } : {}),
         ...(opts.mission ? { mission: opts.mission } : {}),
+        ...(opts.voiceRisk ? { voiceRisk: opts.voiceRisk } : {}),
         log,
       })
     : undefined;
@@ -1237,6 +1240,8 @@ ${lines.join('\n\n')}` : base;
           }
         },
         protectedPaths: () => [opts.dataDir],
+        voiceRisk: () => opts.voiceRisk?.get() === true,
+        agentOf: (sessionId) => (opts.manager.get(sessionId)?.preset === 'codex' ? 'codex' : 'claude'),
       })
     : undefined;
   const cardsOrThrow = (): PermissionCards => {
@@ -1635,6 +1640,15 @@ ${lines.join('\n\n')}` : base;
         if (!opts.mission) throw new Error(AUTONOMY_UNAVAILABLE);
         opts.mission.set(msg.projectRoot, msg.enabled);
         return levels.state();
+      }
+      case 'set_voice_risk':
+        // the same trust as the mission switch: the interface asks for a real click; no brain, voice or typed text gets here
+        requireControlClient(capability);
+        return autonomyService().setVoiceRisk(msg.enabled);
+      case 'voice_card_answer': {
+        requireControlClient(capability);
+        const r = cardsOrThrow().answerVoice(msg.number, msg.yes, msg.form);
+        return { notice: r.notice };
       }
       case 'set_mission_decider': {
         const levels = autonomyService();

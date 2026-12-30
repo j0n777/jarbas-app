@@ -208,6 +208,19 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('set_mission_approval'), reqId, projectRoot: root, enabled: z.boolean() }),
   /** Who decides those requests, for every project (control only, the user's click); null = automatic. Answers AutonomyState. */
   z.object({ type: z.literal('set_mission_decider'), reqId, decider: MissionDecider.nullable() }),
+  /** "Aceitar minha voz também em pedido destrutivo" (control only, the user's click). Answers AutonomyState. */
+  z.object({ type: z.literal('set_voice_risk'), reqId, enabled: z.boolean() }),
+  /**
+   * The user's spoken answer to a permission card (control only; the desktop's main process alone sends it): the card's
+   * number, yes or no, and how it was said. Never a transcript. Answers BrainSayResult.
+   */
+  z.object({
+    type: z.literal('voice_card_answer'),
+    reqId,
+    number: z.number().int().positive(),
+    yes: z.boolean(),
+    form: z.enum(['bound', 'only', 'numbered', 'phrase']),
+  }).strict(),
   /** A voice event for the daemon's audit (Plan 3B, control only): codes and counters, never text. Answers null. */
   VoiceEventMessage,
   /** Plan 3S-1 (control only): a consistent copy of jarbas.db under <dataDir>/backups; answers SnapshotResult. */

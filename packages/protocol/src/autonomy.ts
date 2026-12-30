@@ -140,6 +140,8 @@ export const AutonomyState = z.object({
   mission: z.array(z.string().min(1).max(1024)).max(AUTONOMY_MAX_PROJECTS).optional(),
   /** The user's choice of who decides. Absent: Hermes (its default profile) when it is installed, else Claude. */
   missionDecider: MissionDecider.optional(),
+  /** "Aceitar minha voz também em pedido destrutivo". Absent: off. */
+  voiceRisk: z.literal(true).optional(),
   /** Per live session of those projects (session id). */
   missionCounts: z.record(z.string().min(1).max(128), MissionCount).optional(),
 });
