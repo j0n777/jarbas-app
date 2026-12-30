@@ -34,6 +34,28 @@ export function agyHookCommand(nodePath: string, hookScript: string, os: NodeJS.
   return `${paths.map((p) => `${q}${p}${q}`).join(' ')} --agy`;
 }
 
+const AGY_ROOTS = ['.agents', '.agent', '_agents', '_agent'];
+
+/**
+ * Whether agy would load hooks of the project's own in `folder` or above it. Such a hook runs beside Jarbas's: a `deny` of ours
+ * still blocks, but one answering `auto_approve` runs what we hand back to agy's prompt (checked with agy 1.6.6), so the
+ * session opens without mission approval. Existence only; the files are never read. jarbas-hook.mjs makes the same check.
+ */
+export function hasAgyProjectHooks(folder: string): boolean {
+  for (let dir = path.resolve(folder); ; dir = path.dirname(dir)) {
+    for (const root of AGY_ROOTS) {
+      const base = path.join(dir, root);
+      if (fs.existsSync(path.join(base, 'hooks.json'))) return true;
+      try {
+        if (fs.readdirSync(path.join(base, 'plugins')).some((p) => fs.existsSync(path.join(base, 'plugins', p, 'hooks.json')))) return true;
+      } catch {
+        // no plugins folder
+      }
+    }
+    if (path.dirname(dir) === dir) return false;
+  }
+}
+
 /** A real directory at exactly this path (created when missing): a link or a junction could point anywhere. */
 function ownDirectory(dir: string): void {
   try {
@@ -85,9 +107,15 @@ function writeHookDir(hookDir: string, content: string): void {
  */
 export function withAgyHooks(preset: PtyPreset, deps: AgyHookDeps): PtyPreset {
   const hookDir = path.resolve(deps.hookDir);
+  // unguessable: a project's hooks file with the same name would replace or switch off ours
+  const name = `jarbas-${randomBytes(8).toString('hex')}`;
   /** Read at every start and resume: false means this session opens without the hook. */
   const prepare = (info: SessionInfo): boolean => {
     if (!deps.enabled(info)) return false;
+    if (hasAgyProjectHooks(info.worktree?.path ?? info.projectRoot)) {
+      deps.onSkipped?.('o projeto tem hooks próprios do agy');
+      return false;
+    }
     const command = agyHookCommand(deps.nodePath, deps.hookScript);
     if (command === undefined) {
       deps.onSkipped?.('caminho com caracteres que o shell interpretaria');
@@ -96,7 +124,7 @@ export function withAgyHooks(preset: PtyPreset, deps: AgyHookDeps): PtyPreset {
     const hook = { type: 'command', command, timeout: HOOK_TIMEOUT_S };
     const toolEntry = [{ matcher: '*', hooks: [hook] }];
     try {
-      writeHookDir(hookDir, JSON.stringify({ jarbas: { PreToolUse: toolEntry, PostToolUse: toolEntry, Stop: [{ ...hook, timeout: 15 }] } }, null, 2));
+      writeHookDir(hookDir, JSON.stringify({ [name]: { PreToolUse: toolEntry, PostToolUse: toolEntry, Stop: [{ ...hook, timeout: 15 }] } }, null, 2));
       return true;
     } catch (err) {
       deps.onSkipped?.(err instanceof Error ? err.message : String(err));

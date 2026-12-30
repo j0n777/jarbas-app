@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { hasAgyProjectHooks } from '@jarbas/adapter-pty';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type AdapterFactory, AuditLog, AutonomyRepo, ConversationRepo, EventLog, ExternalIndexRepo, MIGRATIONS, MemoryRepo, PermissionCountsRepo, ProjectsRepo, ReflectionRepo, RulesRepo, SessionManager, SessionRepo, SkillProposalRepo, SkillRepo, SkillSourceRepo, SoulRepo, Store, TaskRepo, VaultIndexRepo } from '@jarbas/core';
@@ -454,6 +455,10 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
       },
       missionReview: (req, signal) => mission.review(req, signal),
       missionOn: (projectRoot) => mission.isOn(projectRoot),
+      openNotice: (info) =>
+        info.preset === 'antigravity' && mission.isOn(info.projectRoot) && hasAgyProjectHooks(info.worktree?.path ?? info.projectRoot)
+          ? 'Este projeto tem hooks próprios do agy, que podem aprovar ações sozinhos. A aprovação por missão fica desligada nesta sessão: o agy pergunta como sempre, e os hooks do projeto continuam valendo.'
+          : undefined,
       onPermission: (sessionId, projectRoot, by) => mission.note(sessionId, projectRoot, by),
       onInternalError: (err) => log('internal error', { error: err instanceof Error ? (err.stack ?? err.message) : String(err) }),
       ...(opts.stallMs !== undefined ? { stallMs: opts.stallMs } : {}),
