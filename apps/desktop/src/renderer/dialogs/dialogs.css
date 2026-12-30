@@ -219,7 +219,12 @@
 .jdlg-btn.danger, .jdlg-btn.danger:hover:not(:disabled) { background: #3a0f0f; border-color: #7a2a24; color: #ffb4ab; }
 .ja-projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ja-project { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ja-project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ja-project-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ja-project { flex-wrap: wrap; }
+.ja-mission-switch { flex: none; }
+.ja-deciders { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.jdlg .ja-decider[aria-pressed='true'] { border-color: var(--j-accent); background: var(--j-accent-soft); }
+.ja-mission-why { flex-basis: 100%; text-align: right; }
 
 /* Voz (Plan 3B). The dialog is bounded by the viewport; the title stays and .jdlg-scroll (the body) scrolls. */
 .jdlg-voice { overflow: hidden; box-sizing: border-box; }

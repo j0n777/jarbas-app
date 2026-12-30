@@ -31,6 +31,8 @@ A autonomia decide quanto o Jarbas pode fazer sem pedir a sua confirmação. Exi
 
 Ao retomar uma sessão que você já tem (por voz, pelo nome), o Jarbas obedece ao nível da pasta dela: Planejar recusa; Perguntar pede o cartão "Retomar uma sessão" (e "confirmo N"); Automático e Autônomo total liberam sozinhos quando a pasta é um projeto registrado. Uma pasta que ainda não é projeto sempre pergunta e, se você aprovar, é registrada como projeto no nível Perguntar.
 
+No mesmo diálogo, cada projeto tem o interruptor **Missão** (aprovação por missão, desligado por padrão): comandos inofensivos que batem com o que você pediu à sessão rodam sem cartão, e você escolhe quem confere (Hermes ou Claude). Não é um nível e não muda o que o destrutivo exige; no Planejar fica parado. Detalhes na página permissoes.
+
 Há um padrão global e, opcionalmente, um nível por projeto. Sessões abertas numa subpasta de um projeto seguem o nível mais restritivo entre o do projeto e o padrão global; sessões fora de qualquer projeto registrado nunca passam de Perguntar.
 
 ## Como usar por voz

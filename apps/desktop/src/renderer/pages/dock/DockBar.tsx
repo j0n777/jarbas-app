@@ -253,6 +253,7 @@ export function DockBar({ state, conn, confirm, cancelWait, resolveProposal, und
             suggestions={state.ruleSuggestions}
             titleOf={(id) => titleOf(id)}
             folderOf={(id) => folderOf(id)}
+            presetOf={(id) => state.sessions[id]?.preset}
             now={now}
             clock={clock}
             layoutEpoch={layoutEpoch}

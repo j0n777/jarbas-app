@@ -141,16 +141,16 @@ export function nextRoutines(state: RoutinesState | undefined, now: Date, max = 
 
 export interface CardRow {
   id: string;
-  /** `jarbas`: the Jarbas asks to do something; `claude`: a Claude Code session asks for a permission. */
-  kind: 'jarbas' | 'claude';
+  /** `jarbas`: the Jarbas asks to do something; `claude` / `codex`: a session of that agent asks for a permission. */
+  kind: 'jarbas' | 'claude' | 'codex';
   text: string;
 }
 
 /** The cards waiting for a click (read-only here: the decision stays on the island/dock). */
-export function pendingCardRows(state: Pick<UiState, 'approvals' | 'permissionCards'>, now: number, max = CARD_MAX): { rows: CardRow[]; count: number } {
+export function pendingCardRows(state: Pick<UiState, 'approvals' | 'permissionCards'> & Partial<Pick<UiState, 'sessions'>>, now: number, max = CARD_MAX): { rows: CardRow[]; count: number } {
   const all: CardRow[] = [
     ...state.approvals.filter((r) => r.expiresAt > now).map((r): CardRow => ({ id: `b:${r.id}`, kind: 'jarbas', text: sanitize(r.summary, 80) })),
-    ...state.permissionCards.map((c): CardRow => ({ id: `p:${c.id}`, kind: 'claude', text: sanitize(`${c.tool}: ${c.summary}`, 80) })),
+    ...state.permissionCards.map((c): CardRow => ({ id: `p:${c.id}`, kind: state.sessions?.[c.sessionId]?.preset === 'codex' ? 'codex' : 'claude', text: sanitize(`${c.tool}: ${c.summary}`, 80) })),
   ];
   return { rows: all.slice(0, max), count: all.length };
 }

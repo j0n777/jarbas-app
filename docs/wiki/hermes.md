@@ -25,6 +25,8 @@ cobre:
 
 Uma ponte entre o Jarbas e o Hermes Agent que você já tem instalado neste computador. O Jarbas lista os seus perfis do Hermes, lista as sessões recentes de um perfil, manda uma mensagem e traz a resposta, começando uma conversa nova ou continuando uma que já existe. Ele usa o comando `hermes` do próprio computador (versão 0.23.0 ou mais nova) e não lê os arquivos, as senhas nem as chaves do Hermes. Cada resposta usa o modelo do perfil, com o custo que ele tiver.
 
+**Hermes como quem decide.** Na aprovação por missão (página permissoes), o Hermes pode conferir se o comando que uma sessão quer rodar serve ao que você pediu a ela. É o padrão quando ele está instalado (perfil `default`); em Menu → Voz e autonomia → Autonomia, "Quem decide", dá para fixar outro perfil ou o Claude. Nessa conferência ele roda sem ferramentas, só responde sim, não ou incerto, tem até 60 s e usa os créditos do perfil; o que ele lembra de você conta na decisão. Se falhar ou tiver dúvida, o cartão aparece e você decide.
+
 ## Como usar por voz
 
 "Jarbas, quais são os meus perfis do Hermes?" lista os perfis (`hermes_perfis`). "Jarbas, o que eu falei com o perfil trabalho no Hermes?" lista as sessões recentes dele (`hermes_sessoes`). Nenhuma das duas pede confirmação, porque só leem.

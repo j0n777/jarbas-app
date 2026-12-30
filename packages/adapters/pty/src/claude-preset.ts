@@ -34,8 +34,8 @@ export interface ClaudePresetDeps {
   onPluginDirSkipped?(reason: string): void;
 }
 
-/** PreToolUse may wait for a permission card (90 s, see PERMISSION_CARD_TTL_MS in jarbasd); the hook process must outlive it. */
-const HOOK_TIMEOUT_S = 120;
+/** A decision may wait for the mission review (up to 60 s) and a permission card (90 s, PERMISSION_CARD_TTL_MS in jarbasd); the hook process (165 s) must outlive both. */
+export const HOOK_TIMEOUT_S = 180;
 /** Below cmd.exe's 8191-character command-line limit, with room for the other arguments. */
 const MAX_PROMPT_ARG = 8000;
 /** Characters that bash (`$`, backtick, `\`) or cmd (`%`, `!`, `^`, `&`, `|`, `<`, `>`) could interpret inside double quotes. */

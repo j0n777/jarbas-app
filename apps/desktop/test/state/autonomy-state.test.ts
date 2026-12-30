@@ -1,7 +1,7 @@
 import type { AutonomyState } from '@jarbas/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { autonomyActions } from '../../src/renderer/autonomy/actions';
-import { effectiveLevel, sessionLevel, totalOverrides } from '../../src/renderer/autonomy/model';
+import { effectiveLevel, sessionLevel, sessionMission, totalOverrides } from '../../src/renderer/autonomy/model';
 import { LONG_RPC_MS, type Rpc } from '../../src/renderer/rpc';
 import { initialState, reduce, reduceWithEffects } from '../../src/renderer/state/reducers';
 import { Store } from '../../src/renderer/state/store';
@@ -14,6 +14,16 @@ const state: AutonomyState = { global: 'perguntar', projects: { [String.raw`c:\p
 const project = { root: String.raw`c:\proj`, displayRoot: String.raw`C:\Proj`, realRoot: String.raw`C:\Proj`, name: 'proj', createdAt: 1 };
 
 describe('autonomy in the renderer state', () => {
+  it('keeps the mission approval and its counts from the push; the chip reads its own session only', () => {
+    const pushed: AutonomyState = { ...state, mission: [project.root], missionCounts: { s1: { approved: 12, asked: 1 } }, missionDecider: { kind: 'claude' } };
+    const s = reduce(open, push({ type: 'autonomy_update', state: pushed }));
+    expect(s.autonomy).toEqual(pushed);
+    expect(sessionMission(s, 's1')).toEqual({ approved: 12, asked: 1 });
+    expect(sessionMission(s, 's2')).toBeUndefined();
+    expect(sessionMission(s, '__proto__')).toBeUndefined();
+    expect(sessionMission(open, 's1')).toBeUndefined();
+  });
+
   it('a (re)connection also asks for the levels (last of the re-list)', () => {
     const { effects } = reduceWithEffects({ ...initialState, conn: 'connecting' }, { type: 'conn', state: 'open' });
     expect(effects.map((e) => e.type)).toContain('get_autonomy');
@@ -133,5 +143,25 @@ describe('autonomyActions', () => {
     expect(request).toHaveBeenLastCalledWith({ type: 'set_autonomy', projectRoot: null, level: 'planejar' }, LONG_RPC_MS);
     request.mockResolvedValueOnce({ global: 'tudo' } as never);
     await expect(autonomyActions(rpc).set(null, 'planejar', false)).rejects.toThrow();
+  });
+});
+
+describe('autonomyActions.setMission', () => {
+  it('sends set_mission_decider (null = automatic)', async () => {
+    const request = vi.fn(async () => state);
+    const rpc = { request, pickFolder: async () => undefined, dispose: () => {} } as unknown as Rpc;
+    await autonomyActions(rpc).setDecider({ kind: 'hermes', profile: 'default' });
+    expect(request).toHaveBeenLastCalledWith({ type: 'set_mission_decider', decider: { kind: 'hermes', profile: 'default' } });
+    await autonomyActions(rpc).setDecider(null);
+    expect(request).toHaveBeenLastCalledWith({ type: 'set_mission_decider', decider: null });
+  });
+
+  it('sends set_mission_approval and validates the answer', async () => {
+    const request = vi.fn(async () => state);
+    const rpc = { request, pickFolder: async () => undefined, dispose: () => {} } as unknown as Rpc;
+    await expect(autonomyActions(rpc).setMission(project.root, true)).resolves.toEqual(state);
+    expect(request).toHaveBeenLastCalledWith({ type: 'set_mission_approval', projectRoot: project.root, enabled: true });
+    request.mockResolvedValueOnce({ global: 'tudo' } as never);
+    await expect(autonomyActions(rpc).setMission(project.root, false)).rejects.toThrow();
   });
 });

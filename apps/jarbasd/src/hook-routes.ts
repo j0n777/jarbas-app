@@ -20,6 +20,7 @@ const MAX_REASON = 2000;
 
 const ROUTES = {
   '/v1/hooks/pre-tool-use': 'PreToolUse',
+  '/v1/hooks/permission-request': 'PermissionRequest',
   '/v1/hooks/post-tool-use': 'PostToolUse',
   '/v1/hooks/post-tool-use-failure': 'PostToolUseFailure',
   '/v1/hooks/post-tool-batch': 'PostToolBatch',
@@ -92,7 +93,7 @@ export function readBody(req: http.IncomingMessage, limit: number, timeoutMs: nu
 }
 
 /**
- * `POST /v1/hooks/{pre-tool-use,post-tool-use,post-tool-use-failure,post-tool-batch,stop,user-prompt-submit}`. Requests are
+ * `POST /v1/hooks/{pre-tool-use,permission-request,post-tool-use,post-tool-use-failure,post-tool-batch,stop,user-prompt-submit}`. Requests are
  * authenticated with the session's derived request key (`x-jarbas-auth` over nonce + body, see
  * @jarbas/protocol hooks.ts); the body is only read once `x-jarbas-session` names a session holding a hook
  * credential, and must name that same session. Successful replies carry `x-jarbas-mac` (response key over
@@ -171,7 +172,10 @@ async function serve(event: HookEvent, req: http.IncomingMessage, res: http.Serv
       if (!res.writableEnded) gone.abort();
     };
     res.once('close', onClose);
-    const r = await ctx.manager.hookPreToolUse(sessionId, payload, gone.signal);
+    const r =
+      payload.hook_event_name === 'PermissionRequest'
+        ? await ctx.manager.hookPermissionRequest(sessionId, payload, gone.signal)
+        : await ctx.manager.hookPreToolUse(sessionId, payload, gone.signal);
     res.off('close', onClose);
     result = { decision: r.decision, reason: r.reason.slice(0, MAX_REASON) } satisfies HookDecision;
   }

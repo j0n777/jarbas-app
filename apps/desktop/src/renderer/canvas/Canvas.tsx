@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { JarbasApi } from '../../shared/ipc';
-import { sessionLevel } from '../autonomy/model';
+import { sessionLevel, sessionMission } from '../autonomy/model';
 import { Dock, conversationActions } from '../dock/Dock';
 import { reactorState } from '../dock/model';
 import { Island, brainConfirm } from '../island/Island';
@@ -611,6 +611,7 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
       rpc={rpc}
       subscribeOutput={subscribeOutput}
       autonomy={sessionLevel(state, s)}
+      {...(sessionMission(state, s.id) ? { mission: sessionMission(state, s.id)! } : {})}
       git={sessionHasGit(s, state.projects)}
       {...(state.gitProposals[s.id] !== undefined ? { proposal: state.gitProposals[s.id] } : {})}
       onProposalTaken={proposalTaken}

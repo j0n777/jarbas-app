@@ -216,6 +216,15 @@ describe('ask', () => {
 describe('ask: sessions, long text and cancel', () => {
   const chat = (calls: () => { args: string[]; query?: string }[]) => calls().find((c) => c.args.includes('chat'))!;
 
+  it('a judge call has no tools, one turn, no resume, and takes a text longer than a normal message', async () => {
+    const { b, calls } = bridge();
+    await b.ask('trabalho', 'x'.repeat(9000), { judge: true, session: '20261105_143012_ab12cd' });
+    const args = chat(calls).args;
+    expect(args.slice(2, 10)).toEqual(['chat', '-t', 'context_engine', '--max-turns', '1', '--source', 'tool', '--query-file']);
+    expect(args).not.toContain('--resume');
+    await expect(b.ask('trabalho', 'x'.repeat(16_001), { judge: true })).rejects.toThrow();
+  });
+
   it('resumes a session with --resume ID right after "chat", before the query file', async () => {
     const { b, calls } = bridge();
     const r = await b.ask('trabalho', 'oi', { session: '20261105_143012_ab12cd' });

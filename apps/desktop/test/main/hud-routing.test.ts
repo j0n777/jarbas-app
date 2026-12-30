@@ -17,7 +17,7 @@ describe('HUD routing: minimal, read-only', () => {
   it('requests: only the list_* reads; everything that mutates is refused', () => {
     expect([...HUD_REQUEST_TYPES].sort()).toEqual(['bridge_waits', 'list_brain_requests', 'list_permission_cards', 'list_projects', 'list_sessions', 'list_tasks']);
     for (const t of ['list_sessions', 'list_tasks', 'list_projects']) expect(allowsHudRequest(t), t).toBe(true);
-    for (const t of ['spawn_session', 'send_keys', 'stop_session', 'resolve_brain_request', 'decide_permission', 'brain_say', 'create_task', 'set_autonomy', 'get_autonomy', 'reopen_session']) expect(allowsHudRequest(t), t).toBe(false);
+    for (const t of ['spawn_session', 'send_keys', 'stop_session', 'resolve_brain_request', 'decide_permission', 'brain_say', 'create_task', 'set_autonomy', 'get_autonomy', 'reopen_session', 'set_mission_approval', 'set_mission_decider']) expect(allowsHudRequest(t), t).toBe(false);
   });
   it('the page asks the daemon exactly for what main allows', () => {
     expect([...HUD_SYNC].sort()).toEqual([...HUD_REQUEST_TYPES].sort());

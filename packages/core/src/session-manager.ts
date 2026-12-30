@@ -25,7 +25,7 @@ import {
 } from '@jarbas/protocol';
 import type { AdapterFactory, SessionAdapter } from './adapter';
 import { inspectCommand } from './destructive';
-import { askCode, changesDirectory, evaluatePermission, type GateResult } from './permission-gate';
+import { askCode, changesDirectory, evaluatePermission, missionEligible, missionSearch, type GateResult } from './permission-gate';
 import { containsAny, isInside, isUnderAny, realResolve, withAllowed } from './paths';
 import { redact } from './redact';
 import type { AuditActor, AuditLog } from './store/audit-log';
@@ -71,6 +71,26 @@ export interface SessionManagerDeps {
    * `unavailable`. The signal aborts when the hook connection goes away.
    */
   askUser?: (req: UserAsk, signal: AbortSignal) => Promise<'allow' | 'deny' | 'unavailable'>;
+  /**
+   * "Aprovação por missão": asked only about a command `missionEligible` accepts, before the card. 'allow' lets it run; 'ask' (off,
+   * no mission, doubt, failure, throwing) goes on to the card. Absent: always 'ask'.
+   */
+  missionReview?: (req: MissionReviewRequest, signal: AbortSignal) => Promise<'allow' | 'ask'>;
+  /** Whether the switch is on for that project; when false nothing about the mission is worked out. Absent: `missionReview` decides alone. */
+  missionOn?: (projectRoot: string) => boolean;
+  /** Told how each permission request was settled: by a rule, by the mission, or put to the user. */
+  onPermission?: (sessionId: string, projectRoot: string, by: 'rule' | 'mission' | 'card') => void;
+}
+
+/** A command to compare with what the session was asked to do. `mission` is what was sent to it; the rest comes from the session (untrusted). */
+export interface MissionReviewRequest {
+  sessionId: string;
+  projectRoot: string;
+  mission: readonly string[];
+  command: string;
+  /** A search inside the project already checked against the disk: it needs the switch on, not a judgement. */
+  search?: true;
+  description?: string;
 }
 
 /** Creates and removes the git worktree of an isolated session. Refusals are WorktreeRefusedError (PT-BR text, safe to show). */
@@ -103,12 +123,16 @@ export interface UserAsk {
   title: string;
   tool: string;
   input: Record<string, unknown>;
+  /** The session's agent, when it is not Claude Code. */
+  agent?: 'codex';
 }
 
 interface TerminalAsk {
   tool: string;
   /** False when no PostToolUse/PostToolUseFailure can ever name it (missing, oversized or reused tool_use_id). */
   matchable: boolean;
+  /** Codex: the ask went on to Codex's own prompt, which reports no answer. */
+  inCodex?: true;
 }
 
 /** Bounded so a long session cannot grow it without limit; old ids are forgotten first. */
@@ -166,7 +190,21 @@ interface Live {
   interruptedAt: number | undefined;
   /** A Claude Bash line seen in this attachment may have changed the shell's folder (the gate asks for folder-relative lines, whatever `cwd` says). */
   cwdChanged: boolean;
+  /** Bash lines that may change folder and may still be running (request ids). Empty: the folder Claude reports is the shell's. */
+  movers: Set<string>;
+  /** The last texts sent to this session as whole messages (never raw keys): its mission. */
+  mission: string[];
+  /** Codex only: the end of what it printed, to notice its hook review screen. */
+  tail: string;
 }
+
+/** Texts kept as a session's mission. */
+const MISSION_KEPT = 5;
+/** Codex asks at start-up whether the Jarbas hook may run: only the user answers that screen, so nothing is typed over it. */
+const CODEX_HOOK_REVIEW = /Hooks\s*need\s*review/;
+const CODEX_REVIEW_ASK = 'codex-hook-review';
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
 const DEFAULT_BUSY_QUIET_MS = 90_000;
 /** After an attach with nothing sent (a resume or restore without a request), the agent is at its prompt once its startup output stops. */
@@ -511,6 +549,7 @@ export class SessionManager {
     }
     const brain = actor === 'brain';
     const text = brain ? this.brainText(rawText, { sessionId }) : rawText;
+    if (live.mission.at(-1) !== text) live.mission = [...live.mission, text].slice(-MISSION_KEPT);
     live.busy = true;
     live.idleStart = false;
     live.interruptedAt = undefined;
@@ -536,6 +575,11 @@ export class SessionManager {
     const live = this.requireLive(sessionId);
     if (!live.adapter.sendRaw) throw new Error(`session ${sessionId} does not accept raw keys`);
     this.deps.audit.record(actor, 'send_keys', { sessionId, bytes: data.length });
+    // Codex reports no answer to its own prompts: a key that can answer one closes the ask kept for it
+    if (live.terminalAsks.size > 0 && this.get(sessionId)?.preset === 'codex' && (/[\r\n123ypn]/i.test(data) || data === '\x1b')) {
+      this.closeTerminalAsks(sessionId, live, (ask, id) => ask.inCodex === true || id === CODEX_REVIEW_ASK, NO_CONFIRMATION);
+      this.resumeIfNoAsks(sessionId, live);
+    }
     if (/[\r\n]/.test(data)) {
       live.busy = true; // Enter submits whatever was typed: a turn may start
       live.idleStart = false;
@@ -627,9 +671,26 @@ export class SessionManager {
    * asks open at once.
    */
   async hookPreToolUse(sessionId: string, raw: HookToolPayload, signal?: AbortSignal): Promise<HookDecision> {
+    return this.permission(sessionId, raw, 'PreToolUse', signal);
+  }
+
+  /**
+   * Codex PermissionRequest hook: Codex is about to ask the user (a command outside its sandbox, a patch outside the folder…). Same
+   * gate and same card as Claude's; `ask` prints nothing, so Codex shows its own prompt. Each command names its own folder, and
+   * one that is not the project root always asks. Codex reports no result for the ask: Stop, or the user's key, closes it.
+   */
+  async hookPermissionRequest(sessionId: string, raw: HookToolPayload, signal?: AbortSignal): Promise<HookDecision> {
+    if (this.get(sessionId)?.preset !== 'codex') return { decision: 'ask', reason: 'só para sessões do Codex' };
+    return this.permission(sessionId, raw, 'PermissionRequest', signal);
+  }
+
+  private async permission(sessionId: string, raw: HookToolPayload, event: 'PreToolUse' | 'PermissionRequest', signal?: AbortSignal): Promise<HookDecision> {
+    const codex = event === 'PermissionRequest';
     const live = this.activeLive(sessionId);
     if (!live) return { decision: 'deny', reason: 'sessão não está ativa' };
-    const payload = this.toolPayload(raw, 'PreToolUse');
+    const payload = this.toolPayload(raw, event);
+    // the previous Codex ask was answered in its terminal, or it would not be asking again
+    if (codex) this.closeTerminalAsks(sessionId, live, (ask) => ask.inCodex === true, NO_CONFIRMATION);
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
@@ -640,34 +701,57 @@ export class SessionManager {
     if (this.get(sessionId)?.status === 'stalled') this.setStatus(sessionId, 'running');
     this.record(sessionId, { type: 'permission_request', request });
     const info = this.mustGet(sessionId);
-    const result = evaluatePermission(request, {
+    const gate = {
       ...this.gateScope(info),
       rules: this.deps.rules.get(info.projectRoot),
       autonomy: this.autonomyFor(info.projectRoot),
       ...(payload.cwd === undefined ? {} : { cwd: payload.cwd }),
       cwdChanged: live.cwdChanged,
-    });
+      ...(codex ? { codex: true } : {}),
+    };
+    const result = evaluatePermission(request, gate);
     // with or without the hook's `cwd` (final review I2 + re-review): once a Bash line may change folder (or is unreadable), the
     // rest of this attachment treats the shell's folder as unknown — whatever the user answers to this line
     if (request.tool === 'Bash' && typeof request.input.command === 'string' && changesDirectory(inspectCommand(request.input.command))) {
       live.cwdChanged = true;
+      live.movers.add(requestId);
     }
     if (result.decision === 'allow') {
       this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: result.rule });
       this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: result.rule, ...classifierOf(result) });
       this.resumeIfNoAsks(sessionId, live);
+      this.deps.onPermission?.(sessionId, info.projectRoot, 'rule');
       return { decision: 'allow', reason: `regra ${result.rule}` };
     }
+    const mission = this.deps.missionReview !== undefined && this.deps.missionOn?.(info.projectRoot) !== false;
+    // Claude reports the shell's folder with every request; it holds for the mission (never for the rules above) once no line that may move it is running
+    const settled = mission && !codex && payload.cwd !== undefined && [...live.movers].every((id) => id === requestId);
+    const missionGate = settled ? { ...gate, cwdChanged: false } : gate;
+    const search = mission && missionSearch(request, missionGate);
+    if (mission && (search || missionEligible(request, missionGate)) && (await this.servesMission(sessionId, info.projectRoot, live, request.input, search, signal))) {
+      if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
+      this.record(sessionId, { type: 'permission_resolved', requestId, decision: { behavior: 'allow' }, decidedBy: 'rule', rule: 'mission' });
+      this.deps.audit.record('rule', 'permission_allow', { sessionId, requestId, tool: request.tool, rule: 'mission' });
+      this.resumeIfNoAsks(sessionId, live);
+      this.deps.onPermission?.(sessionId, info.projectRoot, 'mission');
+      return { decision: 'allow', reason: 'serve à missão da sessão' };
+    }
+    if (this.live.get(sessionId) !== live || !this.activeLive(sessionId)) return { decision: 'deny', reason: 'sessão não está ativa' };
+    this.deps.onPermission?.(sessionId, info.projectRoot, 'card');
     // a code, never the reason text (it names paths) nor the input (it holds the command)
     this.deps.audit.record('system', 'permission_ask', { sessionId, requestId, tool: request.tool, reason: askCode(result), ...classifierOf(result) });
     // the open ask is tracked while the card is up, so the session reads as waiting for the user and nothing closes it early
     live.terminalAsks.set(requestId, { tool: request.tool, matchable });
     this.setStatus(sessionId, 'waiting_user');
     const answer = await this.askUser(
-      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input },
+      { sessionId, projectRoot: info.projectRoot, title: info.title, tool: request.tool, input: request.input, ...(codex ? { agent: 'codex' as const } : {}) },
       signal ?? new AbortController().signal,
     );
-    if (answer === 'unavailable') return { decision: 'ask', reason: result.reason };
+    if (answer === 'unavailable') {
+      const open = live.terminalAsks.get(requestId);
+      if (codex && open) open.inCodex = true;
+      return { decision: 'ask', reason: result.reason };
+    }
     // The card was answered. Whatever the user clicked, a session that ended meanwhile gets nothing but a refusal.
     if (this.live.get(sessionId) !== live || !this.activeLive(sessionId) || !live.terminalAsks.has(requestId)) {
       return { decision: 'deny', reason: 'sessão não está ativa' };
@@ -678,6 +762,25 @@ export class SessionManager {
     this.deps.audit.record('user', answer === 'allow' ? 'permission_allow' : 'permission_deny', { sessionId, requestId, tool: request.tool });
     this.resumeIfNoAsks(sessionId, live);
     return answer === 'allow' ? { decision: 'allow', reason: 'liberado no cartão' } : { decision: 'deny', reason: 'recusado no cartão' };
+  }
+
+  /** The mission review of an eligible command; anything but a clean 'allow' is false. */
+  private async servesMission(sessionId: string, projectRoot: string, live: Live, input: Record<string, unknown>, search: boolean, signal: AbortSignal | undefined): Promise<boolean> {
+    if (!this.deps.missionReview) return false;
+    try {
+      const req: MissionReviewRequest = {
+        sessionId,
+        projectRoot,
+        mission: [...live.mission],
+        command: search ? 'Grep' : String(input.command),
+        ...(search ? { search: true as const } : {}),
+        ...(typeof input.description === 'string' ? { description: input.description } : {}),
+      };
+      return (await this.deps.missionReview(req, signal ?? new AbortController().signal)) === 'allow';
+    } catch (err) {
+      this.deps.onInternalError?.(err);
+      return false;
+    }
   }
 
   /** The card path; any failure (or no card UI wired) is `unavailable`, which keeps the terminal prompt. */
@@ -716,6 +819,7 @@ export class SessionManager {
     const live = this.activeLive(sessionId);
     if (!live) return;
     const payload = this.toolPayload(raw, 'PostToolUse');
+    if (payload.tool_use_id !== undefined) live.movers.delete(payload.tool_use_id);
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
@@ -747,6 +851,7 @@ export class SessionManager {
     const live = this.activeLive(sessionId);
     if (!live) return;
     const payload = this.toolPayload(raw, 'PostToolUseFailure');
+    if (payload.tool_use_id !== undefined) live.movers.delete(payload.tool_use_id);
     live.lastActivity = this.now();
     this.noteExternalSessionId(sessionId, live, payload.session_id);
     const requestId = this.matchingAsk(live, payload.tool_use_id);
@@ -758,6 +863,7 @@ export class SessionManager {
   hookPostToolBatch(sessionId: string, raw: HookBatchPayload): void {
     const live = this.activeLive(sessionId);
     if (!live) return;
+    live.movers.clear();
     const payload = HookBatchPayload.parse(raw);
     live.lastActivity = this.now();
     this.noteExternalSessionId(sessionId, live, payload.session_id);
@@ -784,6 +890,7 @@ export class SessionManager {
   hookStop(sessionId: string, raw: HookStopPayload): void {
     const live = this.activeLive(sessionId);
     if (!live) return;
+    live.movers.clear();
     const payload = HookStopPayload.parse(raw);
     live.lastActivity = this.now();
     live.busy = false;
@@ -1024,7 +1131,9 @@ export class SessionManager {
         this.fail(id, err);
       }
     });
-    const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, interruptedAt: undefined, cwdChanged: false };
+    const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), movers: new Set(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, interruptedAt: undefined, cwdChanged: false, mission: [], tail: '' };
+    const first = this.get(id)?.initialPrompt;
+    if (first !== undefined) live.mission.push(first);
     this.live.set(id, live);
     // Fail closed: once detached (or if anything throws) the guard refuses the submit.
     adapter.setSubmitGuard?.(() => {
@@ -1034,6 +1143,16 @@ export class SessionManager {
         return false;
       }
     });
+  }
+
+  /** Codex is showing its hook review screen: tracked as an open ask, so nothing the Jarbas types can answer it. */
+  private noticeHookReview(id: string, live: Live, text: string): void {
+    live.tail = (live.tail + text).slice(-4000);
+    if (!CODEX_HOOK_REVIEW.test(live.tail.replace(ANSI, ' '))) return;
+    live.tail = '';
+    if (live.terminalAsks.has(CODEX_REVIEW_ASK)) return;
+    live.terminalAsks.set(CODEX_REVIEW_ASK, { tool: 'hooks', matchable: false });
+    this.setStatus(id, 'waiting_user');
   }
 
   private handleAdapterEvent(id: string, raw: SessionEvent): void {
@@ -1055,6 +1174,7 @@ export class SessionManager {
       if (this.get(id)?.status === 'stalled') this.setStatus(id, 'running');
       this.handlePermission(id, live, event.request);
     } else {
+      if (event.type === 'output' && event.stream !== 'user' && this.get(id)?.preset === 'codex') this.noticeHookReview(id, live, event.text);
       this.record(id, event);
       if (event.type === 'status') {
         if (isTerminal(event.status) || !this.liveHasOpenAsks(live)) this.setStatus(id, event.status, false);

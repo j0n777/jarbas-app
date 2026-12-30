@@ -109,6 +109,9 @@ export const RENDERER_REQUEST_TYPES = [
   // confirmation (Bridge.confirmAutonomy).
   'get_autonomy',
   'set_autonomy',
+  // "Aprovação por missão" per project (control only): the user's switch in the Autonomia dialog, turned on by a real click.
+  'set_mission_approval',
+  'set_mission_decider',
   // Plan 3S-2 (v8 additive, control only): the user's sessions in other tools, by externalId only (never a path).
   // `register_chat_export` is main's ChatExportService's own (its control client, after the native file picker) — never add it here.
   'list_external_sessions',

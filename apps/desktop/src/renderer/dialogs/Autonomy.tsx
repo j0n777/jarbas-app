@@ -6,7 +6,9 @@ import { AUTONOMY_CARD, effectiveLevel, levelAtRoot, projectSessionLevel } from 
 import { isRealClick } from '../real-click';
 import { errMsg } from '../rpc';
 import type { ProjectView, UiState } from '../state/types';
+import { MissionDeciderField } from './MissionDecider';
 import { Modal } from './Modal';
+import type { BridgeActions } from '../bridges/actions';
 import './settings.css';
 import { spawnRoot } from './validate';
 
@@ -27,6 +29,13 @@ export const RISK_ITEMS: readonly string[] = [
 ];
 export const RISK_TEXT = `${RISK_ITEMS.join(' ')} Use só em projetos em que você confia.`;
 
+export const MISSION_LABEL = 'Aprovação por missão';
+/** What the switch does (apps/jarbasd mission-service, packages/core permission-gate); change them together. */
+export const MISSION_TEXT =
+  'Libera sozinho só o comando inofensivo, dentro do projeto e sem rede, que bate com o que você pediu à sessão pelo Jarbas. Destrutivo, dúvida ou erro sempre esperam o seu clique.';
+export const MISSION_CODEX_TEXT = 'No Codex, reabra as sessões já abertas e, na primeira vez, confie no hook do Jarbas na tela “Hooks need review”. Ligar só com clique do mouse.';
+export const MISSION_PLANNING = 'Parada no nível Planejar.';
+
 /** `<select>` value for "follow the global default". */
 const FOLLOW = '';
 
@@ -41,6 +50,8 @@ interface Pending {
 export interface AutonomyDialogProps {
   state: UiState;
   actions: AutonomyActions;
+  /** Lists Hermes' profiles for "Quem decide". */
+  hermes?: Pick<BridgeActions, 'state' | 'profiles'> | undefined;
   onClose(): void;
   /** Only browser-generated (trusted) clicks release; tests turn it off (jsdom events are never trusted). */
   trustedOnly?: boolean;
@@ -60,7 +71,7 @@ function projectLabels(projects: readonly ProjectView[]): Map<string, string> {
  * "Autônomo total" is sent only after the risk warning's "Liberar mesmo assim" (a real mouse click), with
  * acknowledgeRisk; main then asks for a native confirmation too. The selects always show what the daemon reports.
  */
-export function AutonomyDialog({ state, actions, onClose, trustedOnly = true }: AutonomyDialogProps) {
+export function AutonomyDialog({ state, actions, hermes, onClose, trustedOnly = true }: AutonomyDialogProps) {
   const a = state.autonomy;
   const [pending, setPending] = useState<Pending | undefined>();
   const [busy, setBusy] = useState(false);
@@ -119,6 +130,19 @@ export function AutonomyDialog({ state, actions, onClose, trustedOnly = true }: 
     }
     setPending(undefined);
     apply(scope, level, false);
+  };
+  // turning it on lets commands run without a card: a real mouse click only; turning it off is free
+  const toggleMission = (e: MouseEvent<HTMLInputElement>, root: string, enabled: boolean) => {
+    if (busy || (enabled && !isRealClick(e, trustedOnly))) return;
+    setBusy(true);
+    setError(undefined);
+    actions.setMission(root, enabled).then(
+      () => setBusy(false),
+      (err: unknown) => {
+        setBusy(false);
+        setError(errMsg(err));
+      },
+    );
   };
   const release = (e: MouseEvent<HTMLButtonElement>) => {
     if (!pending || stale || busy || !isRealClick(e, trustedOnly)) return;
@@ -188,10 +212,23 @@ export function AutonomyDialog({ state, actions, onClose, trustedOnly = true }: 
             Comandos destrutivos ou ilegíveis sempre pedem o seu OK, em qualquer nível.
           </p>
           {state.projects.length > 0 && (
+            <div className="jdlg-field">
+              <span className="jdlg-hint">
+                <strong>{MISSION_LABEL}</strong>: {MISSION_TEXT}
+              </span>
+              <span className="jdlg-hint">{MISSION_CODEX_TEXT}</span>
+            </div>
+          )}
+          {state.projects.length > 0 && (
+            <MissionDeciderField decider={a.missionDecider} onSet={actions.setDecider} hermes={hermes} trustedOnly={trustedOnly} />
+          )}
+          {state.projects.length > 0 && (
             <ul className="ja-projects" aria-label="Nível por projeto">
               {state.projects.map((p) => {
                 const own = Object.hasOwn(a.projects, p.root) ? a.projects[p.root] : undefined;
                 const label = labels.get(p.root) ?? p.name;
+                const planning = projectSessionLevel(a, state.projects, p) === 'planejar';
+                const mission = a.mission?.includes(p.root) === true;
                 return (
                   <li key={p.root} className="ja-project">
                     <span className="ja-project-name">{label}</span>
@@ -203,6 +240,19 @@ export function AutonomyDialog({ state, actions, onClose, trustedOnly = true }: 
                         </option>
                       ))}
                     </select>
+                    <label className="jdlg-check ja-mission-switch" title={planning ? MISSION_PLANNING : MISSION_TEXT}>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label={`${MISSION_LABEL} em ${label}`}
+                        checked={mission}
+                        readOnly
+                        disabled={busy || planning}
+                        onClick={(e) => toggleMission(e, p.root, !mission)}
+                      />
+                      Missão
+                    </label>
+                    {planning && <span className="jdlg-hint ja-mission-why">{MISSION_PLANNING}</span>}
                   </li>
                 );
               })}

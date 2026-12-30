@@ -84,6 +84,7 @@ import { ExportError, exportObsidian } from './obsidian-write';
 import { handleTaskMessage, type TaskRouteDeps } from './task-routes';
 import { TaskService } from './task-service';
 import { AutonomyService, UNKNOWN_PROJECT } from './autonomy-service';
+import type { MissionService } from './mission-service';
 import { NEEDS_NUMBER, PermissionCards } from './permission-cards';
 import { createGitReview, type GitReviewOptions } from './git-review';
 import { looksLikeGitRoot } from './worktrees';
@@ -275,6 +276,8 @@ export interface ServerOptions {
   memory?: MemoryServerOptions;
   /** Autonomy levels (Plan 3M-3). Absent: get_autonomy/set_autonomy answer AUTONOMY_UNAVAILABLE and every level is "perguntar". */
   autonomy?: AutonomyRepo;
+  /** "Aprovação por missão" (needs `autonomy`). Absent: set_mission_approval answers AUTONOMY_UNAVAILABLE. */
+  mission?: MissionService;
   /** OS notifications (the pairing alert's path): the "autonomia total" alert. Absent: no alert. */
   notify?: (n: PairNotification) => Promise<void>;
   /** Plan 3S-1: `snapshot_db` (absent: SNAPSHOT_UNAVAILABLE). Writes only under <dataDir>/backups. */
@@ -646,6 +649,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         broadcast: (msg) => broadcast(msg),
         audit: (action, detail) => opts.manager.auditUserAction(action, detail),
         ...(opts.notify ? { notify: opts.notify } : {}),
+        ...(opts.mission ? { mission: opts.mission } : {}),
         log,
       })
     : undefined;
@@ -1625,6 +1629,19 @@ ${lines.join('\n\n')}` : base;
         // only through a control client (any control credential is full trust: the daemon cannot verify the click);
         // the brain has no tool for it and typed text never reaches here
         return autonomyService().set(msg.projectRoot, msg.level, msg.acknowledgeRisk === true);
+      case 'set_mission_approval': {
+        // like the level: the user's click in the interface; the brain has no tool for it and no voice or typed text gets here
+        const levels = autonomyService();
+        if (!opts.mission) throw new Error(AUTONOMY_UNAVAILABLE);
+        opts.mission.set(msg.projectRoot, msg.enabled);
+        return levels.state();
+      }
+      case 'set_mission_decider': {
+        const levels = autonomyService();
+        if (!opts.mission) throw new Error(AUTONOMY_UNAVAILABLE);
+        opts.mission.setDecider(msg.decider ?? undefined);
+        return levels.state();
+      }
       case 'brain_say': {
         // `confirmo N` / `recuso N` / `confirmo N destrutivo` from a control client is answered here and never reaches
         // the brain, the conversation nor the history (spec 3M §5.4). Spoken (origin 'voice', spec 3B §5) it is applied

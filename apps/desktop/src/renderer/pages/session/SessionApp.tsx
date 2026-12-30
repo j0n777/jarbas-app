@@ -1,6 +1,7 @@
 import { sanitize } from '@jarbas/client';
 import { type ComponentType, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AutonomyChip } from '../../autonomy/AutonomyChip';
+import { MissionChip } from '../../autonomy/MissionChip';
 import { originLabel } from '../../canvas/status';
 import { Terminal, type TerminalProps } from '../../canvas/Terminal';
 import { ChangesButton, sessionHasGit } from '../../canvas/ChangesPanel';
@@ -81,7 +82,7 @@ export function SessionApp({ host, terminal: Term = Terminal }: { host: PageHost
       </div>
     );
   }
-  const { session, live, badge, autonomy } = view;
+  const { session, live, badge, autonomy, mission } = view;
   const origin = originLabel(session);
   return (
     <div className="jsp-root" data-session={session.id}>
@@ -93,6 +94,7 @@ export function SessionApp({ host, terminal: Term = Terminal }: { host: PageHost
         {sessionHasGit(session, state.projects) && <ChangesButton session={session} rpc={host.rpc} readOnly />}
         <span className={`jw-badge tone-${badge.tone}`}>{badge.label}</span>
         {autonomy && <AutonomyChip level={autonomy} className="jw-autonomy" />}
+        {mission && <MissionChip count={mission} />}
         <span className="jsp-spacer" />
         {live && (
           <button type="button" className="jw-btn jw-btn-danger" aria-label="Parar a sessão" onClick={() => setConfirming(true)}>

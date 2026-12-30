@@ -12,6 +12,7 @@ import {
   type Grounder,
   type Summarizer,
 } from '@jarbas/brain';
+import type { MissionReviewer } from '@jarbas/brain';
 import { type AuditActor, type ConversationRepo, type Store } from '@jarbas/core';
 import type { BrainSayOrigin, ServerMessage } from '@jarbas/protocol';
 import { isSilence, isVoiceOrigin, SILENCE_REFUSED_TEXT, withChannelMarker } from './channel';
@@ -142,6 +143,8 @@ export type BrainSetup =
       reflect?: Reflector;
       /** The grounding check of the automatic memory (same confined `claude -p` core, haiku; absent: with no Jev either, no memory is saved on its own). */
       ground?: Grounder;
+      /** "Aprovação por missão": the reviewer of a session's command (same confined `claude -p` core, haiku; absent: every request goes to a card). */
+      mission?: MissionReviewer;
       /** Fase 4: the commit / PR message drafter (same confined `claude -p` core, haiku; absent: the message is built from the file list). */
       draft?: (excerpt: string, cfg: { workDir: string }) => Promise<string>;
       /** The claude probe saw `--permission-prompt-tool`: registered MCP servers may be loaded. Absent/false: they are not. */

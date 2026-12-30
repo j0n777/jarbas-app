@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HOOK_SCRIPT_PATH } from '../src/index';
+import { HOOK_SCRIPT_PATH, HOOK_TIMEOUT_S } from '../src/index';
 
 const TOKEN = 'secret';
 const servers: http.Server[] = [];
@@ -105,6 +105,19 @@ describe('jarbas-hook.mjs', () => {
     expect((long.body as { payload: Record<string, unknown> }).payload).not.toHaveProperty('cwd');
   });
 
+  it('Codex PermissionRequest: prints only a real allow or deny; ask, a forged or missing daemon print nothing', async () => {
+    const pr = { session_id: 'c1', tool_name: 'Bash', tool_input: { command: 'pnpm test' }, hook_event_name: 'PermissionRequest', cwd: '/proj' };
+    const seen: Seen = {};
+    const out = async (reply: unknown, mac: MacMode = 'good') => (await runHook(pr, env(await serve(200, reply, seen, mac)))).stdout;
+    expect(JSON.parse(await out({ decision: 'allow', reason: 'ok' }))).toEqual({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
+    expect(seen.url).toBe('/v1/hooks/permission-request');
+    expect((seen.body as { payload: Record<string, unknown> }).payload.cwd).toBe('/proj');
+    expect(JSON.parse(await out({ decision: 'deny', reason: 'não' })).hookSpecificOutput.decision).toEqual({ behavior: 'deny', message: 'Jarbas: não' });
+    expect(await out({ decision: 'ask', reason: 'x' })).toBe('');
+    expect(await out({ decision: 'allow', reason: 'x' }, 'squatter')).toBe('');
+    expect(await runHook(pr, env('http://127.0.0.1:1'))).toEqual({ code: 0, stdout: '' });
+  });
+
   it('asks when a port squatter answers "allow" (it never sees the token)', async () => {
     const seen: Seen = {};
     const url = await serve(200, { decision: 'allow', reason: 'ok' }, seen, 'squatter');
@@ -197,10 +210,10 @@ describe('jarbas-hook.mjs', () => {
     expect(r.stdout).toBe('');
   });
 
-  it('waits up to 110 s for PreToolUse (a permission card may be open) and keeps 10 s for every other event', () => {
+  it('waits up to 165 s for a decision (the mission review, then a permission card) and keeps 10 s for every other event', () => {
     const source = fs.readFileSync(HOOK_SCRIPT_PATH, 'utf8');
-    expect(source).toContain("AbortSignal.timeout(event === 'PreToolUse' ? 110_000 : 10_000)");
-    // Claude's own hook timeout (120 s, claude-preset) stays above the longest wait
-    expect(110_000).toBeLessThan(120_000);
+    expect(source).toContain("AbortSignal.timeout(decides() ? 165_000 : 10_000)");
+    // Claude's own hook timeout (180 s, claude-preset) stays above the longest wait
+    expect(165_000).toBeLessThan(HOOK_TIMEOUT_S * 1000);
   });
 });

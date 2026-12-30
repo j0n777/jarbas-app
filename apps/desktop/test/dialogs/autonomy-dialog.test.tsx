@@ -3,7 +3,7 @@ import type { AutonomyState } from '@jarbas/protocol';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AutonomyActions } from '../../src/renderer/autonomy/actions';
-import { AutonomyDialog, LOCKS_TEXT, RISK_ITEMS, RISK_TEXT } from '../../src/renderer/dialogs/Autonomy';
+import { AutonomyDialog, LOCKS_TEXT, MISSION_CODEX_TEXT, MISSION_PLANNING, MISSION_TEXT, RISK_ITEMS, RISK_TEXT } from '../../src/renderer/dialogs/Autonomy';
 import { initialState } from '../../src/renderer/state/reducers';
 import type { UiState } from '../../src/renderer/state/types';
 
@@ -14,7 +14,7 @@ const flush = () => act(async () => void (await new Promise((r) => setTimeout(r,
 const project = { root: 'c:\\proj', displayRoot: 'C:\\Proj', realRoot: 'C:\\Proj', name: 'jarbas', createdAt: 1 };
 const st = (autonomy: AutonomyState | undefined): UiState => ({ ...initialState, conn: 'open', projects: [project], ...(autonomy ? { autonomy } : {}) });
 function setup(autonomy: AutonomyState | undefined, set: AutonomyActions['set'] = vi.fn(async (): Promise<AutonomyState> => autonomy ?? { global: 'perguntar', projects: {} })) {
-  const actions: AutonomyActions = { set };
+  const actions: AutonomyActions = { set, setMission: vi.fn(), setDecider: vi.fn() };
   const onClose = vi.fn();
   render(<AutonomyDialog state={st(autonomy)} actions={actions} onClose={onClose} trustedOnly={false} />);
   return { set, onClose };
@@ -98,7 +98,7 @@ describe('AutonomyDialog', () => {
     const inner = { root: '/w/b/a', displayRoot: '/w/b/a', realRoot: '/w/b/a', name: 'a', createdAt: 2 };
     const set = vi.fn(async (): Promise<AutonomyState> => ({ global: 'autonomo_total', projects: { '/w/b': 'perguntar' } }));
     const autonomy: AutonomyState = { global: 'autonomo_total', projects: { '/w/b': 'perguntar' } };
-    render(<AutonomyDialog state={{ ...initialState, conn: 'open', projects: [outer, inner], autonomy }} actions={{ set }} onClose={vi.fn()} trustedOnly={false} />);
+    render(<AutonomyDialog state={{ ...initialState, conn: 'open', projects: [outer, inner], autonomy }} actions={{ set, setMission: vi.fn(), setDecider: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />);
     fireEvent.change(screen.getByRole('combobox', { name: 'Nível de a' }), { target: { value: 'autonomo_total' } });
     expect(set).not.toHaveBeenCalled();
     expect(screen.getByRole('group', { name: 'Aviso de risco' })).toBeTruthy();
@@ -109,7 +109,7 @@ describe('AutonomyDialog', () => {
 
   it("a pushed change of the pending scope's level drops the warning; a change elsewhere keeps it (final review minor)", () => {
     const set = vi.fn(async (): Promise<AutonomyState> => ({ global: 'perguntar', projects: {} }));
-    const view = (autonomy: AutonomyState) => <AutonomyDialog state={st(autonomy)} actions={{ set }} onClose={vi.fn()} trustedOnly={false} />;
+    const view = (autonomy: AutonomyState) => <AutonomyDialog state={st(autonomy)} actions={{ set, setMission: vi.fn(), setDecider: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />;
     const { rerender } = render(view({ global: 'perguntar', projects: {} }));
     fireEvent.change(ofProject(), { target: { value: 'autonomo_total' } });
     expect(screen.getByRole('group', { name: 'Aviso de risco' })).toBeTruthy();
@@ -178,7 +178,7 @@ describe('AutonomyDialog', () => {
     render(
       <AutonomyDialog
         state={{ ...initialState, conn: 'open', projects: [project, other], autonomy: { global: 'perguntar', projects: {} } }}
-        actions={{ set: vi.fn() }}
+        actions={{ set: vi.fn(), setMission: vi.fn(), setDecider: vi.fn() }}
         onClose={vi.fn()}
         trustedOnly={false}
       />,
@@ -191,5 +191,51 @@ describe('AutonomyDialog', () => {
   it('says it is loading before the daemon reported the levels', () => {
     setup(undefined);
     expect(screen.getByText('carregando…')).toBeTruthy();
+  });
+});
+
+describe('AutonomyDialog: Aprovação por missão', () => {
+  const sw = () => screen.getByRole('switch', { name: 'Aprovação por missão em jarbas' }) as HTMLInputElement;
+  function mission(autonomy: AutonomyState, setMission: AutonomyActions['setMission'] = vi.fn(async () => autonomy)) {
+    render(<AutonomyDialog state={st(autonomy)} actions={{ set: vi.fn(), setMission, setDecider: vi.fn() }} onClose={vi.fn()} trustedOnly={false} />);
+    return setMission;
+  }
+
+  it('is off by default, explained, and turned on only by a real mouse click', async () => {
+    const setMission = mission({ global: 'perguntar', projects: {} });
+    expect(sw().checked).toBe(false);
+    expect(screen.getByRole('dialog').textContent).toContain(MISSION_TEXT);
+    expect(screen.getByRole('dialog').textContent).toContain(MISSION_CODEX_TEXT);
+    fireEvent.click(sw(), { detail: 0 }); // keyboard "click"
+    await flush();
+    expect(setMission).not.toHaveBeenCalled();
+    expect(sw().checked).toBe(false);
+    fireEvent.click(sw(), { detail: 1 });
+    await flush();
+    expect(setMission).toHaveBeenCalledExactlyOnceWith('c:\\proj', true);
+    // the switch shows what the daemon reports, not the click
+    expect(sw().checked).toBe(false);
+  });
+
+  it('shows what the daemon reports and turns off with any click; a refusal is shown', async () => {
+    const setMission = mission(
+      { global: 'perguntar', projects: {}, mission: ['c:\\proj'] },
+      vi.fn(async (): Promise<AutonomyState> => {
+        throw new Error('projeto não registrado');
+      }),
+    );
+    expect(sw().checked).toBe(true);
+    fireEvent.click(sw(), { detail: 0 });
+    await flush();
+    expect(setMission).toHaveBeenCalledExactlyOnceWith('c:\\proj', false);
+    expect(screen.getByRole('alert').textContent).toContain('projeto não registrado');
+  });
+
+  it('is disabled with the reason when the project is in Planejar', () => {
+    const setMission = mission({ global: 'planejar', projects: {} });
+    expect(sw().disabled).toBe(true);
+    expect(screen.getByRole('dialog').textContent).toContain(MISSION_PLANNING);
+    fireEvent.click(sw(), { detail: 1 });
+    expect(setMission).not.toHaveBeenCalled();
   });
 });

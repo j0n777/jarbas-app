@@ -183,6 +183,8 @@ describe('capability tiers', () => {
     await reader.waitFor((m) => m.type === 'hello');
     const samples: Record<ClientMessage['type'], ClientRequest> = {
       list_sessions: { type: 'list_sessions' },
+      set_mission_approval: { type: 'set_mission_approval', projectRoot: project, enabled: true },
+      set_mission_decider: { type: 'set_mission_decider', decider: null },
       spawn_session: { type: 'spawn_session', spec: { kind: 'pty', preset: 'shell', projectRoot: project, title: 't' } },
       send_input: { type: 'send_input', sessionId: 'x', text: 'hi' },
       send_keys: { type: 'send_keys', sessionId: 'x', data: 'hi' },

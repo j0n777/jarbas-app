@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { antigravityPreset, codexPreset, codexResumablePreset, createClaudePreset, geminiPreset, HOOK_SCRIPT_PATH, hermesPreset, type PtyPreset, shellPreset, toSpawnCommand } from '@jarbas/adapter-pty';
-import { ClaudeBrainProvider, runCommitDraft, runGrounding, runHandoffSummary, runReflection } from '@jarbas/brain';
+import { antigravityPreset, codexPreset, codexResumablePreset, withCodexHooks, createClaudePreset, geminiPreset, HOOK_SCRIPT_PATH, hermesPreset, type PtyPreset, shellPreset, toSpawnCommand } from '@jarbas/adapter-pty';
+import { ClaudeBrainProvider, runCommitDraft, runGrounding, runHandoffSummary, runMissionReview, runReflection } from '@jarbas/brain';
 import type { AdapterFactory, SessionAdapter } from '@jarbas/core';
 import { minimalEnv, resolveExecutable } from '@jarbas/platform';
 import type { SessionInfo } from '@jarbas/protocol';
@@ -285,6 +285,8 @@ export function brainSetupFromProbe(probe: ClaudeProbe, log: Logger): BrainSetup
             runReflection(excerpt, { claudePath, workDir, log, ...(model !== undefined ? { model } : {}), ...(skills !== undefined ? { skills } : {}) }),
           // the grounding check of the automatic memory: the same confined call, haiku
           ground: (excerpt: string, { workDir }: { workDir: string }) => runGrounding(excerpt, { claudePath, workDir, log }),
+          // "Aprovação por missão": does a session's command serve what the user asked it (the same confined call, haiku)
+          mission: (state: string, { workDir }: { workDir: string }) => runMissionReview(state, { claudePath, workDir, log }),
           // Fase 4: the title and body of a commit / PR from the diff (the same confined call, haiku; the diff is untrusted)
           draft: (excerpt: string, { workDir }: { workDir: string }) => runCommitDraft(excerpt, { claudePath, workDir, log }),
         }
@@ -310,7 +312,14 @@ export function claudePresetFor(ctx: FactoryContext, opts: { skills?: boolean } 
 
 /** The PTY presets jarbasd offers. `codexResume` (3S-2): the codex preset with `resumeArgs` (probeCodex ok). */
 export function buildPtyPresets(ctx: FactoryContext, opts: { claude: boolean; codexResume?: boolean; skills?: boolean }): PtyPreset[] {
-  const presets = [shellPreset, opts.codexResume === true ? codexResumablePreset : codexPreset, hermesPreset, geminiPreset, antigravityPreset];
+  const codex = withCodexHooks(opts.codexResume === true ? codexResumablePreset : codexPreset, {
+    hookScript: HOOK_SCRIPT_PATH,
+    nodePath: process.execPath,
+    issueHookToken: (sessionId) => ctx.hooks.issue(sessionId),
+    hookUrl: ctx.hookUrl,
+    enabled: (info) => ctx.missionApproval?.(info.projectRoot) === true,
+  });
+  const presets = [shellPreset, codex, hermesPreset, geminiPreset, antigravityPreset];
   if (!opts.claude) return presets;
   return [...presets, claudePresetFor(ctx, { skills: opts.skills === true })];
 }
