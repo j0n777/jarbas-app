@@ -154,6 +154,8 @@ export interface ControllerPorts {
   playSound(name: 'online'): MaybeAsync<void>;
   /** The main window to the front and focused (spec §2 step 4). */
   focusWindow(): MaybeAsync<void>;
+  /** The island commands: put the windows away (`true`) or bring them back. Absent: a host without windows. */
+  island?(collapse: boolean): MaybeAsync<void>;
   /** The clap detector's playback gate (Task 1). */
   setPlaybackActive(active: boolean): MaybeAsync<void>;
   /** Codes and counters only, never spoken or transcribed text. */
@@ -1012,6 +1014,8 @@ export class VoiceController {
       this.#answerSpoken = false;
       this.stopSpeaking();
       this.#fire('brain_stop_failed', () => this.#ports.brainStop());
+    } else if (cmd === 'ilha' || cmd === 'abrir') {
+      this.#fire('port_failed', () => this.#ports.island?.(cmd === 'ilha'));
     } else if (this.#lastReply !== undefined && this.#say(this.#lastReply.text, this.#lastReply.source)) {
       this.#followUp = true;
     }

@@ -128,7 +128,7 @@ export interface VoiceDialogProps {
 
 /** The saved mode only (main saves, audits and swaps the windows; a refusal sends the saved value back). */
 function ModeSelect({ appearance, disabled }: { appearance: Appearance; disabled: boolean }) {
-  const { mode, closeToTray, pcEngine, effects3d } = useSyncExternalStore(appearance.subscribe, appearance.getState);
+  const { mode, closeToTray, pcEngine, effects3d, islandOnMinimize } = useSyncExternalStore(appearance.subscribe, appearance.getState);
   const effectsId = useId();
   return (
     <fieldset className="jdlg-field" disabled={disabled}>
@@ -144,6 +144,10 @@ function ModeSelect({ appearance, disabled }: { appearance: Appearance; disabled
       <label className="jdlg-check">
         <input type="checkbox" checked={closeToTray} onChange={(e) => appearance.setCloseToTray(e.target.checked)} />
         Fechar a janela mantém o Jarbas rodando
+      </label>
+      <label className="jdlg-check">
+        <input type="checkbox" checked={islandOnMinimize} onChange={(e) => appearance.setIslandOnMinimize(e.target.checked)} />
+        Minimizar recolhe para a ilha
       </label>
       <label className="jdlg-check" htmlFor={effectsId}>
         Efeitos 3D

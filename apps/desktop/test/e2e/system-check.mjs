@@ -163,7 +163,7 @@ const readJson = (f) => {
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** appearance.json (AppearancePrefs, strict: src/main/appearance.ts) holds the mode plus the other preferences: compare the mode, and that nothing outside the schema was written. */
-const APPEARANCE_KEYS = ['closeToTray', 'effects3d', 'mode', 'trayNoticed'];
+const APPEARANCE_KEYS = ['closeToTray', 'effects3d', 'islandOnMinimize', 'mode', 'trayNoticed'];
 const appearanceIs = (mode) => {
   const j = readJson(appearanceFile);
   return !!j && j.mode === mode && Object.keys(j).every((k) => APPEARANCE_KEYS.includes(k));
@@ -426,7 +426,7 @@ try {
   {
     const actions = (await dockPage.locator('.jk-bar .jk-action').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.textContent))).join('|');
     const pill = (await dockPage.locator('.jk-pill').innerText()).trim();
-    check('the dock shows "Nenhuma sessão" (only non-zero counts) and only "Nova sessão" and "Menu"', pill === 'Nenhuma sessão' && actions === 'Nova sessão|Menu', `${pill} / ${actions}`);
+    check('the dock shows "Nenhuma sessão" (only non-zero counts) and only "Nova sessão", "Recolher para a ilha" and "Menu"', pill === 'Nenhuma sessão' && actions === 'Nova sessão|Recolher para a ilha|Menu', `${pill} / ${actions}`);
     check('no autonomy chip at the default level in the dock', (await dockPage.locator('.ji-autonomy').count()) === 0);
   }
   // the window follows the bar's width (dock_resize): wait for it before the picture
@@ -449,7 +449,7 @@ try {
     );
     check(
       'the dock Menu lists Trabalho / Mente / Capacidades / Voz e autonomia / Sistema, "Sair do Jarbas" last',
-      groups.join(' | ') === 'Trabalho: Tarefas, Sessões externas, Projetos | Mente: Memória | Capacidades: Cérebro, Conexões, Skills, Rotinas, Outros agentes | Voz e autonomia: Voz, Autonomia | Sistema: Backup, Painel (HUD), Ajuda e tutorial, O que pedir, Canvas, Sair do Jarbas',
+      groups.join(' | ') === 'Trabalho: Tarefas, Sessões externas, Projetos | Mente: Memória | Capacidades: Cérebro, Conexões, Skills, Rotinas, Outros agentes | Voz e autonomia: Voz, Autonomia | Sistema: Backup, Painel (HUD), Ajuda e tutorial, O que pedir, Recolher para a ilha, Canvas, Sair do Jarbas',
       groups.join(' | '),
     );
     const menuBottom = await dockPage.evaluate(() => Math.ceil(document.querySelector('[role="menu"]').getBoundingClientRect().bottom));

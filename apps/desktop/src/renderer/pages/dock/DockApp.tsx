@@ -33,6 +33,7 @@ export function DockApp({ host }: { host: PageHost }) {
   const focusSession = useCallback((sessionId: string) => host.api.send({ type: 'session_focus', sessionId }), [host]);
   const dismissPairedAlert = useCallback(() => host.store.dispatch({ type: 'ui:dismiss_paired_alert' }), [host]);
   const onCanvasMode = useCallback(() => host.api.send({ type: 'mode_set', mode: 'canvas' }), [host]);
+  const onCollapse = useCallback(() => host.api.send({ type: 'island_collapse' }), [host]);
   const onQuit = useCallback(() => host.api.send({ type: 'app_quit' }), [host]);
   const onRetry = useCallback(() => host.api.send({ type: 'daemon:retry' }), [host]);
   const [pc, setPc] = useState<PcBarState>({ busy: false });
@@ -83,6 +84,7 @@ export function DockApp({ host }: { host: PageHost }) {
       focusSession={focusSession}
       dismissPairedAlert={dismissPairedAlert}
       onCanvasMode={onCanvasMode}
+      onCollapse={onCollapse}
       onQuit={onQuit}
       onRetry={onRetry}
       voice={voice}

@@ -97,6 +97,8 @@ export interface VoiceServiceOptions {
   fetch: FetchLike;
   /** The main window to the front and focused (spec §2 step 4). */
   focusMain(): void;
+  /** The spoken island commands: put the windows away (`true`) or bring them back. */
+  island?(collapse: boolean): void;
   log: Log;
   clock?: Clock;
   /**
@@ -405,6 +407,7 @@ export class VoiceService {
         brainStop: () => this.#o.bridge.brainStop(),
         playSound: () => this.#o.audio.send({ type: 'chime' }),
         focusWindow: () => this.#o.focusMain(),
+        island: (collapse) => this.#o.island?.(collapse),
         // Deliberately a no-op: the hidden window's own player drives the clap detector's playback gate (and its echo
         // tail) from what it actually plays, which is more exact than main's view; the controller's call stays for
         // engines without that player (tests, other hosts).

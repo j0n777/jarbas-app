@@ -64,7 +64,7 @@ describe('index.ts wiring (source mirror: main cannot be loaded outside Electron
     expect(indexSrc).toMatch(/function onLoaded\([\s\S]*?releaseLayoutAfterRestore\(\);\s*bridge\?\.resendState\(\);\s*voice\?\.resend\(\);\s*vision\?\.resend\(\);\s*routines\?\.resend\(\);\s*backup\?\.resend\(\);\s*chatExport\?\.resend\(\);\s*localModel\?\.resend\(\);\s*emitAppearance\(\);/);
     expect(indexSrc).toContain('focusMain: () => windows?.focusMain(),');
     // fix round 1 M3: no window left after a failed switch → the saved mode's windows open again
-    expect(indexSrc).toMatch(/app\.on\('second-instance', \(\) => \{\s*if \(!modes\?\.ensureWindows\(\)\) windows\?\.focusMain\(\);\s*\}\);/);
+    expect(indexSrc).toMatch(/app\.on\('second-instance', \(\) => \{\s*if \(!modes\?\.ensureWindows\(\)\) windows\?\.restore\(\{ open: true \}\);\s*\}\);/);
     expect(indexSrc).toContain('isFocused: () => windows?.isFocused() ?? false,');
     expect(indexSrc).toMatch(/onControlOpen: \(\) => \{[\s\S]*?void b\.listSessionsStrict\(\)\.then\(\s*\(list\) => windows\?\.onSessionsListed\(list\),/);
   });
@@ -89,7 +89,7 @@ describe('index.ts wiring (source mirror: main cannot be loaded outside Electron
     expect(ctor).toContain('audit: (mode) => void modeAudit?.record(mode),');
     expect(ctor).toContain('quit: () => app.quit(),');
     expect(indexSrc).not.toMatch(/app\.relaunch|switchingMode|modeSwitches|async function setMode\(/);
-    expect(indexSrc).toMatch(/function emitAppearance\(\): void \{\s*emit\(\{ type: 'appearance', mode: modes\?\.mode \?\? appearance\.mode, closeToTray: appearance\.closeToTray, pcEngine, effects3d: appearance\.effects3d \}\);\s*tray\?\.refresh\(\);\s*\}/);
+    expect(indexSrc).toMatch(/function emitAppearance\(\): void \{\s*emit\(\{ type: 'appearance', mode: modes\?\.mode \?\? appearance\.mode, closeToTray: appearance\.closeToTray, pcEngine, effects3d: appearance\.effects3d, islandOnMinimize: appearance\.islandOnMinimize \}\);\s*tray\?\.refresh\(\);\s*\}/);
     expect(indexSrc).toContain("modeAudit = new ModeAudit({ audit: (mode) => b.auditEvent('appearance_mode', { mode }), log });");
     expect(indexSrc).toMatch(/onControlOpen: \(\) => \{[\s\S]*?void modeAudit\?\.flush\(\);/);
     expect(indexSrc).toMatch(/app\.on\('window-all-closed', \(\) => \{\s*if \(!modes\?\.switching\) app\.quit\(\);\s*\}\);/);
@@ -116,8 +116,11 @@ describe('electron-factory.ts (source mirror: BrowserWindow options per kind)', 
     return factorySrc.slice(start, next < 0 ? undefined : next);
   };
 
-  it('alwaysOnTop only on the dock, the aura and the single-display HUD overlay; the aura is unfocusable, click-through and uses the read-only preload; the dialogs window is a modal child; sessions are framed and the canvas is frameless, both with the icon', () => {
-    expect(factorySrc.match(/alwaysOnTop: true/g)).toHaveLength(2);
+  it('alwaysOnTop only on the dock, the aura, the island and the single-display HUD overlay; the aura is unfocusable, click-through and uses the read-only preload; the dialogs window is a modal child; sessions are framed and the canvas is frameless, both with the icon', () => {
+    expect(factorySrc.match(/alwaysOnTop: true/g)).toHaveLength(3);
+    expect(branch('island')).toContain('alwaysOnTop: true');
+    expect(branch('island')).toContain('skipTaskbar: true');
+    expect(branch('island')).toContain('secureWebPreferences(o.preload');
     expect(factorySrc.match(/setAlwaysOnTop\(/g)).toHaveLength(1);
     expect(branch('dock')).toContain('alwaysOnTop: true');
     expect(branch('dock')).toContain('skipTaskbar: true');
@@ -130,8 +133,8 @@ describe('electron-factory.ts (source mirror: BrowserWindow options per kind)', 
     expect(factorySrc).toContain("if (spec.kind === 'aura') w.setIgnoreMouseEvents(true);");
     // the level is explicit for both (Electron's default 'floating' sits behind the taskbar on Windows and is not
     // topmost when the taskbar is not): only the dock and the aura have one; keepOnTop re-asserts it
-    expect(factorySrc).toContain("const ON_TOP_LEVEL = { dock: 'pop-up-menu', aura: 'screen-saver', hud: 'pop-up-menu' } as const;");
-    expect(factorySrc).toContain("const onTopLevel = spec.kind === 'dock' || spec.kind === 'aura' || (spec.kind === 'hud' && spec.hudOverlay === true) ? ON_TOP_LEVEL[spec.kind] : undefined;");
+    expect(factorySrc).toContain("const ON_TOP_LEVEL = { dock: 'pop-up-menu', aura: 'screen-saver', hud: 'pop-up-menu', island: 'pop-up-menu' } as const;");
+    expect(factorySrc).toContain("const onTopLevel = spec.kind === 'dock' || spec.kind === 'aura' || spec.kind === 'island' || (spec.kind === 'hud' && spec.hudOverlay === true) ? ON_TOP_LEVEL[spec.kind] : undefined;");
     expect(factorySrc).toMatch(/const keepOnTop = \(\): void => \{\s*if \(onTopLevel !== undefined && !w\.isDestroyed\(\)\) w\.setAlwaysOnTop\(true, onTopLevel\);\s*\};\s*keepOnTop\(\);/);
     expect(factorySrc).toContain('keepOnTop: () => alive() && keepOnTop(),');
     expect(factorySrc).not.toMatch(/'floating'|'status'|'main-menu'|'modal-panel'|'torn-off-menu'/);
@@ -143,8 +146,8 @@ describe('electron-factory.ts (source mirror: BrowserWindow options per kind)', 
     expect(factorySrc.match(/webviewTag: true/g)).toHaveLength(1);
     // DevTools only outside packaged builds, for every window kind (the audio window gets the same rule from `packaged`)
     expect(indexSrc).toContain('devTools: !app.isPackaged');
-    expect(factorySrc.match(/secureWebPreferences\(/g)).toHaveLength(6);
-    expect(factorySrc.match(/secureWebPreferences\([^)]*o\.devTools\)/g)).toHaveLength(6);
+    expect(factorySrc.match(/secureWebPreferences\(/g)).toHaveLength(7);
+    expect(factorySrc.match(/secureWebPreferences\([^)]*o\.devTools\)/g)).toHaveLength(7);
     expect(branch('session')).toContain('icon: o.icon');
     expect(branch('session')).not.toMatch(/alwaysOnTop|frame: false/);
     expect(branch('dialogs')).not.toMatch(/alwaysOnTop|frame: false/);
@@ -237,7 +240,7 @@ describe('lote C wiring: tray, close-to-tray, graceful quit, Menu shortcut (sour
 
   it('the Menu shortcut is registered by main itself (not the manager\'s facade, whose unregisterAll runs on a mode switch) and opens the main window and the Menu', () => {
     expect(indexSrc).toContain('globalShortcut.register(MENU_SHORTCUT, openMenuFromShortcut)');
-    expect(indexSrc).toMatch(/function openMenuFromShortcut\(\): void \{\s*windows\?\.focusMain\(\);\s*windows\?\.emit\(\{ type: 'open_menu' \}\);\s*\}/);
+    expect(indexSrc).toMatch(/function openMenuFromShortcut\(\): void \{\s*windows\?\.restore\(\{ open: true \}\);\s*windows\?\.emit\(\{ type: 'open_menu' \}\);\s*\}/);
     expect(factorySrc).toMatch(/unregisterAll: \(\) => \{\s*for \(const a of mine\) \{/);
     expect(factorySrc).not.toContain('globalShortcut.unregisterAll()');
   });

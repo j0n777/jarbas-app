@@ -737,7 +737,7 @@ describe('VoiceDialog (spec §2/§6)', () => {
 describe('VoiceDialog "Modo de uso" (Plan 3E)', () => {
   /** A fake Appearance store: `push` is main's `appearance` message. */
   function fakeAppearance(mode: AppearanceMode) {
-    let state: { mode: AppearanceMode; closeToTray: boolean; pcEngine: 'jarbas' | 'windows-mcp'; effects3d: Effects3D } = { mode, closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado' };
+    let state: { mode: AppearanceMode; closeToTray: boolean; pcEngine: 'jarbas' | 'windows-mcp'; effects3d: Effects3D; islandOnMinimize: boolean } = { mode, closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado', islandOnMinimize: true };
     const subs = new Set<() => void>();
     const appearance: Appearance = {
       getState: () => state,
@@ -749,10 +749,11 @@ describe('VoiceDialog "Modo de uso" (Plan 3E)', () => {
       setCloseToTray: vi.fn(),
       setPcEngine: vi.fn(),
       setEffects3d: vi.fn(),
+      setIslandOnMinimize: vi.fn(),
     };
     const push = (next: AppearanceMode) =>
       act(() => {
-        state = { mode: next, closeToTray: true, pcEngine: state.pcEngine, effects3d: state.effects3d };
+        state = { mode: next, closeToTray: true, pcEngine: state.pcEngine, effects3d: state.effects3d, islandOnMinimize: state.islandOnMinimize };
         for (const cb of subs) cb();
       });
     return { appearance, push };
@@ -768,6 +769,14 @@ describe('VoiceDialog "Modo de uso" (Plan 3E)', () => {
   }
 
   const radio = (name: RegExp) => screen.getByRole('radio', { name }) as HTMLInputElement;
+
+  it('"Minimizar recolhe para a ilha" is on by default and asks main (island_on_minimize_set) on a click', () => {
+    const { appearance } = setupMode('canvas');
+    const box = screen.getByRole('checkbox', { name: 'Minimizar recolhe para a ilha' }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(appearance.setIslandOnMinimize).toHaveBeenCalledWith(false);
+  });
 
   it('"Motor experimental (Windows-MCP)" is off by default, says what it needs, and asks main (pc_engine_set) on a click', () => {
     const { appearance } = setupMode('canvas');
@@ -816,12 +825,12 @@ describe('VoiceDialog "Modo de uso" (Plan 3E)', () => {
     let cb: (m: unknown) => void = () => {};
     const send = vi.fn();
     const a = createAppearance({ send, on: (c: (m: unknown) => void) => ((cb = c), () => {}) } as never);
-    expect(a.getState()).toEqual({ mode: 'canvas', closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado' });
+    expect(a.getState()).toEqual({ mode: 'canvas', closeToTray: true, pcEngine: 'jarbas', effects3d: 'ligado', islandOnMinimize: true });
     cb({ type: 'appearance', mode: 'system', closeToTray: false });
-    expect(a.getState()).toEqual({ mode: 'system', closeToTray: false, pcEngine: 'jarbas', effects3d: 'ligado' });
+    expect(a.getState()).toEqual({ mode: 'system', closeToTray: false, pcEngine: 'jarbas', effects3d: 'ligado', islandOnMinimize: true });
     // an older message without the field keeps the last known value
     cb({ type: 'appearance', mode: 'canvas' });
-    expect(a.getState()).toEqual({ mode: 'canvas', closeToTray: false, pcEngine: 'jarbas', effects3d: 'ligado' });
+    expect(a.getState()).toEqual({ mode: 'canvas', closeToTray: false, pcEngine: 'jarbas', effects3d: 'ligado', islandOnMinimize: true });
     cb({ type: 'appearance', mode: 'canvas', pcEngine: 'windows-mcp' });
     expect(a.getState().pcEngine).toBe('windows-mcp');
     a.setPcEngine('jarbas');

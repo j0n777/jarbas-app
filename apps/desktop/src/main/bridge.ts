@@ -442,6 +442,7 @@ export class Bridge {
       case 'close_to_tray_set':
       case 'pc_engine_set':
       case 'effects3d_set':
+      case 'island_on_minimize_set':
         try {
           this.#o.onAppearance?.(msg);
         } catch (e) {
@@ -458,6 +459,11 @@ export class Bridge {
       case 'hud_set':
       case 'hud_toggle':
       case 'hud_close':
+      case 'island_collapse':
+      case 'island_restore':
+      case 'island_size':
+      case 'island_hit':
+      case 'island_drag':
         try {
           this.#o.onWindows?.(msg);
         } catch (e) {

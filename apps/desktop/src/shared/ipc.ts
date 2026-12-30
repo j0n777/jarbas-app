@@ -439,6 +439,18 @@ export const RendererToMain = z.discriminatedUnion('type', [
   z.object({ type: z.literal('pc_engine_set'), engine: z.enum(['jarbas', 'windows-mcp']) }).strict(),
   /** "Efeitos 3D" (appearance.json `effects3d`): main saves it and pushes `appearance` back. */
   z.object({ type: z.literal('effects3d_set'), mode: Effects3D }).strict(),
+  /** "Minimizar recolhe para a ilha" (appearance.json `islandOnMinimize`): main saves it and pushes `appearance` back. */
+  z.object({ type: z.literal('island_on_minimize_set'), on: z.boolean() }).strict(),
+  /** "Recolher para a ilha": every window is put away and the island shows (canvas, dock and HUD). */
+  z.object({ type: z.literal('island_collapse') }).strict(),
+  /** The island's "Abrir Jarbas" (`then`: also open the Menu or show the panel). Island only, like the three below. */
+  z.object({ type: z.literal('island_restore'), then: z.enum(['menu', 'hud']).optional() }).strict(),
+  /** The island's content height: main grows its window only for a tall card. */
+  z.object({ type: z.literal('island_size'), height: z.number().int().min(1).max(4000) }).strict(),
+  /** The pointer is over the pill (the window takes the mouse) or left it (it lets the mouse through). */
+  z.object({ type: z.literal('island_hit'), on: z.boolean() }).strict(),
+  /** A horizontal drag of the pill; `done` on release (the position is saved). */
+  z.object({ type: z.literal('island_drag'), dx: z.number().finite().min(-20_000).max(20_000), done: z.boolean() }).strict(),
   /** "Sair do Jarbas" (Menu → Sistema): the same graceful quit as the tray's item. The canvas and the dock only. */
   z.object({ type: z.literal('app_quit') }).strict(),
   /*
@@ -485,13 +497,13 @@ export type ExternalRendererMessage = Extract<RendererToMain, { type: 'chat_expo
 /** The renderer's first-run choice, handled by main itself. */
 export type FirstRunRendererMessage = Extract<RendererToMain, { type: 'first_run_set' }>;
 /** The renderer's mode switch, handled by main itself. */
-export type AppearanceRendererMessage = Extract<RendererToMain, { type: 'mode_set' | 'close_to_tray_set' | 'pc_engine_set' | 'effects3d_set' }>;
+export type AppearanceRendererMessage = Extract<RendererToMain, { type: 'mode_set' | 'close_to_tray_set' | 'pc_engine_set' | 'effects3d_set' | 'island_on_minimize_set' }>;
 /** The Navegador pane's decision on a held final click, handled by main's BrowserController. */
 export type BrowserRendererMessage = Extract<RendererToMain, { type: 'browser_decision' }>;
 /** The dock's Computador bar (decision on a held desktop action, or Parar), handled by main's PcController. */
 export type PcRendererMessage = Extract<RendererToMain, { type: 'pc_decision' | 'pc_stop' }>;
 /** Plan 3E: the window messages, handed by the Bridge to main's WindowManager. */
-export type WindowsRendererMessage = Extract<RendererToMain, { type: 'dialog_open' | 'dialog_visible' | 'dock_resize' | 'session_focus' | 'session:whoami' | 'frame_control' | 'app_quit' | 'hud_set' | 'hud_toggle' | 'hud_close' }>;
+export type WindowsRendererMessage = Extract<RendererToMain, { type: 'dialog_open' | 'dialog_visible' | 'dock_resize' | 'session_focus' | 'session:whoami' | 'frame_control' | 'app_quit' | 'hud_set' | 'hud_toggle' | 'hud_close' | 'island_collapse' | 'island_restore' | 'island_size' | 'island_hit' | 'island_drag' }>;
 
 export const ConnState = z.enum(['starting', 'connecting', 'open', 'reconnecting', 'pairing', 'error', 'stopped']);
 export type ConnState = z.infer<typeof ConnState>;
@@ -545,7 +557,7 @@ export const MainToRenderer = z.discriminatedUnion('type', [
   /** Plan 3S-2: the chat import as main holds it (counts and a code only, never a path); main → renderer only. */
   z.object({ type: z.literal('external_state'), state: ExternalState }).strict(),
   /** Plan 3E: the saved mode (the Voz dialog's radios; the dock's "Canvas" button). */
-  z.object({ type: z.literal('appearance'), mode: AppearanceMode, closeToTray: z.boolean().optional(), pcEngine: z.enum(['jarbas', 'windows-mcp']).optional(), effects3d: Effects3D.optional() }).strict(),
+  z.object({ type: z.literal('appearance'), mode: AppearanceMode, closeToTray: z.boolean().optional(), pcEngine: z.enum(['jarbas', 'windows-mcp']).optional(), effects3d: Effects3D.optional(), islandOnMinimize: z.boolean().optional() }).strict(),
   /** The global shortcut for the Menu (main/index.ts): the island or the dock opens its Menu. */
   z.object({ type: z.literal('open_menu') }).strict(),
   /** Plan 3E: main asks the dialogs window to open/close a dialog (the dock's quick actions; a routine's focus_task in system mode). */

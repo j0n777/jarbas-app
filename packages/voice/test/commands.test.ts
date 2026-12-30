@@ -59,6 +59,20 @@ describe('local commands (spec §3: fixed list, compared after foldText)', () =>
     expect(localCommand(text)).toBeUndefined();
   });
 
+  it.each([
+    ['Minimiza.', 'ilha'],
+    ['modo ilha', 'ilha'],
+    ['Jarbas, recolhe', 'ilha'],
+    ['abre o Jarbas', 'abrir'],
+    ['Ei Jarbas, abre a tela', 'abrir'],
+  ] as const)('island mode: "%s" → %s', (text, want) => {
+    expect(localCommand(text)).toBe(want);
+  });
+
+  it.each(['minimiza a janela', 'recolhe os logs', 'abre o projeto', 'abre a tela de memórias', 'ativa o modo ilha agora', 'abre'])('island mode: only the exact whole utterance, not "%s"', (text) => {
+    expect(localCommand(text)).toBeUndefined();
+  });
+
   it('never throws on a non-string', () => {
     expect(localCommand(undefined as unknown as string)).toBeUndefined();
   });

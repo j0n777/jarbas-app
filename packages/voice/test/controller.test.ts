@@ -2063,6 +2063,17 @@ describe('stop words ("para", "esquece"…) in one breath and in a normal turn',
     expect(commands(t)).toEqual([]);
   });
 
+  it('one breath: the island commands call the host and never reach the brain', () => {
+    const island: boolean[] = [];
+    const t = setup({ overrides: { island: (collapse) => void island.push(collapse) } });
+    expect(t.c.wakeUtterance(wordWake, 'Jarbas, modo ilha', info)).toBe(true);
+    expect(t.c.wakeUtterance(wordWake, 'Jarbas, abre a tela', info)).toBe(true);
+    expect(island).toEqual([true, false]);
+    expect(t.of('send')).toEqual([]);
+    expect(t.of('speak')).toEqual([]);
+    expect(commands(t)).toEqual([{ command: 'ilha' }, { command: 'abrir' }]);
+  });
+
   it('a normal turn: "para" / "esquece" are local, "para o servidor" goes to the brain', async () => {
     const t = setup();
     toFinal(t).d.resolve('para');
