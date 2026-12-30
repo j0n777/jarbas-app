@@ -141,10 +141,11 @@ export interface ControllerPorts {
   transcribePartial(pcm: Int16Array, signal: AbortSignal): MaybeAsync<string>;
   /**
    * Whisper with the configured model over the whole phrase → raw stdout. `signal`: timeout, mute, disable.
-   * `info.speechMs`: the audio from the speech start to the end of the phrase (the leading wait excluded) — what
+   * `info.answering`: a permission card or a confirmation waits for a spoken answer.
+   * `info.voiceMs`: how much of it the VAD called voice (0: nothing). `info.speechMs`: the audio from the speech start to the end of the phrase (the leading wait excluded) — what
    * decides a command-length final.
    */
-  transcribeFinal(pcm: Int16Array, signal: AbortSignal, info: { speechMs: number }): MaybeAsync<string>;
+  transcribeFinal(pcm: Int16Array, signal: AbortSignal, info: { speechMs: number; voiceMs: number; answering?: boolean }): MaybeAsync<string>;
   /**
    * brain_say through the Bridge: origin 'voice', or 'voice_followup' when `info.followUp` (the turn was opened by the
    * follow-up window, after Jarbas spoke). Rejects when not delivered. `signal`: mute, disable.
@@ -936,7 +937,8 @@ export class VoiceController {
     // the audio from the speech start on decides whether the turn is command-length (the engine's fast decoding), not
     // the whole turn with the wait before the user spoke (turn sample offsets: the same count as `pcm`)
     const start = Number.isFinite(speechStart) && speechStart > 0 ? Math.min(speechStart, pcm.length) : 0;
-    const info = { speechMs: audioMs(pcm.length - start) };
+    const answering = this.#cards.size > 0 || this.#announced !== undefined || this.#turnAnnounced !== undefined;
+    const info = { speechMs: audioMs(pcm.length - start), voiceMs: this.#transcribing.voiceMs, ...(answering ? { answering } : {}) };
     void this.#run((signal) => this.#ports.transcribeFinal(pcm, signal, info), whisperTimeoutMs(pcm.length, 'final')).promise.then((o) =>
       this.#onFinal(t.id, o),
     );

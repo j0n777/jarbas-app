@@ -45,6 +45,14 @@ describe('fixed engine table (spec §6)', () => {
     expect(itemsFor('win32', 'arm64')).toEqual([]);
   });
 
+  it('TinyASR: the model, the VAD and the four builds, pinned to one commit, on every platform', () => {
+    for (const [os, arch] of [['win32', 'x64'], ['linux', 'x64'], ['darwin', 'arm64']] as const) {
+      const items = itemsFor(os, arch).filter((i) => i.engine === 'tinyasr');
+      expect(items.map((i) => i.id)).toEqual(['tinyasr-model', 'tinyasr-vad', 'tinyasr-mt-relaxed', 'tinyasr-mt', 'tinyasr-st-relaxed', 'tinyasr-st']);
+      for (const i of items) expect(i.url).toContain('/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/');
+    }
+  });
+
   it('voices carry their sample rates', () => {
     const w = itemsFor('win32', 'x64');
     expect(w.find((i) => i.id === 'voice-faber')).toMatchObject({ voice: 'pt_BR-faber-medium', sampleRate: 22_050 });

@@ -25,14 +25,17 @@ export const MicState = z.enum(['off', 'watching', 'listening', 'recording']);
 export type MicState = z.infer<typeof MicState>;
 export const EngineState = z.enum(['ready', 'missing', 'downloading', 'error']);
 export type EngineState = z.infer<typeof EngineState>;
-export const VoiceEngineName = z.enum(['whisper', 'piper', 'kokoro', 'wake']);
+export const VoiceEngineName = z.enum(['whisper', 'piper', 'kokoro', 'wake', 'tinyasr']);
 export type VoiceEngineName = z.infer<typeof VoiceEngineName>;
 /** The final pass model (tiny is always the provisional one, never configurable). */
 export const WhisperModel = z.enum(['base', 'small', 'medium']);
 export type WhisperModel = z.infer<typeof WhisperModel>;
 /** Any model a transcription may have used (tiny: the provisional pass). Audit only. */
-export const TranscribeModel = z.enum(['tiny', 'base', 'small', 'medium']);
+export const TranscribeModel = z.enum(['tiny', 'base', 'small', 'medium', 'tinyasr']);
 export type TranscribeModel = z.infer<typeof TranscribeModel>;
+/** "Preciso" (whisper.cpp) or "Rápido" (TinyASR, CPU only). */
+export const SttEngine = z.enum(['whisper', 'tinyasr']);
+export type SttEngine = z.infer<typeof SttEngine>;
 export const PiperVoice = z.enum(['pt_BR-faber-medium', 'pt_BR-edresson-low']);
 export type PiperVoice = z.infer<typeof PiperVoice>;
 /** The speech engine: Piper (default) or Kokoro-82M (natural voice, optional download; Piper stays the fallback). */
@@ -86,6 +89,8 @@ export const VoiceSettings = z
     inputDeviceId: deviceId.nullable(),
     outputDeviceId: deviceId.nullable(),
     whisperModel: WhisperModel,
+    /** The speech recognition engine. Absent = whisper (settings written before TinyASR existed keep their engine). */
+    sttEngine: SttEngine.optional(),
     voice: PiperVoice,
     /** Absent = piper (settings written before Kokoro existed stay valid). */
     speech: SpeechEngine.optional(),
@@ -124,7 +129,7 @@ export type VoiceItemStatus = z.infer<typeof VoiceItemStatus>;
 export const VoiceItemState = z
   .object({
     id: VoiceItemId,
-    engine: z.enum(['whisper', 'piper', 'kokoro']),
+    engine: z.enum(['whisper', 'piper', 'kokoro', 'tinyasr']),
     label: z.string().max(120),
     bytes: z.number().int().nonnegative(),
     state: VoiceItemStatus,
@@ -238,6 +243,7 @@ export const VoiceSetupState = z
   .strict();
 export type VoiceSetupState = z.infer<typeof VoiceSetupState>;
 
+/** `whisper` is the state of the SELECTED recognition engine (whisper.cpp or TinyASR). */
 const Engines = z.object({ whisper: EngineState, piper: EngineState, kokoro: EngineState.optional(), wake: EngineState }).strict();
 
 /** Push main→renderer `voice_state` (spec §5). Never travels through the daemon. */

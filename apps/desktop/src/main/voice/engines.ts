@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { EngineState, VoiceSettings } from '@jarbas/protocol';
 import { type GgmlModel, type PiperVoiceName, type TreeEntry, type VoiceItemSpec, isPinnedSha, treeDigestInput } from '@jarbas/voice';
+import type { TinyAsrFiles } from './tinyasr';
 
 export const voiceDirOf = (dataDir: string): string => path.join(dataDir, 'voice');
 
@@ -138,10 +139,12 @@ export interface EngineSet {
   /** Kokoro: the worker run by this binary as Node, with the verified runtime and model directories (ready only when all three items are). */
   kokoro?: PiperCommand;
   voices: Partial<Record<PiperVoiceName, { model: string; sampleRate: number }>>;
+  /** The fast recognition engine: only when every one of its files is verified. */
+  tinyasr?: TinyAsrFiles;
 }
 
 /** Per engine, when any of its files on disk failed verification (mismatch): the engine is `error`, code `verify_failed`. */
-export type EngineErrors = Partial<Record<'whisper' | 'piper' | 'kokoro', 'verify_failed'>>;
+export type EngineErrors = Partial<Record<'whisper' | 'piper' | 'kokoro' | 'tinyasr', 'verify_failed'>>;
 
 /** The only entries the voice root may hold (directories), plus the status file written by the desktop. */
 /** `wake`: Plan 3B.1, the user's wake model, its results, the training log and the trainer's --out folders. */
@@ -187,7 +190,7 @@ export async function resolveEngines(
   const errors: EngineErrors = {};
   if (!(await voiceRootClean(voiceDir))) {
     for (const s of specs) checks[s.id] = 'mismatch';
-    return { set: { whisper: [], models: {}, voices: {} }, checks, errors: { whisper: 'verify_failed', piper: 'verify_failed', ...(specs.some((s) => s.engine === 'kokoro') ? { kokoro: 'verify_failed' as const } : {}) } };
+    return { set: { whisper: [], models: {}, voices: {} }, checks, errors: { whisper: 'verify_failed', piper: 'verify_failed', ...(specs.some((s) => s.engine === 'tinyasr') ? { tinyasr: 'verify_failed' as const } : {}), ...(specs.some((s) => s.engine === 'kokoro') ? { kokoro: 'verify_failed' as const } : {}) } };
   }
   for (const s of specs) {
     checks[s.id] = await checkItem(voiceDir, s, cache);
@@ -236,6 +239,8 @@ export async function resolveEngines(
       extraEnv: { ELECTRON_RUN_AS_NODE: '1' },
     };
   }
+  const tiny = tinyAsrFiles(voiceDir, specs, checks);
+  if (tiny) set.tinyasr = tiny;
   for (const v of specs) {
     if (v.role !== 'voice' || !v.voice || !ready(v)) continue;
     const cfg = specs.find((x) => x.role === 'voice-config' && x.voice === v.voice);
@@ -244,9 +249,24 @@ export async function resolveEngines(
   return { set, checks, errors };
 }
 
+/** The fast engine's verified files, or undefined while any is missing or wrong. */
+export function tinyAsrFiles(voiceDir: string, specs: readonly VoiceItemSpec[], checks: Readonly<Record<string, ItemCheck>>): TinyAsrFiles | undefined {
+  const path_ = (id: string): string | undefined => {
+    const s = specs.find((x) => x.id === id && x.role === 'tinyasr');
+    return s && checks[id] === 'ready' ? itemPath(voiceDir, s.dest) : undefined;
+  };
+  const [model, vad, mtRelaxed, mt, stRelaxed, st] = ['tinyasr-model', 'tinyasr-vad', 'tinyasr-mt-relaxed', 'tinyasr-mt', 'tinyasr-st-relaxed', 'tinyasr-st'].map(path_);
+  return model && vad && mtRelaxed && mt && stRelaxed && st ? { model, vad, wasm: { 'mt-relaxed': mtRelaxed, mt, 'st-relaxed': stRelaxed, st } } : undefined;
+}
+
 /** Needed for the voice with these settings: one whisper build (CPU; CUDA is optional), tiny, the model, Piper, the voice. */
 export function isRequired(spec: VoiceItemSpec, settings: VoiceSettings): boolean {
+  const fast = settings.sttEngine === 'tinyasr';
+  // with the fast engine selected whisper is only its fallback
+  if (fast && spec.engine === 'whisper') return false;
   switch (spec.role) {
+    case 'tinyasr':
+      return fast;
     case 'whisper-cpu':
     case 'piper':
       return true;
@@ -270,7 +290,7 @@ export function engineStates(o: {
   specs: readonly VoiceItemSpec[];
 }): { whisper: EngineState; piper: EngineState; kokoro: EngineState } {
   const bad = (c: ItemCheck | undefined) => c === 'mismatch' || c === 'unverified';
-  const state = (engine: 'whisper' | 'piper' | 'kokoro'): EngineState => {
+  const state = (engine: 'whisper' | 'piper' | 'kokoro' | 'tinyasr'): EngineState => {
     const mine = o.specs.filter((s) => s.engine === engine);
     const binaries = mine.filter((s) => s.role === 'whisper-cpu' || s.role === 'whisper-cuda');
     // Kokoro is optional as a whole: its three items count together, selected or not (never "ready" on an empty set)
@@ -282,5 +302,6 @@ export function engineStates(o: {
     const binaryOk = engine !== 'whisper' || binaries.some((s) => o.checks[s.id] === 'ready');
     return binaryOk && needed.length > 0 && needed.every((s) => o.checks[s.id] === 'ready') ? 'ready' : 'missing';
   };
-  return { whisper: state('whisper'), piper: state('piper'), kokoro: state('kokoro') };
+  // `whisper` is the recognizer the user selected
+  return { whisper: state(o.settings.sttEngine === 'tinyasr' ? 'tinyasr' : 'whisper'), piper: state('piper'), kokoro: state('kokoro') };
 }

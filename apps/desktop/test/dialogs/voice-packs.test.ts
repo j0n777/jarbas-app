@@ -73,6 +73,12 @@ describe('voice packs (3B.2: one click per profile)', () => {
     expect(by('super').items).not.toContain('ggml-medium');
   });
 
+  it('a pack never changes the recognition engine the user chose', () => {
+    for (const pack of VOICE_PACKS) {
+      expect(packSettingsPatch(pack, { ...DEFAULT_VOICE_SETTINGS, sttEngine: 'tinyasr' })).not.toHaveProperty('sttEngine');
+    }
+  });
+
   it('applyPack does nothing while main still checks the files (nothing is missing yet)', () => {
     const padrao = VOICE_PACKS.find((p) => p.id === 'padrao')!;
     const actions = { set: vi.fn(), download: vi.fn() };

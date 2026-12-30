@@ -25,20 +25,25 @@ import {
   type Synth,
   type VoiceItemSpec,
   VoiceController,
+  correctNames,
   isPinnedSha,
   levelFromDb,
   normalizeForSpeech,
   safeCut,
   sanitizeSpoken,
   stripLeadingWakeToken,
+  tinyAsrContext,
   unreserveLead,
+  whisperTimeoutMs,
+  padForRetry,
+  readsAsAnswer,
 } from '@jarbas/voice';
 import type { AudioToMain, MainToAudio } from '../../shared/audio-ipc';
 import type { MainToRenderer, VoiceRendererMessage } from '../../shared/ipc';
 import type { Log } from '../layout-store';
 import { VoiceAuditSink, type VoiceAuditName } from './audit';
 import { DownloadError, type FetchLike, downloadItem, sweepTmp } from './downloader';
-import { type EngineErrors, type EngineSet, type ItemCheck, VerifyCache, checkItem, engineStates, isRequired, resolveEngines, voiceDirOf } from './engines';
+import { type EngineErrors, type EngineSet, type ItemCheck, VerifyCache, checkItem, engineStates, isRequired, resolveEngines, tinyAsrFiles, voiceDirOf } from './engines';
 import { type UserWake, userWakeFile } from './models';
 import { createKokoroEngine } from './kokoro';
 import { PiperEngine, piperArgs } from './piper';
@@ -49,7 +54,8 @@ import { type PrefsPatch, VoiceSetupService, type VoiceSetupOptions } from './se
 import { VoiceStatusWriter } from './status-file';
 import { LatencyTracker } from './latency';
 import { WakeCandidateGate, WakeRejectAggregator } from './wake-gate';
-import { type VerifyWake, runWakeVerify, wakeVerifyTimeoutFor, whisperWakeVerifier } from './wake-verify';
+import { type VerifyWake, runWakeVerify, tinyAsrWakeVerifier, wakeVerifyTimeoutFor, whisperWakeVerifier } from './wake-verify';
+import type { TinyAsrHost, TinyAsrOutcome } from './tinyasr';
 import { WhisperEngine } from './whisper';
 import { WHISPER_PERSISTENT, WhisperServer } from './whisper-server';
 
@@ -138,6 +144,8 @@ export interface VoiceServiceOptions {
    * the fake gate). `false`: never (the per-call CLI only).
    */
   whisperServer?: WhisperServer | false;
+  /** The fast recognition engine ("Rápido"); absent: only whisper can recognize. */
+  tinyAsr?: TinyAsrHost;
   /** Kokoro: the worker script shipped with the app (resources/voice/kokoro-worker.mjs). Absent: Kokoro is never offered. */
   kokoroWorker?: string;
 }
@@ -152,6 +160,10 @@ const PROGRESS_EMIT_MS = 250;
 const PLAYBACK_GRACE_MS = 1500;
 /** A window "idle" that comes this much before the end of audio still in flight is stale (more chunks are coming). */
 const PLAYBACK_EARLY_MS = 250;
+/** Voice the VAD must have heard for an empty fast transcript to be tried on whisper (less is a click or a cough). */
+const FALLBACK_MIN_VOICE_MS = 100;
+/** A turn with less voice than this may be a short answer ("sim", "recuso dois"). */
+const SHORT_ANSWER_MAX_VOICE_MS = 2_000;
 const AUDIO_RETRY_MS: readonly number[] = [1000, 3000, 9000];
 /** A window alive this long after `ready` has its failure count reset. */
 export const AUDIO_HEALTHY_MS = 60_000;
@@ -248,7 +260,7 @@ export class VoiceService {
   /** Consecutive device_lost fallbacks without a working capture (DEVICE_RETRY_MAX, then error until "reiniciar"). */
   #deviceFailures = 0;
   /** The model of the final pass in flight (the `voice_turn` audit names it). */
-  #turnModel: GgmlModel | undefined;
+  #turnModel: GgmlModel | 'tinyasr' | undefined;
   #refs = 0;
   #lastEmitted = '';
   readonly #setup: VoiceSetupService | undefined;
@@ -275,6 +287,8 @@ export class VoiceService {
   /** voz-fluida: the persistent whisper engine, and what it was last started for (model + builds; undefined: stopped). */
   readonly #server: WhisperServer | undefined;
   #serverKey: string | undefined;
+  /** The files the fast engine was last started with (undefined: stopped). */
+  #fastKey: string | undefined;
   /** The orb's microphone level of the turn being captured (0..1). */
   #level: number | undefined;
   readonly #latency = new LatencyTracker(() => Date.now());
@@ -325,7 +339,7 @@ export class VoiceService {
     });
     this.#verify =
       o.verifyWake ??
-      whisperWakeVerifier({
+      this.#wakeVerifier(whisperWakeVerifier({
         // the persistent engine (already loaded on the GPU) beats a smaller model through a fresh per-call process
         transcribe: (pcm, model, signal) => {
           const srv = this.#server;
@@ -333,7 +347,7 @@ export class VoiceService {
         },
         has: (m) => this.#set.models[m] !== undefined,
         configured: () => this.#settings.whisperModel,
-      });
+      }));
     this.#piper = new PiperEngine({
       cmd: () => this.#set.piper,
       voice: () => {
@@ -397,12 +411,13 @@ export class VoiceService {
           return true;
         },
         // voz-fluida: with the persistent engine up the live caption is its model on the GPU; without it, CPU tiny
-        transcribePartial: (pcm, signal) => this.#transcribe(pcm, this.#partialModel(), 'partial', signal),
+        transcribePartial: (pcm, signal) => (this.#fast ? this.#transcribeFast(pcm, 'partial', signal) : this.#transcribe(pcm, this.#partialModel(), 'partial', signal)),
         transcribeFinal: async (pcm, signal, info) => {
           const model = this.#settings.whisperModel;
-          this.#turnModel = model;
+          const fast = this.#fast;
+          this.#turnModel = fast ? 'tinyasr' : model;
           this.#latency.mark('speech_end');
-          const text = await this.#transcribe(pcm, model, 'final', signal, info.speechMs);
+          const text = fast ? await this.#transcribeFast(pcm, 'final', signal, info) : await this.#transcribe(pcm, model, 'final', signal, info.speechMs);
           this.#latency.mark('final_text');
           return text;
         },
@@ -690,7 +705,7 @@ export class VoiceService {
       return;
     }
     // nothing could be transcribed: the turn is not opened (the state already says "baixe os motores")
-    if (!this.#whisperReady()) {
+    if (!this.#sttReady()) {
       if (msg.by === 'word') this.#o.audio.send({ type: 'drop_preroll' });
       return;
     }
@@ -713,7 +728,7 @@ export class VoiceService {
    */
   async #onCandidate(msg: Extract<AudioToMain, { type: 'wake_candidate' }>): Promise<void> {
     const drop = (): void => this.#o.audio.send({ type: 'drop_preroll' });
-    if (!this.#settings.wakeWord || this.#prefs?.muted || this.#setup?.takesWake('word') || !this.#whisperReady()) return drop();
+    if (!this.#settings.wakeWord || this.#prefs?.muted || this.#setup?.takesWake('word') || !this.#sttReady()) return drop();
     const score = Math.round(Math.max(0, Math.min(1, msg.score)) * 100);
     // never verify during a turn or a transcription: no whisper run
     if (this.#controller.snapshot.mic !== 'watching') return drop();
@@ -879,7 +894,7 @@ export class VoiceService {
    * voice is off, muted or has no engine, or a turn is already open.
    */
   gestureWake(): boolean {
-    if (!this.#prefs?.enabled || this.#prefs.muted || this.#closed || this.#suspended || !this.#windowOpen || !this.#whisperReady()) return false;
+    if (!this.#prefs?.enabled || this.#prefs.muted || this.#closed || this.#suspended || !this.#windowOpen || !this.#sttReady()) return false;
     return this.#controller.wake({ by: 'clap', peakDb: 0, outputDb: -120 });
   }
 
@@ -946,6 +961,7 @@ export class VoiceService {
     this.#closeWindow();
     this.#serverKey = undefined;
     await this.#server?.stop().catch(() => {});
+    await this.#stopFast();
     try {
       await this.#piper.stop();
       await this.#stopKokoro();
@@ -1015,6 +1031,7 @@ export class VoiceService {
     this.#closeWindow();
     this.#serverKey = undefined;
     await this.#server?.stop().catch(() => {});
+    await this.#stopFast();
     await this.#piper.stop();
     await this.#stopKokoro();
     // a stop started by a disable (voice off, a routine's `voice` action) is waited for too: no Piper outlives close
@@ -1073,7 +1090,7 @@ export class VoiceService {
     const p = this.#prefs;
     if (!p || this.#closed || this.#suspended) return;
     this.#syncServer();
-    if (!p.enabled || !this.#whisperReady()) {
+    if (!p.enabled || !this.#sttReady()) {
       if (this.#windowOpen) this.#closeWindow();
       return;
     }
@@ -1096,7 +1113,14 @@ export class VoiceService {
     this.#o.audio.close();
   }
 
-  #whisperReady(): boolean {
+  /** "Rápido" is the selected recognizer (and this app has it). */
+  get #fast(): boolean {
+    return this.#settings.sttEngine === 'tinyasr';
+  }
+
+  /** The selected recognizer can run. */
+  #sttReady(): boolean {
+    if (this.#fast) return this.#o.tinyAsr !== undefined && this.#set.tinyasr !== undefined;
     return this.#set.whisper.length > 0 && this.#set.models[this.#settings.whisperModel] !== undefined;
   }
 
@@ -1199,6 +1223,7 @@ export class VoiceService {
       this.#retryCuda();
       // …and the persistent engine again from scratch (syncWindow below restarts it)
       this.#serverKey = undefined;
+      await this.#stopFast();
       await this.#refreshEngines();
       if (this.#closed) return;
       // the voice off: nothing is spawned (the next enable starts Piper on its first sentence)
@@ -1220,6 +1245,13 @@ export class VoiceService {
       this.#set = this.#o.fakeEngines;
       this.#checks = {};
       this.#engineErrors = {};
+      // TEST ONLY (the gate's e2e): a real fast engine on the pinned files of the temporary data dir, verified as ever
+      const specs = this.#o.specs.filter((s) => s.engine === 'tinyasr');
+      if (this.#o.tinyAsr && !this.#set.tinyasr && specs.length > 0) {
+        for (const s of specs) this.#checks[s.id] = await checkItem(this.#voiceDir, s, this.#cache);
+        const files = tinyAsrFiles(this.#voiceDir, specs, this.#checks);
+        if (files) this.#set = { ...this.#set, tinyasr: files };
+      }
       return;
     }
     const r = await resolveEngines(this.#voiceDir, this.#o.specs, this.#cache, this.#o.kokoroWorker ? { kokoroWorker: this.#o.kokoroWorker } : {});
@@ -1232,6 +1264,7 @@ export class VoiceService {
     this.#engineErrors = r.errors;
     if (r.errors.whisper) this.#auditEngine('whisper', 'verify_failed');
     if (r.errors.piper) this.#auditEngine('piper', 'verify_failed');
+    if (r.errors.tinyasr && this.#fast) this.#auditEngine('tinyasr', 'verify_failed');
     if (r.errors.kokoro && this.#settings.speech === 'kokoro') this.#auditEngine('kokoro', 'verify_failed');
   }
 
@@ -1250,17 +1283,19 @@ export class VoiceService {
   #engines(): { whisper: EngineState; piper: EngineState; kokoro: EngineState } {
     if (this.#o.fakeEngines) {
       const bad = this.#settings.speech === 'kokoro' && (this.#engineErrors.kokoro || this.#kokoroDown);
-      return { whisper: 'ready', piper: 'ready', kokoro: bad ? 'error' : this.#set.kokoro ? 'ready' : 'missing' };
+      const stt = !this.#fast ? 'ready' : this.#o.tinyAsr?.gaveUp ? 'error' : this.#sttReady() ? 'ready' : 'missing';
+      return { whisper: stt, piper: 'ready', kokoro: bad ? 'error' : this.#set.kokoro ? 'ready' : 'missing' };
     }
     const e = engineStates({ checks: this.#checks, settings: this.#settings, downloading: new Set(this.#downloading.keys()), specs: this.#o.specs });
     // "ready" only when the verified set really holds what runs (a table without that engine is not ready)
-    const whisper = e.whisper === 'ready' && !this.#whisperReady() ? 'missing' : e.whisper;
+    const whisper = e.whisper === 'ready' && !this.#sttReady() ? 'missing' : e.whisper;
+    const sttError = this.#fast ? this.#engineErrors.tinyasr || this.#o.tinyAsr?.gaveUp : this.#engineErrors.whisper;
     const piper = e.piper === 'ready' && !(this.#set.piper && this.#set.voices[this.#settings.voice]) ? 'missing' : e.piper;
     // Kokoro: "ready" only when the verified set really holds it; an error only matters while it is the selected engine
     const kokoro = e.kokoro === 'ready' && !this.#set.kokoro ? 'missing' : e.kokoro;
     const kokoroSelected = this.#settings.speech === 'kokoro';
     return {
-      whisper: this.#engineErrors.whisper ? 'error' : whisper,
+      whisper: sttError ? 'error' : whisper,
       piper: this.#engineErrors.piper ? 'error' : piper,
       kokoro: kokoroSelected && (this.#engineErrors.kokoro || this.#kokoroDown) ? 'error' : kokoro === 'error' && !kokoroSelected ? 'missing' : kokoro,
     };
@@ -1338,11 +1373,13 @@ export class VoiceService {
    * that fails leaves the per-call CLI in charge (the log line says so).
    */
   #syncServer(): void {
+    this.#syncFast();
     const srv = this.#server;
     if (!srv) return;
     const model = this.#settings.whisperModel;
     const modelPath = this.#set.models[model];
-    const want = !!this.#prefs?.enabled && !this.#closed && !this.#suspended && this.#whisperReady() && modelPath !== undefined;
+    // with "Rápido" selected whisper is not kept loaded (nor in the graphics card's memory)
+    const want = !this.#fast && !!this.#prefs?.enabled && !this.#closed && !this.#suspended && this.#sttReady() && modelPath !== undefined;
     const variants = this.#set.whisper.filter((v) => !(v.variant === 'cuda' && this.#whisper.cpuOnly));
     const key = want ? `${model}|${modelPath}|${variants.map((v) => v.command).join(',')}` : undefined;
     if (key === this.#serverKey) return;
@@ -1359,6 +1396,88 @@ export class VoiceService {
         this.#emit();
       })
       .catch((e) => this.#o.log('voice: persistent whisper failed', { error: errText(e) }));
+  }
+
+  /** The fast engine runs while the voice is on and it is the selected recognizer; idempotent. */
+  #syncFast(): void {
+    const engine = this.#o.tinyAsr;
+    if (!engine) return;
+    const files = this.#fast && !!this.#prefs?.enabled && !this.#closed && !this.#suspended ? this.#set.tinyasr : undefined;
+    const key = files ? JSON.stringify(files) : undefined;
+    if (key === this.#fastKey) return;
+    this.#fastKey = key;
+    if (!files) {
+      void engine.stop().catch(() => {});
+      return;
+    }
+    void engine
+      .start(files)
+      .then((ok) => {
+        if (this.#fastKey !== key || this.#closed) return;
+        this.#o.log('voice: fast engine', { ok });
+        this.#emit();
+      })
+      .catch((e) => this.#o.log('voice: fast engine failed', { error: errText(e) }));
+  }
+
+  async #stopFast(): Promise<void> {
+    this.#fastKey = undefined;
+    await this.#o.tinyAsr?.stop().catch(() => {});
+  }
+
+  /** The fast engine's process started, died or was given up on: audited, and the state follows. */
+  fastEngineEvent(action: VoiceEngineAction): void {
+    if (this.#closed) return;
+    this.#auditEngine('tinyasr', action);
+    this.#emit();
+  }
+
+  /** The whisper model for the one fallback try: the configured one, else the best installed (never `tiny`). */
+  #fallbackModel(): GgmlModel | undefined {
+    if (this.#set.whisper.length === 0) return undefined;
+    return [this.#settings.whisperModel, 'medium', 'small', 'base'].find((m): m is GgmlModel => this.#set.models[m as GgmlModel] !== undefined);
+  }
+
+  /** One decode on the fast engine, the known names spelled right. */
+  async #fastDecode(pcm: Int16Array, stage: 'partial' | 'final', signal?: AbortSignal): Promise<TinyAsrOutcome> {
+    const t0 = Date.now();
+    const r = await this.#o.tinyAsr!.transcribe(pcm, {
+      // newest first, like the whisper prompt
+      context: tinyAsrContext([...this.#titles.values()].reverse()),
+      timeoutMs: whisperTimeoutMs(pcm.length, stage),
+      ...(signal ? { signal } : {}),
+    });
+    this.#o.log('voice: fast call', { stage, ok: r.ok, ms: Date.now() - t0, audioMs: Math.round(pcm.length / 16) });
+    return r.ok ? { ok: true, text: correctNames(r.text) } : r;
+  }
+
+  /**
+   * The port for "Rápido". A final with no text although the VAD heard speech (or a failed decode) gets one whisper try
+   * when whisper is installed; otherwise the empty text takes the usual "não entendi" path. Never a guess.
+   */
+  async #transcribeFast(pcm: Int16Array, stage: 'partial' | 'final', signal: AbortSignal, info?: { speechMs: number; voiceMs: number; answering?: boolean }): Promise<string> {
+    const r = await this.#fastDecode(pcm, stage, signal);
+    // a short answer the engine could not read is heard once more with padding; only an answer replaces the first text
+    if (info?.answering && info.voiceMs < SHORT_ANSWER_MAX_VOICE_MS && r.ok && !readsAsAnswer(r.text) && !signal.aborted) {
+      const again = await this.#fastDecode(padForRetry(pcm), stage, signal);
+      if (again.ok && readsAsAnswer(again.text)) return again.text;
+    }
+    if (r.ok && /[\p{L}\p{N}]/u.test(r.text)) return r.text;
+    if (signal.aborted || (!r.ok && r.reason === 'aborted')) throw new Error('tinyasr: aborted');
+    const model = stage === 'final' && (info?.voiceMs ?? 0) >= FALLBACK_MIN_VOICE_MS ? this.#fallbackModel() : undefined;
+    if (model) {
+      this.#turnModel = model;
+      this.#auditEngine('tinyasr', 'fallback');
+      return this.#transcribe(pcm, model, 'final', signal, info?.speechMs);
+    }
+    if (!r.ok) throw new Error(`tinyasr: ${r.reason}`);
+    return r.text;
+  }
+
+  /** The wake check follows the selected recognizer (an injected verifier stays as it is). */
+  #wakeVerifier(whisper: VerifyWake): VerifyWake {
+    const fast = tinyAsrWakeVerifier({ transcribe: (pcm, signal) => this.#fastDecode(pcm, 'final', signal) });
+    return (pcm, signal) => (this.#fast ? fast(pcm, signal) : whisper(pcm, signal));
   }
 
   /** A whisper port: the raw stdout, or a rejection (the controller turns it into its error code). */
@@ -1606,7 +1725,7 @@ export class VoiceService {
     this.#audit.record(name, detail);
   }
 
-  #auditEngine(engine: 'whisper' | 'piper' | 'kokoro' | 'wake', action: VoiceEngineAction): void {
+  #auditEngine(engine: 'whisper' | 'piper' | 'kokoro' | 'wake' | 'tinyasr', action: VoiceEngineAction): void {
     this.#auditRecord('voice_engine', { engine, action });
   }
 
