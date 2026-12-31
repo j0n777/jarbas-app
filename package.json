@@ -8,7 +8,7 @@
     "console": "pnpm --filter @jarbas/console start",
     "desktop": "pnpm --filter @jarbas/desktop dev",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json && tsc -p apps/desktop/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/mobile/tsconfig.json",
     "check": "pnpm typecheck && pnpm test"
   },
   "devDependencies": {

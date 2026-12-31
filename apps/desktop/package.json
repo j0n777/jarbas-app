@@ -5,8 +5,8 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "build": "electron-vite build",
-    "dev": "electron-vite build && electron .",
+    "build": "pnpm --filter @jarbas/mobile build && electron-vite build && node scripts/copy-mobile.mjs",
+    "dev": "pnpm build && electron .",
     "e2e:canvas": "electron-vite build && node test/e2e/canvas-check.mjs",
     "e2e:island": "electron-vite build && node test/e2e/island-check.mjs",
     "e2e:island-mode": "electron-vite build && node test/e2e/island-mode-check.mjs",
