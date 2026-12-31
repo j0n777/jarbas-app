@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type BoardProposal, SessionBoard, type SessionInfo } from '@jarbas/protocol';
+import { type BoardProposal, Emoji, SessionBoard, type SessionInfo } from '@jarbas/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DaemonOptions } from '../src/daemon';
 import { folderName, organizedName, titleForModel } from '../src/board-names';
@@ -227,6 +227,7 @@ describe('session board', () => {
     for (const i of [1, 2, 3]) await spawn(t, 'p', `sessão ${i}`);
     const p = await propose(t, 'ai');
     expect(p.items).toHaveLength(3);
+    for (const e of [...p.items, ...p.groups]) expect(Emoji.safeParse(e.emoji).success, e.emoji).toBe(true);
     const names = p.items.map((i) => i.name);
     expect(names).not.toContain('fantasma');
     expect(names).toContain('Três');
