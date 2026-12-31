@@ -42,6 +42,7 @@ export const MENU_DIALOGS: readonly { title: string; items: readonly { kind: Dia
       { kind: 'skills', label: 'Skills' },
       { kind: 'routines', label: 'Rotinas' },
       { kind: 'agents', label: 'Outros agentes' },
+      { kind: 'remote', label: 'Celular' },
     ],
   },
   {
@@ -73,6 +74,7 @@ const MENU_HINTS: Partial<Record<DialogKind, string>> = {
   skills: 'Instruções prontas para tarefas que se repetem',
   routines: 'O que o Jarbas faz sozinho, por horário, frase ou palmas',
   agents: 'Perguntar ao Hermes, ao Grok Bot ou ao Muse',
+  remote: 'Comandar o Jarbas pelo seu celular',
   voice: 'Microfone, palavra de ativação e a voz do Jarbas',
   autonomy: 'Quanto o Jarbas pode fazer sem perguntar',
   backup: 'Guardar e restaurar tudo do Jarbas',

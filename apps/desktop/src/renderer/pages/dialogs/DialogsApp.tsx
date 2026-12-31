@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createAppearance } from '../../appearance/appearance';
 import { createHudPrefs } from '../../appearance/hud-prefs';
+import { createRemotePrefs } from '../../remote/prefs';
 import { createLocalModelPrefs } from '../../local-model/prefs';
 import { backupActions } from '../../backup/actions';
 import { createWindowGeometry } from '../../canvas/geometry';
@@ -49,6 +50,7 @@ export function DialogsApp({ host }: { host: PageHost }) {
   const onboarding = useMemo(() => onboardingActions(host.rpc, host.api), [host]);
   const appearance = useMemo(() => createAppearance(host.api), [host]);
   const hud = useMemo(() => createHudPrefs(host.api), [host]);
+  const remote = useMemo(() => createRemotePrefs(host.api), [host]);
   const localModel = useMemo(() => createLocalModelPrefs(host.api), [host]);
   // no canvas here: the Tarefas export writes an empty window list
   const geometry = useMemo(() => createWindowGeometry(), []);
@@ -99,7 +101,7 @@ export function DialogsApp({ host }: { host: PageHost }) {
 
   return (
     <div className="jdp-root">
-      <Dialogs store={host.store} rpc={host.rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hud} localModel={localModel} onShowSession={showSession} liveSessionsOnly compose={clipboardCompose} />
+      <Dialogs store={host.store} rpc={host.rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hud} remote={remote} localModel={localModel} onShowSession={showSession} liveSessionsOnly compose={clipboardCompose} />
       {showPairing && <PairingDialog pairing={pairing} rpc={host.rpc} startPairing={startPairing} />}
     </div>
   );

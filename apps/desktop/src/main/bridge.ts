@@ -53,6 +53,7 @@ import {
   type VoiceRendererMessage,
   type WindowsRendererMessage,
 } from '../shared/ipc';
+import type { RemoteUiMessage } from '../shared/remote-ipc';
 import { NAME_MAX, nameFromSoul } from '../shared/user-name';
 import type { Log } from './layout-store';
 import { SkillRoutineError } from './routines/runner';
@@ -118,6 +119,8 @@ export interface BridgeOptions {
   fireRoutine?(id: string): boolean;
   /** Plan 3S-1: backup_* / restore_* from the renderer: handled by main's BackupService. */
   onBackup?(msg: BackupRendererMessage): void;
+  /** The "Celular" dialog's clicks, for main's RemoteGateway (never to the daemon). */
+  onRemote?(msg: RemoteUiMessage): void;
   /** Plan 3S-2: chat_export_pick (main's ChatExportService), external_copy / external_open_chat (main's ExternalLinks). */
   onExternal?(msg: ExternalRendererMessage): void;
   /** first_run_set from the renderer (Item 0): handled by main itself (never the daemon). */
@@ -441,6 +444,17 @@ export class Bridge {
         } catch (e) {
           this.#o.log('pc: renderer message failed', { error: errText(e) });
         }
+        return;
+      case 'remote_get':
+      case 'remote_enable':
+      case 'remote_disable':
+      case 'remote_unserve':
+      case 'remote_pair_start':
+      case 'remote_pair_cancel':
+      case 'remote_pair_decide':
+      case 'remote_device_remove':
+      case 'remote_risk_set':
+        this.#o.onRemote?.(msg);
         return;
       case 'mode_set':
       case 'close_to_tray_set':
@@ -823,6 +837,29 @@ export class Bridge {
    * The daemon's sessions, for the voice's session titles (main's own control client; the renderer keeps its own list).
    * A malformed answer is an empty list. Not connected: rejects.
    */
+  /**
+   * The phone's access (main's RemoteGateway): main's control client asks for the `remote` credential and hands over only
+   * it and the port. The control token never leaves the Bridge.
+   */
+  async openRemoteAccess(): Promise<{ port: number; token: string }> {
+    const r = z.object({ token: z.string().min(32).max(200) }).parse(await this.#controlClient().request({ type: 'remote_access_open' }));
+    // never to a renderer, like the other tokens
+    this.#secrets.add(r.token);
+    return { port: this.#port, token: r.token };
+  }
+
+  async closeRemoteAccess(): Promise<void> {
+    await this.#controlClient().request({ type: 'remote_access_close' });
+  }
+
+  async getRemoteRisk(): Promise<boolean> {
+    return z.object({ on: z.boolean() }).parse(await this.#controlClient().request({ type: 'get_remote_risk' })).on;
+  }
+
+  async setRemoteRisk(on: boolean): Promise<boolean> {
+    return z.object({ on: z.boolean() }).parse(await this.#controlClient().request({ type: 'set_remote_risk', on })).on;
+  }
+
   async listSessions(): Promise<SessionInfo[]> {
     const r = z.array(SessionInfo).safeParse(await this.#controlClient().request({ type: 'list_sessions' }));
     return r.success ? r.data : [];

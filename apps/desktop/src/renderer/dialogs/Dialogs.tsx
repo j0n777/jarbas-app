@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Appearance } from '../appearance/appearance';
 import type { HudPrefs } from '../appearance/hud-prefs';
+import type { RemotePrefs } from '../remote/prefs';
+import { RemoteDialog } from './Remote';
 import type { LocalModelPrefs } from '../local-model/prefs';
 import { autonomyActions } from '../autonomy/actions';
 import { connectionActions } from '../connections/actions';
@@ -73,6 +75,8 @@ export interface DialogsProps {
   appearance?: Appearance;
   /** Painel (HUD): the saved on/off and display (main's `hud_state`); the App creates it with createHudPrefs(window.jarbas). */
   hud?: HudPrefs;
+  /** "Celular": main's `remote_state`; the App creates it with createRemotePrefs(window.jarbas). */
+  remote?: RemotePrefs;
   /** Modelo local (Cérebro dialog): the managed llama.cpp's state and its few messages; the App creates it with createLocalModelPrefs(window.jarbas). */
   localModel?: LocalModelPrefs;
   /** "Usar" in O que pedir and the tutorial's "Experimente agora": into the message box (canvas, the default) or, with no box in the window, the clipboard (system mode's dialogs window). */
@@ -120,7 +124,7 @@ const isNewSessionKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.alt
  * terminals let it through). Focus goes back to what had it before the first dialog opened, also when one dialog
  * replaced another (register → new session).
  */
-export function Dialogs({ store, rpc, geometry, voice, routines, backup, external, bridges, onboarding, appearance, hud, localModel, onShowSession, liveSessionsOnly, compose = boxCompose }: DialogsProps) {
+export function Dialogs({ store, rpc, geometry, voice, routines, backup, external, bridges, onboarding, appearance, hud, remote, localModel, onShowSession, liveSessionsOnly, compose = boxCompose }: DialogsProps) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const dialog = state.dialog;
   const returnTo = useRef<HTMLElement | null>(null);
@@ -304,6 +308,8 @@ export function Dialogs({ store, rpc, geometry, voice, routines, backup, externa
       case 'agents':
         // Menu → Capacidades → Outros agentes: ask another agent on this computer; its answer is plain text from outside
         return bridges ? <AgentsDialog key={key} actions={bridges} onClose={close} /> : null;
+      case 'remote':
+        return remote ? <RemoteDialog key={key} prefs={remote} onClose={close} /> : null;
       case 'hud':
         // Menu - Sistema - Painel (HUD): on/off and the display it fills; the panel itself is read-only
         return hud ? <HudDialog key={key} prefs={hud} onClose={close} /> : null;
