@@ -482,3 +482,14 @@
 @media (prefers-reduced-motion: reduce) {
   .jb-busy { animation: none; }
 }
+
+/* A narrow window or a phone: the mode and zoom buttons go above the chat bar instead of over it (Canvas.tsx INSETS). */
+@media (max-width: 620px) {
+  .jc-layout { left: 8px; bottom: 78px; }
+  .jc-zoom { right: 8px; bottom: 78px; }
+  .jc-mode > span { display: none; }
+  .jc-mode button, .jc-zoom button { min-height: 36px; }
+  .jc-empty { width: calc(100% - 32px); }
+  /* the open conversation takes that strip */
+  .jc-canvas:has(.jd-panel) :is(.jc-layout, .jc-zoom) { visibility: hidden; }
+}

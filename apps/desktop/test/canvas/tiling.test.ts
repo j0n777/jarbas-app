@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_H, MIN_W, type Windows } from '../../src/renderer/canvas/layout';
-import { MAX_RATIO, MIN_RATIO, TILE_GAP, applyTiling, clampRatio, ratioFromMasterWidth, tileLayout, tileOrder } from '../../src/renderer/canvas/tiling';
+import { MAX_RATIO, MIN_RATIO, TILE_GAP, applyTiling, clampRatio, ratioFromMaster, ratioFromMasterWidth, tileLayout, tileOrder } from '../../src/renderer/canvas/tiling';
 
 const area = { x: 0, y: 100, w: 1212, h: 800 };
 const G = TILE_GAP;
@@ -54,6 +54,32 @@ describe('tileLayout', () => {
     }
     const t = tileLayout(Array.from({ length: 7 }, (_, i) => `w${i}`), a);
     expect(new Set(['w1', 'w2', 'w3', 'w4', 'w5', 'w6'].map((id) => t[id]!.x)).size).toBe(2);
+  });
+
+  it('an upright area stacks: the master on top at full width, the others under it, all inside and disjoint', () => {
+    const up = { x: 0, y: 64, w: 1050, h: 1440 };
+    const two = tileLayout(['a', 'b'], up);
+    expect(two.a!.w).toBe(1050 - 2 * G);
+    expect(two.b!.w).toBe(two.a!.w);
+    expect(two.b!.y).toBe(two.a!.y + two.a!.h + G);
+    for (const n of [2, 3, 4, 5, 7]) {
+      const ids = Array.from({ length: n }, (_, i) => `w${i}`);
+      const t = tileLayout(ids, up);
+      for (const id of ids) {
+        expect(sane(t[id]!)).toBe(true);
+        expect(t[id]!.y + t[id]!.h, `${n}:${id}`).toBeLessThanOrEqual(64 + 1440 - G + 1);
+        expect(t[id]!.x + t[id]!.w, `${n}:${id}`).toBeLessThanOrEqual(1050 - G + 1);
+      }
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) expect(overlap(t[ids[i]!]!, t[ids[j]!]!), `${n}:${i},${j}`).toBe(false);
+    }
+  });
+
+  it('resizing the master sets the ratio by its height in an upright area and by its width in a wide one', () => {
+    const up = { x: 0, y: 0, w: 1000, h: 1536 };
+    const r = ratioFromMaster({ w: 976, h: 900 }, up);
+    expect(r).toBeCloseTo(0.6, 2);
+    expect(tileLayout(['a', 'b'], up, r).a!.h).toBeCloseTo(900, -1);
+    expect(ratioFromMaster({ w: 700, h: 100 }, area)).toBe(ratioFromMasterWidth(700, area));
   });
 
   it('applies and clamps the ratio', () => {

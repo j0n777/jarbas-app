@@ -285,3 +285,9 @@ html[data-ji-raised] .ji-island { z-index: 200; }
 .ji-objective b { color: #f5d48a; font-weight: 600; }
 .ji-folder { font-size: 12px; color: #b9ad8a; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ji-folder span { color: #b9ad8a; }
+
+/* A narrow window or a phone: under the title strip, so the window buttons stay in reach. */
+@media (max-width: 620px) {
+  .ji-island { top: 34px; width: calc(100vw - 16px); }
+  .ji-panel > .ip-hub .ip-rail { width: 64px; }
+}

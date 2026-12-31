@@ -157,7 +157,7 @@ try {
   const slug = (s) => s.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
   const DIALOG = '[role="dialog"][aria-modal="true"]';
   let n = 10;
-  for (const label of items.filter((l) => !/Sair do Jarbas|Modo sistema|Mapa ao vivo/.test(l))) {
+  for (const label of items.filter((l) => !/Sair do Jarbas|Modo sistema|Mapa ao vivo|Recolher para a ilha|Painel/.test(l))) {
     await openMenu();
     await page.locator('[role="menuitem"]', { hasText: label }).first().click();
     await page.waitForSelector(DIALOG);

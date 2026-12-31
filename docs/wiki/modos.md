@@ -53,6 +53,8 @@ A ilha é uma cápsula escura presa ao alto da tela, com um reator que gira e br
 
 A área transparente em volta deixa o mouse passar. Arraste a cápsula para os lados: o lugar fica salvo para cada tela. Com **Efeitos 3D** desligado, ou "reduzir movimento" no Windows, nada fica girando.
 
+**Monitor em pé e janela estreita**: as telas se ajeitam sozinhas. Num monitor em pé, as sessões ficam uma sobre a outra (no canvas em Mosaico e no modo sistema; muitas sessões dividem-se em colunas), e o painel põe o núcleo em cima, com as sessões e as listas embaixo. Numa janela estreita, os diálogos ocupam a largura toda e sobem de baixo, e o painel vira uma coluna que rola.
+
 ## Como usar por voz
 
 Não há comando de voz para trocar entre canvas e sistema.
