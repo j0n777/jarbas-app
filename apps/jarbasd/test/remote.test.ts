@@ -442,8 +442,8 @@ describe('what the phone sees before approving', () => {
     const t = await boot();
     const s = await t.spawn('claude');
     await t.risk(true);
-    // an edit inside the project: nothing but its length keeps it from being approved
-    const { card, decision } = await t.ask(s, 'Write', { file_path: path.join(t.project, 'a.txt'), content: 'a'.repeat(9000) });
+    // with the switch on, nothing but its length keeps this one from being approved
+    const { card, decision } = await t.ask(s, 'mcp__loja__enviar', { texto: 'a'.repeat(9000) });
     expect(card.phone).toMatchObject({ mayApprove: false, truncated: true });
     expect(card.phone!.body).toHaveLength(8000);
     await expect(t.phone.request({ type: 'answer_permission_card', requestId: card.id, decision: 'once' })).rejects.toThrow(REMOTE_PC_ONLY);
