@@ -1,0 +1,98 @@
+/* "Sessões": groups like Discord categories, sessions like channels. */
+.jbd-side,
+.jbd-tab {
+  position: absolute;
+  z-index: 39; /* under the dock's panel (40/41) and the island (50) */
+  color: var(--j-text);
+  background: rgba(11, 18, 28, 0.9);
+  border: 1px solid var(--j-line);
+  backdrop-filter: blur(14px);
+}
+.jbd-side {
+  top: 64px;
+  bottom: 62px; /* above the "Janelas" switch */
+  left: 8px;
+  width: 260px;
+  box-sizing: border-box;
+  display: flex;
+  border-radius: var(--j-r-l);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(56, 189, 248, 0.14);
+  overflow: hidden;
+}
+.jbd-tab {
+  left: 0;
+  top: 45%;
+  writing-mode: vertical-rl;
+  padding: 14px 6px;
+  font: 600 12px/1 system-ui, sans-serif;
+  border-left: 0;
+  border-radius: 0 var(--j-r-m) var(--j-r-m) 0;
+  cursor: pointer;
+}
+.jbd-tab:hover { color: var(--j-accent); }
+.jbd { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; font: var(--j-fs-m)/1.35 system-ui, sans-serif; }
+.jbd button { font: inherit; color: inherit; background: var(--j-raised); border: 1px solid var(--j-line-strong); border-radius: var(--j-r-s); padding: 3px 8px; cursor: pointer; }
+.jbd button:hover:not(:disabled) { background: var(--j-hover); }
+.jbd button:disabled { opacity: 0.45; cursor: default; }
+.jbd button.primary { background: var(--j-primary); border-color: var(--j-primary-hover); color: #fff; }
+.jbd input { font: inherit; color: var(--j-text); background: var(--j-bg); border: 1px solid var(--j-line-strong); border-radius: var(--j-r-s); padding: 4px 8px; min-width: 0; }
+.jbd :focus-visible, .jbd-tab:focus-visible { outline: 2px solid #5fd0ff; outline-offset: -2px; }
+.jbd-head { display: flex; gap: 6px; }
+.jbd-head input { flex: 1; }
+.jbd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.jbd-chips, .jbd-tools, .jbd-buttons, .jbd-selection { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.jbd .jbd-chips button { border-radius: 999px; font-size: var(--j-fs-s); }
+.jbd button[aria-pressed='true'] { background: var(--j-accent-soft); border-color: var(--j-accent); color: #fff; }
+.jbd .jbd-tools button { font-size: var(--j-fs-s); background: transparent; }
+.jbd-scroll { flex: 1 1 0; min-height: 90px; overflow: hidden auto; scrollbar-width: thin; }
+.jbd-tree { position: relative; }
+.jbd-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 6px; border-radius: var(--j-r-s); cursor: pointer; user-select: none; }
+.jbd-row:hover { background: var(--j-hover); }
+.jbd-section { font-size: var(--j-fs-s); font-weight: 700; letter-spacing: 0.02em; color: var(--j-text-3); text-transform: uppercase; }
+.jbd-item { padding-left: 16px; color: var(--j-text-2); }
+.jbd-item:hover, .jbd-item:focus-visible { color: #fff; }
+.jbd-item.is-selected { background: var(--j-accent-soft); box-shadow: inset 2px 0 0 var(--j-accent); }
+.jbd-item.is-hidden { opacity: 0.55; }
+.jbd-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jbd-row .jbd-rename { flex: 1; padding: 1px 4px; }
+.jbd-count, .jbd-time { flex: none; font-size: 11px; font-weight: 400; color: var(--j-text-3); }
+.jbd-tool { flex: none; font: 700 9px/1 ui-monospace, monospace; padding: 2px 3px; border: 1px solid var(--j-line-strong); border-radius: 4px; color: var(--j-text-3); }
+.jbd-tool-claude { color: #f0a868; }
+.jbd-tool-codex { color: #3ddc97; }
+.jbd-tool-opencode { color: #c4a7ff; }
+.jbd-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--j-ok); box-shadow: 0 0 6px currentColor; color: var(--j-ok); }
+.jbd-dot.is-waiting_user, .jbd-dot.is-stalled { background: var(--j-warn); color: var(--j-warn); }
+.jbd-dot.is-starting { background: var(--j-accent); color: var(--j-accent); }
+.jbd .jbd-more { flex: none; display: none; padding: 0 4px; background: transparent; border: 0; line-height: 18px; }
+.jbd-row:hover .jbd-more, .jbd-row:focus-within .jbd-more, .jbd-row:focus .jbd-more { display: block; }
+.jbd-row:hover .jbd-time, .jbd-row:focus-within .jbd-time { display: none; }
+.jbd-drawer, .jbd-offer { flex: none; border: 1px solid var(--j-line-strong); border-radius: var(--j-r-m); background: var(--j-surface); padding: 8px; max-height: 55%; overflow: auto; }
+.jbd-offer { border-color: rgba(56, 189, 248, 0.45); background: linear-gradient(160deg, rgba(56, 189, 248, 0.12), var(--j-surface) 70%); max-height: 62%; }
+.jbd p { margin: 0 0 6px; }
+.jbd-offer .jbd-buttons { flex-direction: column; align-items: stretch; }
+.jbd-menu, .jbd-card { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.jbd .jbd-menu [role='menuitem'] { text-align: left; background: transparent; border: 0; }
+.jbd .jbd-menu [role='menuitem']:focus-visible, .jbd .jbd-menu [role='menuitem']:hover:not(:disabled) { background: var(--j-hover); }
+.jbd-form { display: flex; flex-wrap: wrap; gap: 6px; }
+.jbd-form input[type='text'] { flex: 1; }
+.jbd-form .jbd-emoji { flex-basis: 100%; }
+.jbd-emoji { display: flex; flex-direction: column; gap: 4px; }
+.jbd-emoji-grid { display: grid; grid-template-columns: repeat(7, 1fr); max-height: 180px; overflow: auto; }
+.jbd .jbd-emoji-grid button { padding: 3px 0; font-size: 17px; background: transparent; border: 0; }
+.jbd-note { font-size: var(--j-fs-s); color: var(--j-text-3); }
+.jbd-warn { font-size: var(--j-fs-s); color: var(--j-warn); }
+.jbd-error { font-size: var(--j-fs-s); color: var(--j-danger); }
+/* the dialog: the same list with room to breathe */
+.jbd-dialog { height: min(720px, calc(100vh - 32px)); }
+.jbd-dialog .jdlg-body { overflow: hidden; }
+.jbd-dialog .jdlg-body > .jbd { flex: 1 1 0; padding: 0 0 12px; }
+.jbd-preview h3 { margin: 0 0 4px; font-size: var(--j-fs-l); color: var(--j-text); }
+.jbd-preview-row { display: flex; align-items: center; gap: 8px; content-visibility: auto; contain-intrinsic-size: auto 26px; }
+.jbd-preview-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jbd-preview-row .jbd-before { flex: 1 1 0; color: var(--j-text-3); }
+.jbd-preview-row .jbd-after { flex: 1 1 0; color: var(--j-text); }
+
+@media (max-width: 620px) {
+  .jbd-side { top: 112px; bottom: 126px; left: 8px; right: 8px; width: auto; }
+  .jbd button, .jbd input { min-height: 32px; }
+}

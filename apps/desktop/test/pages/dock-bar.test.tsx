@@ -193,7 +193,7 @@ describe('DockBar (spec §2: counts, autonomy, mic, quick actions, Canvas, appro
     const p = show({ state: baseState({ tasks: [task], tasksLoaded: true, autonomy: { global: 'perguntar', projects: { 'C:\\p': 'autonomo_total' } } }) });
     const dialogs = MENU_DIALOGS.flatMap((g) => g.items);
     expect(MENU_DIALOGS.map((g) => [g.title, g.items.map((i) => i.label)])).toEqual([
-      ['Trabalho', ['Tarefas', 'Sessões externas', 'Projetos']],
+      ['Trabalho', ['Tarefas', 'Sessões', 'Sessões externas', 'Projetos']],
       ['Mente', ['Memória']],
       ['Capacidades', ['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes']],
       ['Voz e autonomia', ['Voz', 'Autonomia']],

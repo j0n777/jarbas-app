@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { JarbasApi } from '../../shared/ipc';
+import type { BoardActions } from '../board/actions';
+import { BoardSidebar, RAIL_PX, SHEET_PX } from '../board/BoardSidebar';
+import type { ExternalActions } from '../external/actions';
 import { sessionLevel, sessionMission } from '../autonomy/model';
 import { Dock, conversationActions } from '../dock/Dock';
 import { reactorState } from '../dock/model';
@@ -53,7 +56,12 @@ const BROWSER_SIZE = { w: 960, h: 640 };
 /** At this width and below the island takes two rows and the mode/zoom buttons sit above the chat bar (canvas.css, island.css). */
 const NARROW_PX = 620;
 const narrow = () => window.innerWidth <= NARROW_PX;
+/** The open "Sessões" sidebar's strip: windows are laid out beside it (a narrow window's sheet lies over them instead). */
+let rail = 0;
 export const INSETS = {
+  get left() {
+    return window.innerWidth <= SHEET_PX ? 0 : rail;
+  },
   get top() {
     return narrow() ? 112 : 64;
   },
@@ -68,13 +76,16 @@ export interface CanvasProps {
   api: JarbasApi;
   /** Where the Tarefas dialog reads the window geometry for the exported Jarbas.canvas. */
   geometry: WindowGeometry;
+  /** The "Sessões" sidebar's calls; absent (a host that did not wire it): no sidebar. */
+  board?: BoardActions;
+  external?: ExternalActions;
 }
 
 /**
  * The canvas: dot grid, pan/zoom (one transformed world layer), session windows. Window geometry lives here (not in
  * the store) and is persisted through main with `layout:save` (debounced).
  */
-export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
+export function Canvas({ store, rpc, api, geometry, board, external }: CanvasProps) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   // finished sessions whose window the user closed stay closed across restarts (the daemon keeps listing them)
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
@@ -203,9 +214,9 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
     const vis = visibleWorldRect(view, pz.screen());
     // new windows cascade inside the visible area, clear of the island and the dock
     const bounds = {
-      x: vis.x + 16 / view.zoom,
+      x: vis.x + (16 + INSETS.left) / view.zoom,
       y: vis.y + INSETS.top / view.zoom,
-      w: Math.max(0, vis.w - 32 / view.zoom),
+      w: Math.max(0, vis.w - (32 + INSETS.left) / view.zoom),
       h: Math.max(0, vis.h - (INSETS.top + INSETS.bottom) / view.zoom),
     };
     const next = reconcileWindows(current, keep, { x: vis.x + vis.w / 2, y: vis.y + vis.h / 2 }, undefined, bounds);
@@ -272,7 +283,7 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
   const tileArea = useCallback(() => {
     const view = pz.view();
     const vis = visibleWorldRect(view, pz.screen());
-    return { x: vis.x, y: vis.y + INSETS.top / view.zoom, w: vis.w, h: vis.h - (INSETS.top + INSETS.bottom) / view.zoom };
+    return { x: vis.x + INSETS.left / view.zoom, y: vis.y + INSETS.top / view.zoom, w: vis.w - INSETS.left / view.zoom, h: vis.h - (INSETS.top + INSETS.bottom) / view.zoom };
   }, [pz]);
   /** Shown windows in tiling order: creation order, a task's windows adjacent. */
   const tilingOrder = useCallback((ws: Windows): string[] => {
@@ -473,6 +484,21 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
     },
     [actions, pz, update],
   );
+  // The sidebar's click on a Jarbas session: a window the user closed comes back first.
+  const [wanted, setWanted] = useState<string | undefined>();
+  const openFromList = useCallback((id: string) => {
+    setClosed((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c));
+    setWanted(id);
+  }, []);
+  useEffect(() => {
+    if (wanted === undefined || !wins[wanted]) return;
+    setWanted(undefined);
+    focusSession(wanted);
+  }, [wanted, wins, focusSession]);
+  const railChanged = useCallback((open: boolean) => {
+    rail = open ? RAIL_PX + 8 : 0;
+    setScreenTick((n) => n + 1);
+  }, []);
   // Lote F: Ctrl+Tab / Ctrl+Shift+Tab cycle the windows (minimized ones come back); Ctrl+Shift+W does what the focused
   // window's red button does (closes a finished session, asks before stopping a running one). Not while a dialog is open.
   useEffect(() => {
@@ -690,6 +716,17 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
         )}
       </div>
       <ZoomControls pz={pz} onFit={fitAll} />
+      {board && external && (
+        <BoardSidebar
+          actions={board}
+          external={external}
+          connected={state.conn === 'open'}
+          sessions={state.sessions}
+          onOpenSession={openFromList}
+          onShowExternal={(externalRef) => store.dispatch({ type: 'ui:open_dialog', kind: 'external', externalRef })}
+          onOpenChange={railChanged}
+        />
+      )}
       {emptyStateVisible({ layoutReady, listed: state.listed, sessions: sessions.length, browser: browser !== undefined, reactor, pendingCards }) && (
         <div className="jc-empty" role="status" data-ui="empty">
           <span className="jc-empty-title">Nenhuma sessão aberta</span>

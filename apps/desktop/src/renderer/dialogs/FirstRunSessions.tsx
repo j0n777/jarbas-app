@@ -1,6 +1,8 @@
 import { sanitize } from '@jarbas/client';
-import type { ExternalIndexStatus } from '@jarbas/protocol';
+import type { ExternalIndexStatus, SessionBoard } from '@jarbas/protocol';
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import type { BoardActions } from '../board/actions';
+import { Organizer } from '../board/Organizer';
 import type { ExternalActions } from '../external/actions';
 import { INDEX_DECLINED, INDEX_ERROR_LABEL, INDEX_FOLDERS_SHOWN, INDEX_INTRO, INDEX_KNOWN, INDEX_TURNED_OFF, indexReady, indexSummary } from '../external/model';
 import { isUserActivation } from '../real-click';
@@ -11,6 +13,8 @@ type Phase = 'ask' | 'choosing' | 'working' | 'ready' | 'known' | 'declined' | '
 
 export interface FirstRunSessionsProps {
   external: ExternalActions;
+  /** Offers to organize the sessions once they are known; absent: not offered. */
+  board?: BoardActions;
   /** Only browser-generated (trusted) activations give the consent; tests turn it off. */
   trustedOnly?: boolean;
 }
@@ -21,7 +25,8 @@ export interface FirstRunSessionsProps {
  * não" changes nothing. Then the step follows the first scan. Folder names come from the daemon: they are shown
  * sanitized, and one whose clean form differs from the raw one cannot be picked (it is never sent).
  */
-export function FirstRunSessions({ external, trustedOnly = true }: FirstRunSessionsProps) {
+export function FirstRunSessions({ external, board: boardApi, trustedOnly = true }: FirstRunSessionsProps) {
+  const [board, setBoard] = useState<SessionBoard | undefined>();
   const [status, setStatus] = useState<ExternalIndexStatus | undefined>();
   const [phase, setPhase] = useState<Phase>('ask');
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -112,6 +117,16 @@ export function FirstRunSessions({ external, trustedOnly = true }: FirstRunSessi
       busy.current = false;
     }
   };
+
+  // once the sessions are known (now or before), the same offer as the "Sessões" list
+  const organizable = phase === 'ready' || phase === 'known';
+  useEffect(() => {
+    if (!boardApi || !organizable) return;
+    boardApi.get().then(
+      (b) => alive.current && setBoard(b),
+      () => {},
+    );
+  }, [boardApi, organizable]);
 
   const folders = (status?.folders ?? []).slice(0, INDEX_FOLDERS_SHOWN);
   const pickable = (cwd: string) => sanitize(cwd, 120) === cwd;
@@ -220,6 +235,11 @@ export function FirstRunSessions({ external, trustedOnly = true }: FirstRunSessi
                 </button>
               </div>
             </>
+          )}
+          {boardApi && board && organizable && board.indexOn && (
+            <div className="jbd">
+              <Organizer board={board} actions={boardApi} external={external} onBoard={setBoard} open={false} onClose={() => {}} trustedOnly={trustedOnly} />
+            </div>
           )}
         </>
       )}

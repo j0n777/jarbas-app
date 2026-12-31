@@ -3,6 +3,7 @@ import type { Appearance } from '../appearance/appearance';
 import type { HudPrefs } from '../appearance/hud-prefs';
 import type { LocalModelPrefs } from '../local-model/prefs';
 import { autonomyActions } from '../autonomy/actions';
+import type { BoardActions } from '../board/actions';
 import { connectionActions } from '../connections/actions';
 import type { BackupActions } from '../backup/actions';
 import { brainActions } from '../brain/actions';
@@ -37,6 +38,7 @@ import { refreshProjects } from './projects';
 import { ReflectionsDialog } from './Reflections';
 import { RegisterProjectDialog } from './RegisterProject';
 import { RoutinesDialog } from './Routines';
+import { SessionsDialog } from './Sessions';
 import { SkillsDialog } from './Skills';
 import { SoulDialog } from './Soul';
 import { TasksDialog } from './Tasks';
@@ -65,6 +67,8 @@ export interface DialogsProps {
   backup?: BackupActions;
   /** Plan 3S-2: list/import/summarize through the request channel plus chat_export_pick to main; the App creates it with externalActions(rpc, window.jarbas). */
   external?: ExternalActions;
+  /** The "Sessões" list (groups, names, the organizer); the App creates it with boardActions(rpc, window.jarbas). */
+  board?: BoardActions;
   /** "Outros agentes": the bridges over the request channel plus the bridge_wait pushes; the App creates it with bridgeActions(rpc, window.jarbas). */
   bridges?: BridgeActions;
   /** Item 0: the first run's calls (accounts, login terminal, concluir/pular); the App creates it with onboardingActions(rpc, window.jarbas). */
@@ -100,6 +104,10 @@ const NO_EXTERNAL: ExternalActions = {
   openChat: () => {},
 };
 
+/** A host that did not wire the session board: the list says it could not load. */
+const unavailable = () => Promise.reject(new Error('indisponível'));
+const NO_BOARD: BoardActions = { get: unavailable, subscribe: () => () => {}, createGroup: unavailable, updateGroup: unavailable, deleteGroup: unavailable, orderGroups: unavailable, setItems: unavailable, propose: unavailable, apply: unavailable, undo: unavailable, offerLater: unavailable };
+
 /** A host that did not wire the first run: the dialog opens but every call is refused (nothing is sent). */
 const NO_ONBOARDING: OnboardingActions = {
   accounts: () => Promise.reject(new Error('indisponível')),
@@ -120,7 +128,7 @@ const isNewSessionKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.alt
  * terminals let it through). Focus goes back to what had it before the first dialog opened, also when one dialog
  * replaced another (register → new session).
  */
-export function Dialogs({ store, rpc, geometry, voice, routines, backup, external, bridges, onboarding, appearance, hud, localModel, onShowSession, liveSessionsOnly, compose = boxCompose }: DialogsProps) {
+export function Dialogs({ store, rpc, geometry, voice, routines, backup, external, board, bridges, onboarding, appearance, hud, localModel, onShowSession, liveSessionsOnly, compose = boxCompose }: DialogsProps) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const dialog = state.dialog;
   const returnTo = useRef<HTMLElement | null>(null);
@@ -279,7 +287,7 @@ export function Dialogs({ store, rpc, geometry, voice, routines, backup, externa
         return <VoiceSetupDialog key={key} voice={voice ? state.voice : undefined} actions={voice ?? NO_VOICE} onClose={close} />;
       case 'first_run':
         // Item 0: "Primeiros passos" (opens by itself while first-run.json is pending; reopened by Menu → Sistema → Ajuda e tutorial (Primeiros passos))
-        return <FirstRunDialog key={key} state={state} onboarding={onboarding ?? NO_ONBOARDING} external={external ?? NO_EXTERNAL} onClose={close} brain={brain} routines={routines ?? NO_ROUTINES} compose={compose} onOpenCommands={openCommands} {...(voice ? { voice } : {})} />;
+        return <FirstRunDialog key={key} state={state} onboarding={onboarding ?? NO_ONBOARDING} external={external ?? NO_EXTERNAL} onClose={close} brain={brain} {...(board ? { board } : {})} routines={routines ?? NO_ROUTINES} compose={compose} onOpenCommands={openCommands} {...(voice ? { voice } : {})} />;
       case 'routines':
         // Plan 3R: the only place a routine is created, edited, deleted or run by hand
         return <RoutinesDialog key={key} state={state} actions={routines ?? NO_ROUTINES} onClose={close} />;
@@ -300,7 +308,22 @@ export function Dialogs({ store, rpc, geometry, voice, routines, backup, externa
         return <ConnectionsDialog key={key} actions={connections} onClose={close} {...(dialog.connectionId !== undefined ? { focusId: dialog.connectionId } : {})} />;
       case 'external':
         // Plan 3S-2: the only place an external session is continued or summarized (ids only; main picks the export file)
-        return <ExternalSessionsDialog key={key} state={state} actions={external ?? NO_EXTERNAL} refreshProjects={refresh} onClose={close} />;
+        return <ExternalSessionsDialog key={key} state={state} actions={external ?? NO_EXTERNAL} refreshProjects={refresh} onClose={close} {...(dialog.externalRef ? { initial: dialog.externalRef } : {})} />;
+      case 'sessions':
+        // Menu → Trabalho → Sessões: every session in groups; a row never starts anything by itself
+        return (
+          <SessionsDialog
+            key={key}
+            actions={board ?? NO_BOARD}
+            external={external ?? NO_EXTERNAL}
+            connected={state.conn === 'open'}
+            sessions={state.sessions}
+            onClose={close}
+            onOpenSession={(id) => onShowSession?.(id)}
+            onShowExternal={(externalRef) => store.dispatch({ type: 'ui:open_dialog', kind: 'external', externalRef })}
+            {...(liveSessionsOnly ? { liveOnly: true } : {})}
+          />
+        );
       case 'agents':
         // Menu → Capacidades → Outros agentes: ask another agent on this computer; its answer is plain text from outside
         return bridges ? <AgentsDialog key={key} actions={bridges} onClose={close} /> : null;

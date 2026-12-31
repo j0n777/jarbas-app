@@ -7,6 +7,7 @@ apelidos:
   - teclas de atalho
   - ctrl+n
   - ctrl+j
+  - ctrl+b
   - ctrl+shift+j
   - ctrl+shift+m
   - ctrl+shift+i
@@ -39,6 +40,7 @@ Não há atalho de voz. Pela voz valem a palavra "Jarbas" ou duas palmas para ac
 ## Como usar pela interface
 
 - **Ctrl+N**: abre o diálogo "Nova sessão" (só com o Jarbas conectado e sem outro diálogo aberto).
+- **Ctrl+B**: mostra e recolhe a lista de sessões à esquerda (modo canvas; num terminal ou campo de texto a tecla continua dele). Na lista: setas navegam, **Enter** abre, **F2** renomeia, **Espaço** marca, **Shift+F10** abre as ações.
 - **Ctrl+J**: abre e fecha o painel de conversa do dock (modo canvas). **Esc** ou o **✕** do painel fecham.
 - **Ctrl+Tab** e **Ctrl+Shift+Tab**: passam para a próxima ou a anterior janela do canvas (uma janela minimizada volta e fica na frente).
 - **Ctrl+Shift+W**: faz o que o botão vermelho da janela em foco faz: fecha uma sessão que já terminou e, se ela estiver rodando, pergunta antes de parar. O Ctrl+W comum continua do terminal (apagar a palavra antes do cursor). Não vale com um diálogo aberto.
