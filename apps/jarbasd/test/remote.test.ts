@@ -193,7 +193,7 @@ describe('what the phone receives', () => {
 
 describe('a rotated conversation', () => {
   it('reaches the phone without its summary', () => {
-    const closed = { id: 1, startedAt: 1, endedAt: 2, summary: 'resumo secreto' };
+    const closed = { id: 'c1', startedAt: 1, endedAt: 2, endReason: 'manual' as const, summary: 'resumo secreto' };
     const push = remotePush({ type: 'conversation_update', change: { kind: 'rotated', closed } });
     expect(JSON.stringify(push)).not.toContain('resumo secreto');
     expect(push).toBeDefined();
