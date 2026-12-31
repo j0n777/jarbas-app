@@ -111,7 +111,7 @@ export class ExternalIndexer implements IndexSource {
   #inflight: Promise<void> | undefined;
   #scannedAt: number | undefined;
   readonly #changed: (() => void)[] = [];
-  readonly #off: (() => void)[] = [];
+  readonly #narrowed: ((kept: ReadonlySet<string>) => void)[] = [];
   readonly #aliased: ((provider: ScannedProvider, id: string, alias: string | undefined) => void)[] = [];
 
   constructor(o: ExternalIndexerOptions) {
@@ -127,9 +127,9 @@ export class ExternalIndexer implements IndexSource {
     this.#changed.push(listener);
   }
 
-  /** Session board: the user turned the index off (what was derived from it must be forgotten). */
-  onOff(listener: () => void): void {
-    this.#off.push(listener);
+  /** Session board: the user turned the index off or limited it to folders; `kept` (`provider:id`) is what stays in scope. */
+  onNarrow(listener: (kept: ReadonlySet<string>) => void): void {
+    this.#narrowed.push(listener);
   }
 
   /** Session board: the user (or the brain for the user) named a session of another tool, or cleared the name. */
@@ -209,9 +209,15 @@ export class ExternalIndexer implements IndexSource {
     const before = this.#o.scope.get();
     const next: Scope = { mode, folders: mode === 'folders' ? list : [] };
     const changed = before.mode !== next.mode || before.folders.length !== next.folders.length || before.folders.some((f, i) => f !== next.folders[i]);
+    // what stays is read before the purge: a row not known to be in the new folders counts as outside them
+    const kept = new Set<string>();
+    if (mode === 'folders' && changed) {
+      const wanted = new Set(next.folders.map(foldPath));
+      for (const r of this.#o.repo.list()) if (r.cwd !== undefined && wanted.has(foldPath(r.cwd))) kept.add(`${r.provider}:${r.externalId}`);
+    }
     if (changed) this.#o.repo.purge();
     this.#o.scope.set(next);
-    if (mode === 'off') for (const l of this.#off) l();
+    if (mode === 'off' || (mode === 'folders' && changed)) for (const l of this.#narrowed) l(kept);
     for (const l of this.#changed) l();
     this.#scannedAt = changed ? undefined : this.#scannedAt;
     this.#o.audit('external_index_mode', { mode, folders: next.folders.length });

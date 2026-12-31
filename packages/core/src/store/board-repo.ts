@@ -102,9 +102,8 @@ export class BoardRepo {
       .run(i.source, i.id, i.groupId ?? null, i.groupBy ?? null, i.emoji ?? null, i.emojiBy ?? null, i.nameBy ?? null, i.originalTitle ?? null, i.pinned ? 1 : 0, i.hidden ? 1 : 0);
   }
 
-  /** Every row of a session of another tool (the index was turned off). */
-  deleteExternalItems(): void {
-    this.store.db.exec("DELETE FROM board_items WHERE source <> 'jarbas'");
+  deleteItem(source: string, id: string): void {
+    this.store.db.prepare('DELETE FROM board_items WHERE source = ? AND ref_id = ?').run(source, id);
   }
 
   meta(key: string): string | undefined {

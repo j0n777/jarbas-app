@@ -1304,15 +1304,22 @@ ${lines.join('\n\n')}` : base;
       case 'list_sessions':
         return opts.manager.list();
       case 'spawn_session': {
-        if (msg.origin === undefined) return opts.manager.spawn(msg.spec, { actor: 'user' });
+        // session board: a title the user typed is theirs (only a control client gets here)
+        const typed = (info: SessionInfo): SessionInfo => {
+          if (msg.titleTyped === true) opts.board?.userNamed(info.id);
+          return info;
+        };
+        if (msg.origin === undefined) return typed(await opts.manager.spawn(msg.spec, { actor: 'user' }));
         // Plan 3S-2: a hand-off's origin is re-resolved here (title, resume key, claude.ai link) and kept with the session
         const externalOrigin = await resolveOrigin(msg.origin);
         // the initial prompt of a hand-off is the summary of someone else's conversation: the audit holds its size only
-        return opts.manager.spawn(msg.spec, {
-          actor: 'user',
-          ...(externalOrigin !== undefined ? { externalOrigin } : {}),
-          ...(msg.spec.initialPrompt !== undefined ? { auditInitialPromptChars: true } : {}),
-        });
+        return typed(
+          await opts.manager.spawn(msg.spec, {
+            actor: 'user',
+            ...(externalOrigin !== undefined ? { externalOrigin } : {}),
+            ...(msg.spec.initialPrompt !== undefined ? { auditInitialPromptChars: true } : {}),
+          }),
+        );
       }
       case 'send_input':
         await opts.manager.send(msg.sessionId, msg.text, 'user');

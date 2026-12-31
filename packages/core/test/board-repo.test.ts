@@ -10,14 +10,14 @@ describe('session board tables', () => {
     migrate(db);
     expect(db.prepare('SELECT source, ref_id, name_by FROM board_items').all()).toEqual([{ source: 'jarbas', ref_id: 's1', name_by: 'user' }]);
   });
-  it('deleting a group only ungroups its sessions; external rows can all be forgotten', () => {
+  it('deleting a group only ungroups its sessions; a row can be forgotten', () => {
     const repo = new BoardRepo(Store.open(':memory:'));
     repo.saveGroup({ id: 'g', name: 'G', emoji: '📁', position: 0, collapsed: false, setBy: 'user' });
     repo.saveItem({ source: 'jarbas', id: 's', groupId: 'g', groupBy: 'user', pinned: true, hidden: false });
     repo.saveItem({ source: 'codex', id: 'x', pinned: false, hidden: true });
     repo.deleteGroup('g');
     expect(repo.item('jarbas', 's')).toEqual({ source: 'jarbas', id: 's', pinned: true, hidden: false });
-    repo.deleteExternalItems();
+    repo.deleteItem('codex', 'x');
     expect(repo.items().map((i) => i.id)).toEqual(['s']);
   });
 });
