@@ -449,7 +449,7 @@ try {
     );
     check(
       'the dock Menu lists Trabalho / Mente / Capacidades / Voz e autonomia / Sistema, "Sair do Jarbas" last',
-      groups.join(' | ') === 'Trabalho: Tarefas, Sessões externas, Projetos | Mente: Memória | Capacidades: Cérebro, Conexões, Skills, Rotinas, Outros agentes | Voz e autonomia: Voz, Autonomia | Sistema: Backup, Painel (HUD), Ajuda e tutorial, O que pedir, Recolher para a ilha, Canvas, Sair do Jarbas',
+      groups.join(' | ') === 'Trabalho: Tarefas, Sessões, Sessões externas, Projetos | Mente: Memória | Capacidades: Cérebro, Conexões, Skills, Rotinas, Outros agentes | Voz e autonomia: Voz, Autonomia | Sistema: Backup, Painel (HUD), Ajuda e tutorial, O que pedir, Recolher para a ilha, Canvas, Sair do Jarbas',
       groups.join(' | '),
     );
     const menuBottom = await dockPage.evaluate(() => Math.ceil(document.querySelector('[role="menu"]').getBoundingClientRect().bottom));

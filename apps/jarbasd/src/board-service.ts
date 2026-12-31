@@ -293,6 +293,7 @@ export class BoardService {
       offer: offer === 'later' || offer === 'done' ? offer : 'new',
       canUndo: this.#o.repo.meta('undo') !== undefined,
       indexOn: this.#o.indexer?.active() ?? false,
+      ...(this.#o.indexer?.filling() ? { scanning: true } : {}),
     };
   }
 

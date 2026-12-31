@@ -105,10 +105,15 @@ const foldPath = (p: string): string => {
   return process.platform === 'win32' ? s.toLowerCase() : s;
 };
 
+/** Pause between the rounds that read a long history for the first time. */
+const FOLLOW_UP_MS = 1000;
+
 export class ExternalIndexer implements IndexSource {
   readonly #o: ExternalIndexerOptions;
   #timer: NodeJS.Timeout | undefined;
   #inflight: Promise<void> | undefined;
+  /** The last round ran out of time: the next one follows shortly instead of in five minutes. */
+  #more: NodeJS.Timeout | undefined;
   #scannedAt: number | undefined;
   readonly #changed: (() => void)[] = [];
   readonly #narrowed: ((kept: ReadonlySet<string>) => void)[] = [];
@@ -137,6 +142,11 @@ export class ExternalIndexer implements IndexSource {
     this.#aliased.push(listener);
   }
 
+  /** A history too long for one round is still being read. */
+  filling(): boolean {
+    return this.active() && (this.#more !== undefined || (this.#inflight !== undefined && this.#scannedAt === undefined));
+  }
+
   active(): boolean {
     return this.#o.scope.get().mode !== 'off';
   }
@@ -154,6 +164,12 @@ export class ExternalIndexer implements IndexSource {
   stopSync(): void {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = undefined;
+    this.#forgetMore();
+  }
+
+  #forgetMore(): void {
+    if (this.#more) clearTimeout(this.#more);
+    this.#more = undefined;
   }
 
   async stop(): Promise<void> {
@@ -178,6 +194,8 @@ export class ExternalIndexer implements IndexSource {
     const inScope = (cwd: string | undefined): boolean => scope.mode === 'all' || (cwd !== undefined && wanted.includes(foldPath(cwd)));
     const max = this.#o.maxRows ?? EXTERNAL_INDEX_MAX;
     let partial = false;
+    let progress = false;
+    this.#forgetMore();
     for (const provider of PROVIDERS) {
       const counts = this.#o.repo.counts();
       const others = counts.total - counts.byProvider[provider];
@@ -192,8 +210,17 @@ export class ExternalIndexer implements IndexSource {
       for (const s of r.skips) this.#o.repo.markSkip(provider, s.fileRel, s.mtime, s.size);
       this.#o.repo.removeMissing(provider, r.seen);
       if (!r.complete) partial = true;
+      if (r.reads > 0) progress = true;
     }
-    this.#scannedAt = this.#now();
+    // the scope may have been turned off meanwhile; a round that read nothing would only repeat itself
+    if (partial && progress && this.#timer && this.active()) {
+      this.#more = setTimeout(() => {
+        this.#more = undefined;
+        void this.scanNow().catch((err: unknown) => this.#o.log('external index: scan failed', { error: err instanceof Error ? err.message : String(err) }));
+      }, FOLLOW_UP_MS);
+      this.#more.unref();
+    }
+    this.#scannedAt = this.#more ? undefined : this.#now();
     for (const l of this.#changed) l();
     this.#o.audit('external_index_scan', { sessions: this.#o.repo.counts().total, ms: this.#now() - started, partial });
   }
@@ -231,7 +258,7 @@ export class ExternalIndexer implements IndexSource {
       const c = this.#o.repo.counts();
       return {
         mode: scope.mode,
-        scanning: this.#inflight !== undefined,
+        scanning: this.#inflight !== undefined || this.#more !== undefined,
         persisted: true,
         ...(this.#scannedAt !== undefined ? { scannedAt: this.#scannedAt } : {}),
         total: c.total,

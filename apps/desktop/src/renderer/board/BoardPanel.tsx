@@ -443,11 +443,16 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
           </button>
         </div>
       )}
+      {board?.scanning && (
+        <p className="jbd-note" role="status">
+          {`Procurando as suas conversas… ${board.total} até agora.`}
+        </p>
+      )}
       <div ref={scroller} className="jbd-scroll" onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
         {!board ? (
           error === undefined && <p className="jbd-note">Carregando…</p>
         ) : rows.length === 0 ? (
-          <p className="jbd-note">{items.some((i) => matches(i, { text: '', filter: 'all', showHidden, folded })) ? 'Nada encontrado.' : 'Nenhuma sessão ainda.'}</p>
+          !board.scanning && <p className="jbd-note">{items.some((i) => matches(i, { text: '', filter: 'all', showHidden, folded })) ? 'Nada encontrado.' : 'Nenhuma sessão ainda.'}</p>
         ) : (
           <div role="tree" aria-label="Sessões" aria-multiselectable="true" className="jbd-tree" style={{ height: rows.length * ROW_H }} onKeyDown={onTreeKey}>
             {windowOf(rows.length, scroll, height, activeAt).map((n) => renderRow(rows[n]!, n))}

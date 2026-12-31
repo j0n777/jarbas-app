@@ -84,6 +84,45 @@ describe('ExternalIndexer (Item 0)', () => {
     expect(repo.counts().total).toBe(3);
   });
 
+  it('a history longer than one round is read in rounds that follow each other, and says so until the end', async () => {
+    const { w, repo, audit, mk } = boot();
+    for (let i = 1; i <= 9; i++) w.add(i, path.join(w.base, 'a'));
+    let clock = 0;
+    const indexer = mk({ roundMs: 40, everyMs: 600_000, now: () => (clock += 10) }); // a few files a round
+    indexer.start();
+    try {
+      await indexer.setScope('all');
+      expect(indexer.filling()).toBe(true);
+      await vi.waitFor(() => expect(repo.counts().total).toBeGreaterThan(0), { timeout: 10_000 });
+      expect(repo.counts().total).toBeLessThan(9);
+      expect((await indexer.status()).scanning).toBe(true);
+      await vi.waitFor(() => expect(indexer.filling()).toBe(false), { timeout: 25_000, interval: 100 });
+      expect(repo.counts().total).toBe(9);
+      expect(audit.filter(([k]) => k === 'external_index_scan').at(-1)?.[1]).toMatchObject({ sessions: 9, partial: false });
+      expect((await indexer.status()).scanning).toBe(false);
+    } finally {
+      await indexer.stop();
+    }
+  }, 40_000);
+
+  it('turning the index off stops the follow-up rounds', async () => {
+    const { w, repo, mk } = boot();
+    for (let i = 1; i <= 9; i++) w.add(i, path.join(w.base, 'a'));
+    let clock = 0;
+    const indexer = mk({ roundMs: 40, everyMs: 600_000, now: () => (clock += 10) });
+    indexer.start();
+    try {
+      await indexer.setScope('all');
+      await indexer.scanNow();
+      await indexer.setScope('off');
+      expect(indexer.filling()).toBe(false);
+      await new Promise((r) => setTimeout(r, 1300));
+      expect(repo.counts().total).toBe(0);
+    } finally {
+      await indexer.stop();
+    }
+  });
+
   it('scope "folders" indexes only those folders; any change purges rows but keeps the aliases; bad folder lists are refused', async () => {
     const { w, repo, indexer } = boot();
     const a = path.join(w.base, 'a');

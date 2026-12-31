@@ -16,6 +16,8 @@ import './board.css';
 export const OFFER_MIN = 5;
 export const AI_DISCLOSURE = 'Os títulos e o nome das pastas vão para o seu Claude. O conteúdo das conversas não.';
 export const NOTE_MS = 10_000;
+/** Longest the first offer waits for the count of the other tools' sessions. */
+export const COUNT_PATIENCE_MS = 3000;
 export const ALREADY_ORGANIZED = 'Já está tudo organizado.';
 export const offerQuestion = (n: number) => `Encontrei ${n} sessões. Quer que eu organize tudo em grupos, com emoji e nome curto?`;
 
@@ -38,7 +40,9 @@ export interface OrganizerProps {
  * the choice between the model and the folders, a preview that changes nothing until "Aplicar", and "Desfazer".
  */
 export function Organizer({ board, actions, external, onBoard, open, onClose, onNote, trustedOnly = true }: OrganizerProps) {
-  const [known, setKnown] = useState(0);
+  /** How many sessions the other tools hold; undefined while counting (a long history takes a while) or when it failed. */
+  const [known, setKnown] = useState<number>();
+  const [waited, setWaited] = useState(false);
   const [skipIndex, setSkipIndex] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [working, setWorking] = useState<'ai' | 'folder' | 'apply' | 'index' | 'undo'>();
@@ -57,8 +61,10 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, on
       (s) => alive && setKnown(s.total),
       () => {},
     );
+    const timer = setTimeout(() => setWaited(true), COUNT_PATIENCE_MS);
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, [board.indexOn, external]);
 
@@ -75,8 +81,10 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, on
     return () => clearTimeout(timer);
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const total = board.total + (board.indexOn ? 0 : known);
-  const offering = board.offer === 'new' && total >= OFFER_MIN && !dismissed;
+  const total = board.total + (board.indexOn ? 0 : (known ?? 0));
+  // the consent does not depend on the count: a history too long to count quickly is the one most worth organizing
+  const uncounted = !board.indexOn && !skipIndex && known === undefined && waited;
+  const offering = board.offer === 'new' && (total >= OFFER_MIN || uncounted) && !dismissed && !board.scanning;
   if (!open && !offering && working === undefined && proposal === undefined && done === undefined) return null;
 
   const run = async (kind: NonNullable<typeof working>, fn: () => Promise<void>) => {
