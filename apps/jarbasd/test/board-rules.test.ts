@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { BRAIN_TOOLS } from '@jarbas/brain';
 import { type BoardProposal, type ExternalSession, SessionBoard, type SessionInfo } from '@jarbas/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { groupEmoji } from '../src/board-names';
+import { groupEmoji, itemEmoji } from '../src/board-names';
 import type { DaemonOptions } from '../src/daemon';
 import type { ClientRequest } from './helpers/client';
 import { bootDaemon, cleanup, uuid } from './helpers/external-world';
@@ -192,4 +192,11 @@ describe('session board rules', () => {
     expect((JSON.parse(states[0]!) as { titulo: string }).titulo).toHaveLength(120);
   });
 
+});
+
+describe('the emoji of a session organized by folder', () => {
+  it('is what the title suggests, else the emoji of its group', () => {
+    expect(itemEmoji('Corrige o login', '🛍️')).toBe('🐛');
+    expect(itemEmoji('Rainfall', '🛍️')).toBe('🛍️');
+  });
 });

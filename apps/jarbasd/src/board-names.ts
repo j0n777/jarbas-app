@@ -75,6 +75,7 @@ const ITEM_EMOJIS: readonly (readonly [RegExp, string])[] = [
   [/\b(?:pagamento|checkout|loja|venda|stripe)/, '🛒'],
   [/\b(?:banco|database|sql|migrac)/, '🗄️'],
 ];
-export const itemEmoji = (title: string): string => ITEM_EMOJIS.find(([re]) => re.test(foldText(title)))?.[1] ?? '💬';
+/** What the title suggests, else the group's own emoji: a whole list with the same mark says nothing. */
+export const itemEmoji = (title: string, group: string): string => ITEM_EMOJIS.find(([re]) => re.test(foldText(title)))?.[1] ?? group;
 
 export const validEmoji = (s: string): string | undefined => (Emoji.safeParse(s).success ? s : undefined);

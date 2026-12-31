@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BoardPanel } from '../../src/renderer/board/BoardPanel';
 import { BoardSidebar, initialOpen } from '../../src/renderer/board/BoardSidebar';
-import { AI_DISCLOSURE, ALREADY_ORGANIZED, NOTE_MS, offerQuestion } from '../../src/renderer/board/Organizer';
+import { AI_DISCLOSURE, ALREADY_ORGANIZED, COUNT_PATIENCE_MS, NOTE_MS, offerQuestion } from '../../src/renderer/board/Organizer';
 import { SessionsDialog } from '../../src/renderer/dialogs/Sessions';
 import { boardOf, click, fakeBoard, fakeExternal, flush, item, key } from './fake';
 
@@ -151,6 +151,29 @@ describe('the organizer', () => {
     await flush();
     expect(external.setIndex).toHaveBeenCalledExactlyOnceWith('all');
     expect(screen.getByRole('button', { name: 'Organizar com IA' })).toBeTruthy();
+  });
+
+  it('a count that takes long (or fails) does not hide the consent; a quick count of a few sessions does not offer', async () => {
+    const consent = () => screen.queryByRole('button', { name: 'Conhecer todas (recomendado)' });
+    const empty = five({ indexOn: false, items: [], total: 0 });
+    const patience = () => act(() => new Promise<void>((r) => setTimeout(r, COUNT_PATIENCE_MS + 100)));
+    for (const slow of [() => new Promise<never>(() => {}), () => Promise.reject(new Error('timeout'))]) {
+      const external = fakeExternal(0);
+      external.indexStatus.mockImplementation(slow);
+      await mount(empty, false, external);
+      expect(consent()).toBeNull();
+      await patience();
+      expect(consent()).toBeTruthy();
+      cleanup();
+    }
+    await mount(empty, false, fakeExternal(4));
+    await patience();
+    expect(consent()).toBeNull();
+  });
+
+  it('waits for the first reading of the history before offering to organize', async () => {
+    await mount(five({ scanning: true }));
+    expect(q()).toBeNull();
   });
 
   it('only trusted activations consent, send titles to the model, apply or delete', async () => {

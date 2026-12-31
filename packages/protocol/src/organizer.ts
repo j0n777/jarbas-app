@@ -57,8 +57,9 @@ export type BoardItem = z.infer<typeof BoardItem>;
 
 /** `new`: never organized nor declined (the UI offers it once); `later`: "Agora não"; `done`: a proposal was applied. */
 export const BoardOffer = z.enum(['new', 'later', 'done']);
+/** `scanning`: the index is still reading the history for the first time; more sessions are coming. */
 export const SessionBoard = z
-  .object({ groups: z.array(BoardGroup).max(BOARD_GROUPS_MAX), items: z.array(BoardItem).max(BOARD_ITEMS_MAX), total: z.number().int().nonnegative(), offer: BoardOffer, canUndo: z.boolean(), indexOn: z.boolean() })
+  .object({ groups: z.array(BoardGroup).max(BOARD_GROUPS_MAX), items: z.array(BoardItem).max(BOARD_ITEMS_MAX), total: z.number().int().nonnegative(), offer: BoardOffer, canUndo: z.boolean(), indexOn: z.boolean(), scanning: z.boolean().optional() })
   .strict();
 export type SessionBoard = z.infer<typeof SessionBoard>;
 

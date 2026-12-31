@@ -293,6 +293,7 @@ export class BoardService {
       offer: offer === 'later' || offer === 'done' ? offer : 'new',
       canUndo: this.#o.repo.meta('undo') !== undefined,
       indexOn: this.#o.indexer?.active() ?? false,
+      ...(this.#o.indexer?.filling() ? { scanning: true } : {}),
     };
   }
 
@@ -430,7 +431,7 @@ export class BoardService {
   #fallback(r: Row, group: { name: string; emoji: string }): Suggestion {
     const title = r.title ?? r.name;
     const name = nameFromTitle(r.name) ?? organizedName(`Sessão ${this.#folder(r)}`);
-    return { ...(name !== undefined ? { name } : {}), emoji: itemEmoji(title), group };
+    return { ...(name !== undefined ? { name } : {}), emoji: itemEmoji(title, group.emoji), group };
   }
 
   #folderGroup(r: Row): { name: string; emoji: string } {
@@ -476,7 +477,7 @@ export class BoardService {
         if (item.n <= start || item.n > start + entries.length) continue;
         const r = rows[item.n - 1]!;
         const name = organizedName(item.nome);
-        out[item.n - 1] = { ...(name !== undefined ? { name } : {}), emoji: validEmoji(item.emoji) ?? itemEmoji(r.name), group: groupOf(item.grupo) };
+        out[item.n - 1] = { ...(name !== undefined ? { name } : {}), emoji: validEmoji(item.emoji) ?? itemEmoji(r.name, groupOf(item.grupo).emoji), group: groupOf(item.grupo) };
       }
     }
     // past the limit: by folder, into the same groups (a folder's usual group, or a group with its name)
