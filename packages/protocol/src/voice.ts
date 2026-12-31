@@ -8,7 +8,7 @@ import { ROUTINE_ACTIONS_MAX, RoutineCode, RoutineTriggerSource } from './routin
  * its own Bridge method): a text a routine sends. It is never confirmatory (the daemon refuses any `confirmo|recuso N`
  * from it) and the brain's silence token is never honored for it.
  */
-export const BrainSayOrigin = z.enum(['typed', 'voice', 'voice_followup', 'routine']);
+export const BrainSayOrigin = z.enum(['typed', 'voice', 'voice_followup', 'routine', 'remote']);
 export type BrainSayOrigin = z.infer<typeof BrainSayOrigin>;
 
 export const VOICE_TEXT_MAX = 20_000;

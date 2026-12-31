@@ -26,6 +26,7 @@ import { BrainApiKeyField, BrainApiModelPatch, BrainApiProviderId, BrainCustomUr
 import { GitRequests } from './git-review';
 import { OpenScreen, ScreenId } from './screens';
 import { BRIDGE_TEXT_MAX, BridgeWait, GrokKeyField, GrokReplyView, GrokSettingsPatch, HERMES_PROFILE_ID_RE, MUSE_THREAD_RE } from './bridges';
+import { RemoteMessages } from './remote';
 import { AnswerDecision, CardOutcomeWire, LearnedKind, LearnOffer, PermissionCard, PermissionStyle } from './permission-card';
 
 const reqId = z.string().min(1).max(64);
@@ -56,6 +57,7 @@ export const ProjectRulesSchema = z.object({ allowCommands: AllowCommands, learn
 const positiveId = z.number().int().positive();
 
 export const ClientMessage = z.discriminatedUnion('type', [
+  ...RemoteMessages,
   z.object({ type: z.literal('list_sessions'), reqId }),
   /** origin (Plan 3S-2, additive): the external session a hand-off came from; the daemon resolves it and stores it with the session. */
   z.object({ type: z.literal('spawn_session'), reqId, spec: SessionSpec, origin: ExternalRef.optional() }),
