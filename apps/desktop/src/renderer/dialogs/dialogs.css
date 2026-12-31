@@ -66,6 +66,10 @@
 .jdlg-field > legend,
 .jdlg-label { font-size: var(--j-fs-m); font-weight: 600; color: var(--j-text-2); padding: 0; }
 .jdlg-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* Celular: buttons keep their own width; one phone per line, "Remover" at its end */
+.jr-remote-part { align-items: flex-start; }
+.jr-phones.jdlg-list { list-style: none; padding: 0; gap: 8px; }
+.jr-phones li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .jdlg-row > input { flex: 1; min-width: 0; }
 
 .jdlg input,

@@ -42,7 +42,7 @@ Para tirar um celular, clique em **Remover**. Para desligar, **Desligar acesso r
 - O Jarbas não sobrescreve o que você já publicou no Tailscale Serve.
 - Aprovar no celular pede a biometria a cada pedido, e vale só uma vez: nunca cria regra.
 - Pedidos destrutivos ficam só no PC, a menos que você ligue **Aprovar pedidos destrutivos pelo celular**. Fora da pasta do projeto, a configuração do próprio agente e o que não dá para ler ficam só no PC mesmo assim.
-- Escrever numa sessão vale para Claude Code, Codex e Antigravity, uma linha de texto, e não enquanto ela espera uma resposta.
+- Escrever numa sessão vale para Claude Code, Codex e Antigravity, uma linha de texto, e só quando ela terminou de responder e está parada: não vale enquanto trabalha, espera uma resposta ou antes da primeira resposta dela.
 - O celular nunca vê o terminal, as memórias, o Vault nem as chaves.
 - A sessão do celular acaba depois de 30 minutos parada, ou em 12 horas.
 - Os avisos passam pelo serviço de notificação do navegador (Google, Apple, Mozilla ou Microsoft) e dizem só o tipo: pedido, terminou ou teste.

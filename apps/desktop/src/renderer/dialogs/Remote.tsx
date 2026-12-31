@@ -83,12 +83,14 @@ function Body({ s, click, trustedOnly, now, prefs }: { s: RemoteView; click(msg:
           </p>
           <p className="jdlg-hint is-warn">{PUBLIC_NAME_WARNING}</p>
           {s.undo !== undefined && (
-            <p className="jdlg-hint">
-              O endereço ainda está publicado no Tailscale. Para desfazer: <code>{s.undo}</code>{' '}
+            <div className="jdlg-field jr-remote-part">
+              <p className="jdlg-hint">
+                O endereço ainda está publicado no Tailscale. Para desfazer: <code>{s.undo}</code>
+              </p>
               <button type="button" className="jdlg-btn" onClick={click({ type: 'remote_unserve' })}>
                 Desfazer no Tailscale
               </button>
-            </p>
+            </div>
           )}
           <div className="jdlg-row">
             <button type="button" className="jdlg-btn primary" disabled={!ready || s.status === 'starting'} onClick={click({ type: 'remote_enable' })}>
@@ -106,7 +108,7 @@ function Body({ s, click, trustedOnly, now, prefs }: { s: RemoteView; click(msg:
           </p>
           {!s.daemon && <p className="jdlg-hint is-warn">Sem conexão com o Jarbas no momento; o celular vê o computador como indisponível.</p>}
           {p?.step === 'qr' && (
-            <div className="jdlg-field">
+            <div className="jdlg-field jr-remote-part">
               <p>Aponte a câmera do celular para o código.</p>
               <img src={p.qr} alt="Código QR para parear o celular" width={240} height={240} />
               <p className="jdlg-hint">expira em {clock(p.expiresAt - now())}</p>
@@ -159,10 +161,12 @@ function Body({ s, click, trustedOnly, now, prefs }: { s: RemoteView; click(msg:
       {s.devices.length > 0 && (
         <div className="jdlg-field">
           <span className="jdlg-label">Celulares</span>
-          <ul className="jdlg-list">
+          <ul className="jdlg-list jr-phones">
             {s.devices.map((d) => (
               <li key={d.id}>
-                {sanitize(d.name, 40)} · pareado em {date(d.createdAt)} · último uso {date(d.lastUsedAt)}{' '}
+                <span>
+                  {sanitize(d.name, 40)} · pareado em {date(d.createdAt)} · último uso {date(d.lastUsedAt)}
+                </span>
                 <button type="button" className="jdlg-btn" onClick={click({ type: 'remote_device_remove', id: d.id })} aria-label={`Remover ${sanitize(d.name, 40)}`}>
                   Remover
                 </button>
