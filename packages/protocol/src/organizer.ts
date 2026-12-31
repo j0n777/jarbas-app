@@ -21,7 +21,7 @@ export const Emoji = z
   .string()
   .min(1)
   .max(32)
-  .refine((s) => [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(s), 'not one emoji');
+  .refine((s) => [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}|^[0-9#*]\ufe0f?\u20e3$/u.test(s), 'not one emoji');
 
 export const BoardSource = z.enum(['jarbas', 'claude', 'codex', 'opencode']);
 export type BoardSource = z.infer<typeof BoardSource>;
@@ -68,7 +68,7 @@ export const BoardProposal = z
     /** `ai`: titles and folder names went to the user's Claude; `folder`: grouped here, nothing left the PC. */
     mode: z.enum(['ai', 'folder']),
     groups: z.array(z.object({ key: z.string().min(1).max(64), name: z.string().min(1).max(GROUP_NAME_MAX), emoji: Emoji }).strict()).max(BOARD_GROUPS_MAX),
-    items: z.array(z.object({ ref: BoardRef, from: z.string().max(200), name: z.string().min(1).max(ORGANIZED_NAME_MAX), emoji: Emoji, group: z.string().min(1).max(64) }).strict()).max(BOARD_ITEMS_MAX),
+    items: z.array(z.object({ ref: BoardRef, from: z.string().max(200), name: z.string().min(1).max(SESSION_NAME_MAX), emoji: Emoji, group: z.string().min(1).max(64) }).strict()).max(BOARD_ITEMS_MAX),
     expiresAt: z.number().int(),
   })
   .strict();

@@ -110,6 +110,9 @@ export class ExternalIndexer implements IndexSource {
   #timer: NodeJS.Timeout | undefined;
   #inflight: Promise<void> | undefined;
   #scannedAt: number | undefined;
+  readonly #changed: (() => void)[] = [];
+  readonly #off: (() => void)[] = [];
+  readonly #aliased: ((provider: ScannedProvider, id: string, alias: string | undefined) => void)[] = [];
 
   constructor(o: ExternalIndexerOptions) {
     this.#o = o;
@@ -117,6 +120,21 @@ export class ExternalIndexer implements IndexSource {
 
   #now(): number {
     return (this.#o.now ?? Date.now)();
+  }
+
+  /** Session board: the listing may have changed (a round ended, or the scope did). */
+  onChange(listener: () => void): void {
+    this.#changed.push(listener);
+  }
+
+  /** Session board: the user turned the index off (what was derived from it must be forgotten). */
+  onOff(listener: () => void): void {
+    this.#off.push(listener);
+  }
+
+  /** Session board: the user (or the brain for the user) named a session of another tool, or cleared the name. */
+  onAlias(listener: (provider: ScannedProvider, id: string, alias: string | undefined) => void): void {
+    this.#aliased.push(listener);
   }
 
   active(): boolean {
@@ -176,6 +194,7 @@ export class ExternalIndexer implements IndexSource {
       if (!r.complete) partial = true;
     }
     this.#scannedAt = this.#now();
+    for (const l of this.#changed) l();
     this.#o.audit('external_index_scan', { sessions: this.#o.repo.counts().total, ms: this.#now() - started, partial });
   }
 
@@ -192,6 +211,8 @@ export class ExternalIndexer implements IndexSource {
     const changed = before.mode !== next.mode || before.folders.length !== next.folders.length || before.folders.some((f, i) => f !== next.folders[i]);
     if (changed) this.#o.repo.purge();
     this.#o.scope.set(next);
+    if (mode === 'off') for (const l of this.#off) l();
+    for (const l of this.#changed) l();
     this.#scannedAt = changed ? undefined : this.#scannedAt;
     this.#o.audit('external_index_mode', { mode, folders: next.folders.length });
     if (this.active()) void this.scanNow().catch((err: unknown) => this.#o.log('external index: scan failed', { error: err instanceof Error ? err.message : String(err) }));
@@ -330,9 +351,11 @@ export class ExternalIndexer implements IndexSource {
     if (clean.length > SESSION_NAME_MAX) throw new Error('nome inválido');
     if (clean === '') {
       this.#o.repo.setAlias(provider, id, null, this.#now());
+      for (const l of this.#aliased) l(provider, id, undefined);
       return undefined;
     }
     this.#o.repo.setAlias(provider, id, clean, this.#now());
+    for (const l of this.#aliased) l(provider, id, clean);
     return clean;
   }
 }

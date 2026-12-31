@@ -17,5 +17,6 @@ export * from './wiki';
 export * from './reflection';
 export * from './grounding';
 export * from './mission-review';
+export * from './session-organizer';
 export * from './commit-draft';
 export * from './compact-tools';

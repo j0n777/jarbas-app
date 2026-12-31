@@ -384,6 +384,35 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN worktree TEXT;
   `,
+  // v18 (session board): groups, what the board adds to each session (never its content), the offer and the undo snapshot.
+  // Sessions the user had already renamed keep their name from the organizer.
+  `
+  CREATE TABLE board_groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    collapsed INTEGER NOT NULL DEFAULT 0,
+    set_by TEXT NOT NULL CHECK (set_by IN ('user','organizer'))
+  );
+  CREATE TABLE board_items (
+    source TEXT NOT NULL CHECK (source IN ('jarbas','claude','codex','opencode')),
+    ref_id TEXT NOT NULL,
+    group_id TEXT,
+    group_by TEXT CHECK (group_by IN ('user','organizer')),
+    emoji TEXT,
+    emoji_by TEXT CHECK (emoji_by IN ('user','organizer')),
+    name_by TEXT CHECK (name_by IN ('user','organizer')),
+    original_title TEXT,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (source, ref_id)
+  );
+  CREATE TABLE board_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  INSERT OR IGNORE INTO board_items (source, ref_id, name_by)
+    SELECT 'jarbas', json_extract(detail, '$.sessionId'), 'user' FROM audit
+    WHERE action = 'rename_session' AND json_valid(detail) AND json_extract(detail, '$.sessionId') IS NOT NULL;
+  `,
 ];
 
 export class NewerSchemaError extends Error {

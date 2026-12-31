@@ -12,7 +12,7 @@ import {
   type Grounder,
   type Summarizer,
 } from '@jarbas/brain';
-import type { MissionReviewer } from '@jarbas/brain';
+import type { MissionReviewer, SessionOrganizer } from '@jarbas/brain';
 import { type AuditActor, type ConversationRepo, type Store } from '@jarbas/core';
 import type { BrainSayOrigin, ServerMessage } from '@jarbas/protocol';
 import { isSilence, isVoiceOrigin, SILENCE_REFUSED_TEXT, withChannelMarker } from './channel';
@@ -145,6 +145,8 @@ export type BrainSetup =
       ground?: Grounder;
       /** "Aprovação por missão": the reviewer of a session's command (same confined `claude -p` core, haiku; absent: every request goes to a card). */
       mission?: MissionReviewer;
+      /** Session board "com o Claude": the confined call over titles and folder names. */
+      organize?: SessionOrganizer;
       /** Fase 4: the commit / PR message drafter (same confined `claude -p` core, haiku; absent: the message is built from the file list). */
       draft?: (excerpt: string, cfg: { workDir: string }) => Promise<string>;
       /** The claude probe saw `--permission-prompt-tool`: registered MCP servers may be loaded. Absent/false: they are not. */
