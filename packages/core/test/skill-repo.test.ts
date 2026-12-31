@@ -53,12 +53,12 @@ describe('migration 14 (skills)', () => {
     migrate(old, MIGRATIONS.slice(0, 13));
     old.prepare("INSERT INTO skill_proposals (status, name, description, body, reason, reflection_id, created_at, expires_at) VALUES ('pendente', 'eco', 'd', 'b', 'r', 1, 1, 2)").run();
     migrate(old);
-    expect(MIGRATIONS.length).toBe(17);
+    expect(MIGRATIONS.length).toBe(18);
     expect(schema(old)).toEqual(schema(fresh));
     expect(Object.keys(schema(fresh))).toEqual(expect.arrayContaining(['skills', 'skill_sources', 'skill_versions', 'skill_proposals']));
     // an old proposal reads as a new skill with no base and no approval
     expect(old.prepare('SELECT kind, base_sha, approved_at FROM skill_proposals').get()).toEqual({ kind: 'nova', base_sha: null, approved_at: null });
-    expect((old.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
+    expect((old.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(18);
   });
 
   it('migration 16 rebuilds the skills table: rows are kept, the origin embutida is accepted and an invented one is not', () => {
