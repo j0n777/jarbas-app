@@ -23,7 +23,7 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-async function boot() {
+async function boot(o: { fetch?: typeof fetch } = {}) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'jarbas-remote-')));
   dirs.push(base);
   const project = path.join(base, 'proj');
@@ -33,7 +33,9 @@ async function boot() {
   const d = await startDaemon({
     dataDir: path.join(base, 'data'),
     factories: { pty: factory },
+    ...(o.fetch ? { router: { fetch: o.fetch } } : {}),
     brain: {
+      promptTool: true,
       createProvider: (cfg) => {
         const b = new FakeBrain(cfg);
         brains.push(b);
@@ -307,6 +309,7 @@ describe('typing from the phone', () => {
       await expect(t.phone.request({ type: 'send_input', sessionId: s.id, text }), JSON.stringify(text)).rejects.toThrow(REMOTE_BAD_TEXT);
     }
     await expect(t.phone.request({ type: 'send_keys', sessionId: s.id, data: '\r' })).rejects.toThrow('forbidden');
+    t.idle(s);
     await t.phone.request({ type: 'send_input', sessionId: s.id, text: '  rode os testes ' });
     expect(t.sent(s.id)).toEqual(['rode os testes']);
     expect(t.sent(shell.id)).toEqual([]);
@@ -316,20 +319,74 @@ describe('typing from the phone', () => {
     await expect(t.phone.request({ type: 'send_input', sessionId: s.id, text: 'oi' })).rejects.toThrow(REMOTE_NOT_AGENT);
   });
 
-  it('refused while a card or a choice is on screen', async () => {
+  it('refused with no finished turn: a fresh session, a Codex whose hooks never ran', async () => {
+    const t = await boot();
+    for (const preset of ['claude', 'codex', 'antigravity']) {
+      const s = await t.spawn(preset);
+      await expect(t.phone.request({ type: 'send_input', sessionId: s.id, text: '1' }), preset).rejects.toThrow(REMOTE_WAITING);
+      expect(t.sent(s.id)).toEqual([]);
+    }
+  });
+
+  it('one line per finished turn: anything that begins after the Stop closes it again', async () => {
+    const t = await boot();
+    const s = await t.spawn('claude');
+    const type = () => t.phone.request({ type: 'send_input', sessionId: s.id, text: 'oi' });
+    const tool = { tool_name: 'Read', tool_input: { file_path: path.join(t.project, 'a.txt') }, cwd: t.project };
+    const begins: Record<string, () => unknown> = {
+      'a prompt typed on the PC': () => t.d.manager.hookUserPromptSubmit(s.id, { hook_event_name: 'UserPromptSubmit' }),
+      'a tool asked': () => t.d.manager.hookPreToolUse(s.id, { ...tool, hook_event_name: 'PreToolUse' }),
+      'a tool ran': () => t.d.manager.hookPostToolUse(s.id, { ...tool, hook_event_name: 'PostToolUse' }),
+      'a tool failed': () => t.d.manager.hookPostToolUseFailure(s.id, { ...tool, hook_event_name: 'PostToolUseFailure' }),
+      'a batch ended': () => t.d.manager.hookPostToolBatch(s.id, { hook_event_name: 'PostToolBatch' }),
+      'a message sent': () => t.d.manager.send(s.id, 'outra', 'user'),
+      'a menu typed on the PC': () => t.d.manager.sendKeys(s.id, '/model', 'user'),
+      'the adapter asking': () => t.factory.created.find((a) => a.info.id === s.id)!.emit({ type: 'permission_request', request: { id: 'p1', tool: 'Read', input: {}, summary: 'Read' } }),
+    };
+    for (const [what, begin] of Object.entries(begins)) {
+      t.idle(s);
+      await begin();
+      await expect(type(), what).rejects.toThrow(REMOTE_WAITING);
+    }
+    // the reports the desktop's terminal writes by itself (focus, cursor position) begin nothing
+    t.idle(s);
+    await t.d.manager.sendKeys(s.id, '\u001b[I', 'user');
+    await t.d.manager.sendKeys(s.id, '\u001b[O\u001b[12;3R', 'user');
+    await type();
+    await expect(type(), 'the line itself began a turn').rejects.toThrow(REMOTE_WAITING);
+  });
+
+  it('a screen that opens after the Stop with no hook (Codex hook review) refuses', async () => {
+    const t = await boot();
+    const s = await t.spawn('codex');
+    t.idle(s);
+    t.factory.created.find((a) => a.info.id === s.id)!.emit({ type: 'output', stream: 'stdout', text: 'Hooks need review' });
+    await expect(t.phone.request({ type: 'send_input', sessionId: s.id, text: '1' })).rejects.toThrow(REMOTE_WAITING);
+  });
+
+  it('refused while a card is open, even if a Stop arrives meanwhile', async () => {
     const t = await boot();
     const s = await t.spawn('claude');
     const type = () => t.phone.request({ type: 'send_input', sessionId: s.id, text: '1' });
     const open = await t.ask(s, 'Bash', { command: 'pnpm test' });
+    t.idle(s);
     await expect(type()).rejects.toThrow(REMOTE_WAITING);
     await t.phone.request({ type: 'answer_permission_card', requestId: open.card.id, decision: 'deny' });
     await open.decision;
-    // a question of the agent: released, its options are on screen until the tool has run
+  });
+
+  it('a question on screen refuses; cancelled with Esc, it recovers at the next finished turn', async () => {
+    const t = await boot();
+    const s = await t.spawn('claude');
+    const type = () => t.phone.request({ type: 'send_input', sessionId: s.id, text: '1' });
+    t.idle(s);
     const q = await t.ask(s, 'AskUserQuestion', { questions: [] });
     await t.ctl.request({ type: 'answer_permission_card', requestId: q.card.id, decision: 'once' });
     await q.decision;
     await expect(type()).rejects.toThrow(REMOTE_WAITING);
-    t.d.manager.hookPostToolUse(s.id, { tool_name: 'AskUserQuestion', tool_input: {}, hook_event_name: 'PostToolUse', tool_use_id: 't1' });
+    await t.d.manager.sendKeys(s.id, '\u001b', 'user');
+    await expect(type()).rejects.toThrow(REMOTE_WAITING);
+    t.idle(s);
     await type();
     expect(t.sent(s.id)).toEqual(['1']);
   });
@@ -344,5 +401,123 @@ describe('tasks from the phone', () => {
     const task = (await t.phone.request({ type: 'create_task', title: 'comprar café' })) as Task;
     expect(((await t.phone.request({ type: 'list_tasks', includeArchived: true })) as Task[]).map((x) => x.id)).toEqual([task.id]);
     expect(JSON.stringify(t.d.audit.list())).not.toContain('comprar café');
+  });
+});
+
+type PhoneCard = PermissionCard;
+
+describe('what the phone sees before approving', () => {
+  const cards = async (c: TestClient) => (await c.request({ type: 'list_permission_cards' })) as PhoneCard[];
+  const pushedCards = (c: TestClient) => c.messages.filter((m) => m.type === 'permission_card').map((m) => (m as { card: PhoneCard }).card);
+
+  it('the whole command, listed and pushed, to the phone only', async () => {
+    const t = await boot();
+    const s = await t.spawn('claude');
+    const command = `echo ${'a'.repeat(1500)} fim`;
+    const { card, decision } = await t.ask(s, 'Bash', { command });
+    expect(card.summary).toHaveLength(1000);
+    expect(card.phone).toEqual({ mayApprove: true, body: command, truncated: false });
+    expect(pushedCards(t.phone)[0]!.phone).toEqual(card.phone);
+    expect((await cards(t.ctl))[0]!.phone).toBeUndefined();
+    expect(pushedCards(t.ctl)[0]!.phone).toBeUndefined();
+    await t.phone.request({ type: 'answer_permission_card', requestId: card.id, decision: 'once' });
+    await decision;
+  });
+
+  it('a body too long to show whole cannot be approved', async () => {
+    const t = await boot();
+    const s = await t.spawn('claude');
+    await t.risk(true);
+    const { card, decision } = await t.ask(s, 'Bash', { command: `echo ${'a'.repeat(9000)}` });
+    expect(card.phone).toMatchObject({ mayApprove: false, truncated: true });
+    expect(card.phone!.body).toHaveLength(8000);
+    await expect(t.phone.request({ type: 'answer_permission_card', requestId: card.id, decision: 'once' })).rejects.toThrow(REMOTE_PC_ONLY);
+    await t.phone.request({ type: 'answer_permission_card', requestId: card.id, decision: 'deny' });
+    expect((await decision).decision).toBe('deny');
+  });
+
+  it('turning the risk switch pushes the cards again to the phone, with the new verdict', async () => {
+    const t = await boot();
+    const s = await t.spawn('claude');
+    const { card, decision } = await t.ask(s, 'Bash', { command: 'rm -rf src' });
+    expect(card.phone!.mayApprove).toBe(false);
+    await t.risk(true);
+    await vi.waitFor(() => expect(pushedCards(t.phone).at(-1)!.phone!.mayApprove).toBe(true));
+    await t.risk(false);
+    await vi.waitFor(() => expect(pushedCards(t.phone).at(-1)!.phone!.mayApprove).toBe(false));
+    expect(pushedCards(t.ctl)).toHaveLength(1);
+    await t.phone.request({ type: 'answer_permission_card', requestId: card.id, decision: 'deny' });
+    await decision;
+  });
+
+  /** A request of the brain as the phone receives it. */
+  async function brainRequest(t: Awaited<ReturnType<typeof boot>>, name: string, args: Record<string, unknown>) {
+    const result = brainTool(t.brains[0]!, name, args);
+    const [request] = await vi.waitFor(async () => {
+      const list = (await t.phone.request({ type: 'list_brain_requests' })) as BrainRequest[];
+      expect(list).toHaveLength(1);
+      return list;
+    });
+    const confirm = (approve: boolean) => t.phone.request({ type: 'brain_confirm', requestId: request!.id, approve });
+    return { result, request: request!, confirm };
+  }
+  async function refusedOnThePhone(t: Awaited<ReturnType<typeof boot>>, name: string, args: Record<string, unknown>, action: string) {
+    const r = await brainRequest(t, name, args);
+    expect(r.request.action).toBe(action);
+    expect(r.request.phone!.mayApprove).toBe(false);
+    await expect(r.confirm(true)).rejects.toThrow(REMOTE_PC_ONLY);
+    await r.confirm(false);
+    await r.result;
+  }
+
+  it('a new connection and a command with risk are never approved there, switch or not', async () => {
+    const t = await boot();
+    await t.risk(true);
+    await t.phone.request({ type: 'brain_say', text: 'oi' });
+    await refusedOnThePhone(t, 'propor_conexao', { nome: 'casa', comando: 'node', args: [] }, 'connect_mcp');
+    await refusedOnThePhone(t, 'executar_comando', { comando: 'Remove-Item -Recurse nao-existe-jarbas', pasta: t.project }, 'run_command');
+  });
+
+  it("a tool's input is shown whole, and past the limit it is not approved", async () => {
+    const t = await boot();
+    await t.ctl.request({ type: 'mcp_add', server: { name: 'spotify', transport: 'stdio', command: process.execPath, args: ['x.js'], envNames: [] } });
+    await t.ctl.request({ type: 'mcp_update', id: 'spotify', patch: { enabled: true } });
+    await t.phone.request({ type: 'brain_say', text: 'oi' });
+    const ask = (q: string) => ['aprovar_ferramenta', { tool_name: 'mcp__ext-spotify__play_track', input: { q } }] as const;
+    const short = `${'a'.repeat(900)}-fim`;
+    const r = await brainRequest(t, ...ask(short));
+    expect(r.request.summary).not.toContain('-fim');
+    expect(r.request.phone).toMatchObject({ mayApprove: true, truncated: false });
+    expect(r.request.phone!.body).toContain(short);
+    expect(((await t.ctl.request({ type: 'list_brain_requests' })) as BrainRequest[])[0]!.phone).toBeUndefined();
+    await r.confirm(true);
+    await r.result;
+    const long = await brainRequest(t, ...ask('a'.repeat(9000)));
+    expect(long.request.phone).toMatchObject({ mayApprove: false, truncated: true });
+    await expect(long.confirm(true)).rejects.toThrow(REMOTE_PC_ONLY);
+    await long.confirm(false);
+    await long.result;
+  });
+});
+
+describe('a credential that dies mid-request', () => {
+  it('closed while the router is judging: the message never reaches the brain', async () => {
+    let judging = false;
+    let release = () => {};
+    const t = await boot({
+      fetch: (async () => {
+        judging = true;
+        await new Promise<void>((r) => (release = r));
+        return new Response('', { status: 500 }); // the router gives up: the message would go on to the brain
+      }) as unknown as typeof fetch,
+    });
+    await t.ctl.request({ type: 'brain_set_key', provider: 'openrouter', value: 'sk-or-test-0000000000000000' });
+    await t.ctl.request({ type: 'set_router_settings', enabled: true });
+    t.phone.request({ type: 'brain_say', text: 'apague tudo' }).catch(() => {});
+    await vi.waitFor(() => expect(judging).toBe(true));
+    await t.ctl.request({ type: 'remote_access_close' });
+    release();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(t.brains.flatMap((b) => b.said)).toEqual([]);
   });
 });

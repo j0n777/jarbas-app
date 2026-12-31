@@ -21,9 +21,10 @@ import {
   type RulesRepo,
 } from '@jarbas/core';
 import { looksReadOnly, REMOTE_PC_ONLY } from '@jarbas/protocol';
-import type { AnswerDecision, ConfirmRisk, LearnOffer, PermissionCard, PermissionStyle, ServerMessage } from '@jarbas/protocol';
+import type { AnswerDecision, ConfirmRisk, LearnOffer, PermissionCard, PermissionStyle, PhoneView, ServerMessage } from '@jarbas/protocol';
 import { DESTRUCTIVE_CLICK_ONLY } from './brain-requests';
 import { isReadOnlyTool } from './mcp-external';
+import { phoneBody } from './remote-access';
 
 /** How long a card waits for the click; below the hook's own wait (HOOK_TIMEOUT_S), so the card ends first. */
 export const PERMISSION_CARD_TTL_MS = 90_000;
@@ -112,7 +113,8 @@ const commandOf = (input: Record<string, unknown>): string => (typeof input.comm
 /** C0 (but not \n), DEL and C1 controls. */
 const CONTROLS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
 
-function summaryOf(tool: string, input: Record<string, unknown>): string {
+/** The request's text, whole: the card shows its start, the phone all of it. */
+function textOf(tool: string, input: Record<string, unknown>): string {
   let text: string;
   if (tool === 'Bash') text = commandOf(input);
   else if (tool === 'WebFetch' && typeof input.url === 'string') text = input.url;
@@ -125,7 +127,7 @@ function summaryOf(tool: string, input: Record<string, unknown>): string {
   }
   // The session's text is data for the user to read: a raw control character (a carriage return that rewrites the line,
   // an ESC that starts a terminal sequence) never travels; each one becomes the visible mark ⟨U+XXXX⟩, newlines stay.
-  return text.replace(CONTROLS, (c) => `⟨U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`).slice(0, SUMMARY_MAX);
+  return text.replace(CONTROLS, (c) => `⟨U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`);
 }
 
 function riskOf(tool: string, input: Record<string, unknown>, given: ConfirmRisk | undefined): ConfirmRisk | undefined {
@@ -341,7 +343,7 @@ export class PermissionCards {
       number: this.opts.nextNumber(),
       sessionId: req.sessionId,
       tool: req.tool.slice(0, 128),
-      summary: summaryOf(req.tool, req.input),
+      summary: textOf(req.tool, req.input).slice(0, SUMMARY_MAX),
       ...(req.title !== undefined ? { title: req.title.slice(0, 200) } : {}),
       ...(risk !== undefined ? { risk } : {}),
       ...(risk === undefined && !lowRisk(req.tool, req.input, risk) ? { careful: true as const } : {}),
@@ -408,6 +410,16 @@ export class PermissionCards {
     this.opts.reevaluate(p.projectRoot);
   }
 
+  /** The open cards as the phone gets them, with the verdict `answerRemote` will give (the switch as it is now). */
+  listForPhone(riskSwitch: boolean): PermissionCard[] {
+    return [...this.byId.values()].map((p) => ({ ...p.card, phone: this.phoneView(p, riskSwitch) }));
+  }
+
+  private phoneView(p: Pending, riskSwitch: boolean): PhoneView {
+    const { body, truncated } = phoneBody(textOf(p.tool, p.input));
+    return { body, truncated, mayApprove: !truncated && remoteMay(this.voiceRequest(p.tool, p.input, p.card.risk, p.projectRoot), riskSwitch) };
+  }
+
   /**
    * The phone's answer: once or no, never a rule, and never counted towards the "leave it always allowed?" offer (nothing
    * learned changes from the phone).
@@ -415,7 +427,7 @@ export class PermissionCards {
   answerRemote(requestId: string, decision: 'once' | 'deny', riskSwitch: boolean): void {
     const p = this.byId.get(requestId);
     if (!p) throw new Error('unknown or expired permission card');
-    if (decision === 'once' && !remoteMay(this.voiceRequest(p.tool, p.input, p.card.risk, p.projectRoot), riskSwitch)) {
+    if (decision === 'once' && !this.phoneView(p, riskSwitch).mayApprove) {
       this.audit('permission_remote_refused', { requestId, riskSwitch });
       throw new Error(REMOTE_PC_ONLY);
     }

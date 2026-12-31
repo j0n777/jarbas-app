@@ -37,6 +37,8 @@ import {
   type ExternalRef,
   type ExternalSession,
   type AccountProvider,
+  type BrainRequest,
+  type PhoneView,
   type BrainModel,
   ClientMessage,
   COMPATIBLE_PROTOCOL_VERSIONS,
@@ -91,7 +93,6 @@ import { AutonomyService, UNKNOWN_PROJECT } from './autonomy-service';
 import type { MissionService } from './mission-service';
 import { NEEDS_NUMBER, PermissionCards } from './permission-cards';
 import {
-  OpenChoices,
   REMOTE_ALLOWED,
   REMOTE_BY_BUTTON,
   REMOTE_MAX_CONNECTIONS,
@@ -100,6 +101,7 @@ import {
   REMOTE_NOT_AGENT,
   REMOTE_WAITING,
   RemoteCredential,
+  phoneBody,
   remoteLine,
   remoteMayType,
   remoteMessages,
@@ -427,7 +429,6 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const capabilities = new WeakMap<WebSocket, Capability>();
   let boundPort = 0;
   const remoteCredential = new RemoteCredential();
-  const openChoices = new OpenChoices();
   /** A new or a closed credential takes its connections with it, at once. */
   const dropRemoteClients = () => {
     for (const c of [...clients]) {
@@ -1245,10 +1246,40 @@ ${lines.join('\n\n')}` : base;
     }
     ws.send(JSON.stringify(msg));
   };
+  /**
+   * A brain request as the phone gets it: the whole text and whether the phone may approve it, the one verdict `brain_confirm`
+   * enforces. Never there: a new connection, a text the phone cannot see whole, and with risk: the switch off, what nobody
+   * can read, a command on this PC and the agent's own configuration.
+   */
+  const phoneRequest = (r: BrainRequest): BrainRequest & { phone: PhoneView } => {
+    const full = requests.fullText(r.id) ?? (r.body === undefined ? r.summary : `${r.summary}\n\n${r.body}`);
+    // the summary of these cuts a long address or folder (with "…"): what was cut is not on the phone either
+    const cut = (r.action === 'open_link' || r.action === 'run_command' || r.action === 'resume_session') && r.summary.includes('…');
+    const { body, truncated } = phoneBody(full);
+    const risky = (): boolean =>
+      opts.remoteRisk?.get() !== true ||
+      r.risk?.kind !== 'destructive' ||
+      r.action === 'run_command' ||
+      full.split(/[\s'"`(),;=<>|&]+/).some((w) => w !== '' && isGuardedPath(w));
+    const mayApprove = r.action !== 'connect_mcp' && !truncated && !cut && (r.risk === undefined || !risky());
+    return { ...r, phone: { body, truncated: truncated || cut, mayApprove } };
+  };
+  /** A push as this phone connection gets it: a card or a request carries the whole text and the verdict. */
+  const phoneView = (msg: ServerMessage): ServerMessage | undefined => {
+    if (msg.type === 'permission_card') {
+      const card = permissionCards?.listForPhone(opts.remoteRisk?.get() === true).find((c) => c.id === msg.card.id);
+      return card && { type: 'permission_card', card };
+    }
+    if (msg.type === 'brain_request') return { type: 'brain_request', request: phoneRequest(msg.request) };
+    return remotePush(msg);
+  };
+  const toPhones = (msg: ServerMessage) => {
+    for (const c of clients) if (capabilities.get(c) === 'remote') send(c, msg);
+  };
   // Brain pushes (its words, status and confirmations: what it wants to do) and pairing alerts only go to control clients.
   const broadcast = (msg: ServerMessage) => {
     const controlOnly = isControlOnlyPush(msg.type);
-    const forPhone = remotePush(msg);
+    const forPhone = [...clients].some((c) => capabilities.get(c) === 'remote') ? phoneView(msg) : undefined;
     for (const c of clients) {
       const capability = capabilities.get(c);
       if (capability === 'remote') {
@@ -1708,6 +1739,9 @@ ${lines.join('\n\n')}` : base;
         if (!opts.remoteRisk) throw new Error(PERMISSIONS_UNAVAILABLE);
         opts.remoteRisk.set(msg.on);
         opts.manager.auditUserAction('remote_risk_set', { on: msg.on });
+        // what the phone may approve just changed: the open cards and requests go to it again
+        for (const card of permissionCards?.listForPhone(opts.remoteRisk.get()) ?? []) toPhones({ type: 'permission_card', card });
+        for (const request of requests.list()) toPhones({ type: 'brain_request', request: phoneRequest(request) });
         return { on: opts.remoteRisk.get() };
       case 'get_remote_risk':
         requireControlClient(capability);
@@ -2030,16 +2064,6 @@ ${lines.join('\n\n')}` : base;
     }
   };
 
-  /**
-   * A brain request the phone must not approve: with risk and the switch off; always for what nobody can read, a command on
-   * this PC, the agent's own configuration, a new connection, and a text longer than the phone can show whole.
-   */
-  const remoteNeedsPc = (r: ReturnType<BrainRequests['list']>[number]): boolean => {
-    if (r.action === 'connect_mcp' || (r.body?.length ?? 0) > 8000) return true;
-    if (r.risk === undefined) return false;
-    const words = `${r.summary} ${r.body ?? ''}`.split(/[\s'"`(),;=<>|&]+/);
-    return opts.remoteRisk?.get() !== true || r.risk.kind !== 'destructive' || r.action === 'run_command' || words.some((w) => w !== '' && isGuardedPath(w));
-  };
   /** The phone's messages (REMOTE_ALLOWED), each with its own limits. Audit: ids and counts only. */
   const remoteDispatch = async (msg: ClientMessage, ws: WebSocket): Promise<unknown> => {
     switch (msg.type) {
@@ -2047,8 +2071,9 @@ ${lines.join('\n\n')}` : base;
         return opts.manager.list().map(remoteSession);
       case 'list_projects':
       case 'health':
-      case 'list_brain_requests':
         return dispatch(msg, 'remote', ws);
+      case 'list_brain_requests':
+        return ((await dispatch(msg, 'remote', ws)) as BrainRequest[]).map(phoneRequest);
       case 'list_tasks':
         return dispatch({ type: 'list_tasks', reqId: msg.reqId }, 'remote', ws);
       case 'list_messages':
@@ -2076,15 +2101,14 @@ ${lines.join('\n\n')}` : base;
       case 'send_input': {
         const line = remoteLine(msg.text);
         if (!remoteMayType(opts.manager.get(msg.sessionId))) throw new Error(REMOTE_NOT_AGENT);
-        if (opts.manager.hasOpenAsks(msg.sessionId) || openChoices.has(msg.sessionId) || permissionCards?.list().some((c) => c.sessionId === msg.sessionId)) {
-          throw new Error(REMOTE_WAITING);
-        }
+        // only on positive evidence that the agent sits at its prompt: a screen the daemon hears nothing about takes no text
+        if (!opts.manager.atPrompt(msg.sessionId) || permissionCards?.list().some((c) => c.sessionId === msg.sessionId)) throw new Error(REMOTE_WAITING);
         opts.manager.auditUserAction('remote_send_input', { sessionId: msg.sessionId, chars: line.length });
         await opts.manager.send(msg.sessionId, line, 'user', { auditChars: true });
         return null;
       }
       case 'list_permission_cards':
-        return cardsOrThrow().list();
+        return cardsOrThrow().listForPhone(opts.remoteRisk?.get() === true);
       case 'answer_permission_card':
         if (msg.decision !== 'once' && msg.decision !== 'deny') throw new Error(REMOTE_PC_ONLY);
         cardsOrThrow().answerRemote(msg.requestId, msg.decision, opts.remoteRisk?.get() === true);
@@ -2092,7 +2116,7 @@ ${lines.join('\n\n')}` : base;
       case 'brain_confirm': {
         requireBrain();
         const request = requests.list().find((r) => r.id === msg.requestId);
-        if (request && msg.approve && remoteNeedsPc(request)) throw new Error(REMOTE_PC_ONLY);
+        if (request && msg.approve && !phoneRequest(request).phone.mayApprove) throw new Error(REMOTE_PC_ONLY);
         requests.answer(msg.requestId, msg.approve, 'remote');
         return null;
       }
@@ -2211,7 +2235,6 @@ ${lines.join('\n\n')}` : base;
   memorySweep?.unref();
 
   const offEvent = opts.manager.onEvent((stored) => {
-    openChoices.note(stored);
     broadcast({ type: 'event', stored });
   });
   const offUpdate = opts.manager.onSessionUpdate((session) => {
@@ -2219,7 +2242,6 @@ ${lines.join('\n\n')}` : base;
     // a session that stopped, failed or ended takes its open cards with it
     if (TERMINAL_STATUSES.includes(session.status)) {
       permissionCards?.cancelSession(session.id);
-      openChoices.forget(session.id);
     }
   });
   // session ends leave a note on their task; other updates move its activity

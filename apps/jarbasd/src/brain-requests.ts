@@ -42,6 +42,8 @@ export interface BrainRequestsOptions {
 
 interface Pending {
   request: BrainRequest;
+  /** The whole text, when the card shows only a part of it. */
+  full?: string;
   timer: NodeJS.Timeout;
   settle(approved: boolean): void;
 }
@@ -65,6 +67,11 @@ export class BrainRequests {
     return [...this.pendingById.values()].map((p) => p.request);
   }
 
+  /** The whole text of a pending request whose card shows only a part of it. */
+  fullText(requestId: string): string | undefined {
+    return this.pendingById.get(requestId)?.full;
+  }
+
   hasPending(): boolean {
     return this.pendingById.size > 0;
   }
@@ -83,6 +90,7 @@ export class BrainRequests {
   ask(
     fields: { action: BrainRequest['action']; sessionId?: string; summary: string; risk?: ConfirmRisk; careful?: true; objetivo?: string; body?: string; reviewOnly?: true },
     signal?: AbortSignal,
+    full?: string,
   ): Promise<boolean> {
     if (this.hasPending()) return Promise.reject(new ConfirmationPendingError());
     if (signal?.aborted) return Promise.resolve(false);
@@ -112,6 +120,7 @@ export class BrainRequests {
       timer.unref();
       this.pendingById.set(request.id, {
         request,
+        ...(full !== undefined ? { full } : {}),
         timer,
         settle: (approved) => {
           signal?.removeEventListener('abort', onAbort);

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { type ClientMessage, type ConversationChange, type MessagePage, REMOTE_TEXT_MAX, type ServerMessage, type SessionInfo, type StoredEvent, TERMINAL_STATUSES } from '@jarbas/protocol';
+import { type ClientMessage, type ConversationChange, type MessagePage, PHONE_BODY_MAX, REMOTE_TEXT_MAX, type ServerMessage, type SessionInfo, TERMINAL_STATUSES } from '@jarbas/protocol';
 
 /*
  * The `remote` capability (the phone, through the desktop's gateway). The gateway is not trusted: every limit of the phone
@@ -89,32 +89,13 @@ export function remoteSpeech(text: string): void {
   if (UNPRINTABLE.test(text.replace(/[\r\n\t]/g, ' '))) throw new Error(REMOTE_BAD_TEXT);
 }
 
-/** The agents whose permission prompts the daemon hears about. A shell and agents with silent prompts are not typed into. */
+/** The agents whose hooks tell the daemon when a turn ends. A shell and agents with silent prompts are not typed into. */
 const INPUT_PRESETS: ReadonlySet<string> = new Set(['claude', 'codex', 'antigravity']);
 export const remoteMayType = (s: SessionInfo | undefined): boolean =>
   s !== undefined && s.role !== 'brain' && INPUT_PRESETS.has(s.preset) && !TERMINAL_STATUSES.includes(s.status);
 
-/** Tools that put a choice on the agent's screen: once released, typed text would pick an option. */
-const CHOICE_TOOL = /^(AskUserQuestion|ExitPlanMode|ask_user|ask_question|request_user_input)$/i;
-
-/** The sessions with a choice on screen, read from the event log: open from the request until the tool ran or was refused. */
-export class OpenChoices {
-  #open = new Map<string, string>();
-
-  note({ sessionId, event }: StoredEvent): void {
-    if (event.type === 'permission_request' && CHOICE_TOOL.test(event.request.tool)) this.#open.set(sessionId, event.request.id);
-    else if (event.type === 'tool_use' && CHOICE_TOOL.test(event.tool)) this.#open.delete(sessionId);
-    else if (event.type === 'permission_resolved' && event.decision.behavior === 'deny' && this.#open.get(sessionId) === event.requestId) this.#open.delete(sessionId);
-  }
-
-  has(sessionId: string): boolean {
-    return this.#open.has(sessionId);
-  }
-
-  forget(sessionId: string): void {
-    this.#open.delete(sessionId);
-  }
-}
+/** A request's text for the phone: cut at PHONE_BODY_MAX, and then it says so. */
+export const phoneBody = (full: string): { body: string; truncated: boolean } => ({ body: full.slice(0, PHONE_BODY_MAX), truncated: full.length > PHONE_BODY_MAX });
 
 /** A session without the request it was started with (it may be the summary of a conversation of another tool). */
 export function remoteSession({ initialPrompt: _initialPrompt, ...session }: SessionInfo): SessionInfo {
