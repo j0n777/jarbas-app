@@ -3,6 +3,7 @@ import { request } from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { RemoteState } from '@jarbas/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOST, ORIGIN, Passkey, Pc, Phone, REMOTE_TOKEN, http, permissionCard, session, tick } from './remote-kit';
 
@@ -383,7 +384,7 @@ describe('login and sessions', () => {
 describe('state, events and actions', () => {
   it('shows the daemon lists without the private parts, and follows the pushes', async () => {
     const p = await pc(false);
-    p.daemon.lists.list_sessions = [session(), session({ id: 'sh', preset: 'shell', kind: 'pty' }), session({ id: 'h', preset: 'hermes', kind: 'pty' }), session({ id: 'b', role: 'brain' }), session({ id: 'd', status: 'done' })];
+    p.daemon.lists.list_sessions = [session({ title: 'T'.repeat(200) }), session({ id: 'sh', preset: 'shell', kind: 'pty' }), session({ id: 'h', preset: 'hermes', kind: 'pty' }), session({ id: 'b', role: 'brain' }), session({ id: 'd', status: 'done' })];
     p.daemon.lists.list_tasks = [{ id: 7, title: 'Tarefa', status: 'a_fazer', projectRoot: null, createdAt: 1, updatedAt: 2, archivedAt: null }];
     await p.on();
     await tick();
@@ -392,6 +393,7 @@ describe('state, events and actions', () => {
     await tick();
     const state = (await phone.get('/api/state')).json;
     expect(state.pc).toMatchObject({ name: 'PC de teste', daemon: true });
+    expect(RemoteState.safeParse(state).error).toBeUndefined();
     expect(Object.fromEntries(state.sessions.map((x: any) => [x.id, x.canWrite]))).toEqual({ s1: true, sh: false, h: false, d: false });
     expect(JSON.stringify(state)).not.toMatch(/PROMPT-PRIVADO|work\\\\/);
     expect(p.daemon.opts.at(-1)).toMatchObject({ token: REMOTE_TOKEN, reconnect: false });

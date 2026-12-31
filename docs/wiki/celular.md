@@ -33,7 +33,7 @@ Nada do acesso pelo celular se liga, pareia ou muda por voz, nem o Jarbas faz is
 5. Confira se o número de 6 dígitos é o mesmo nos dois e clique em **Permitir**.
 6. No celular, instale a página na tela inicial. No iPhone, é preciso instalar para receber avisos.
 
-Para tirar um celular, clique em **Remover**. Para acabar com tudo, **Desligar acesso remoto**; se o endereço continuar publicado, a tela oferece desfazer no Tailscale.
+Para tirar um celular, clique em **Remover**. Para desligar, **Desligar acesso remoto** (os celulares continuam na lista até você removê-los); se o endereço continuar publicado, a tela oferece desfazer no Tailscale.
 
 ## Limites e segurança
 
