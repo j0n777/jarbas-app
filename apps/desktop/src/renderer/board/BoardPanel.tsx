@@ -24,13 +24,14 @@ export interface BoardPanelProps {
   /** The canvas brings back a finished session whose window was closed. */
   reopens?: boolean;
   trustedOnly?: boolean;
-  /** Extra header control (the sidebar's "recolher"). */
+  /** Last button of the header (the sidebar's "recolher", the dialog's "fechar"). */
   header?: ReactNode;
 }
 
 /** The area under the list: one thing at a time. */
 type Drawer =
   | { kind: 'card'; key: string }
+  | { kind: 'organize' }
   | { kind: 'menu'; keys: string[] }
   | { kind: 'move'; keys: string[] }
   | { kind: 'emoji'; keys: string[] }
@@ -51,6 +52,9 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
   const [drawer, setDrawer] = useState<Drawer>();
   const [renaming, setRenaming] = useState<string>();
   const [organize, setOrganize] = useState(false);
+  /** The "Pronto… Desfazer" note is on screen: the menu does not offer a second "Desfazer". */
+  const [noted, setNoted] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [scroll, setScroll] = useState(0);
   const [height, setHeight] = useState(600);
   const anchor = useRef<string | undefined>(undefined);
@@ -67,9 +71,11 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
   );
   const byKey = useMemo(() => new Map(items.map((i) => [itemKey(i.ref), i])), [items]);
   const groups = useMemo(() => [...(board?.groups ?? [])].sort((a, b) => a.position - b.position), [board]);
-  const rows = useMemo(() => buildRows(groups, items, { text: query, filter, showHidden, folded }), [groups, items, query, filter, showHidden, folded]);
+  const rows = useMemo(() => buildRows(groups, items, { text: query, filter, showHidden, folded, dragging }), [groups, items, query, filter, showHidden, folded, dragging]);
   const tools = useMemo(() => [...new Map(items.map((i) => [tool(i.agent).id, tool(i.agent)])).values()].sort((a, b) => a.label.localeCompare(b.label)), [items]);
   const hiddenCount = items.filter((i) => i.hidden).length;
+  const canUndo = board?.canUndo === true && !noted;
+  const hasMenu = canUndo || hiddenCount > 0;
   const activeAt = Math.max(0, rows.findIndex((r) => r.key === active));
   const activeKey = rows[activeAt]?.key;
   const now = Date.now();
@@ -240,6 +246,7 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
       e.preventDefault();
       const keys = dragged.current;
       dragged.current = [];
+      setDragging(false);
       if (keys.length > 0) void moveTo(keys, section);
     },
   });
@@ -309,9 +316,12 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
         onDragStart={(e) => {
           dragged.current = menuKeys(row.key);
           e.dataTransfer?.setData('text/plain', name);
+          // after the browser has taken its drag image: changing the list inside dragstart can cancel the drag
+          setTimeout(() => setDragging(dragged.current.length > 0));
         }}
         onDragEnd={() => {
           dragged.current = [];
+          setDragging(false);
         }}
         onClick={(e) => onItemClick(e, row)}
         onContextMenu={(e) => {
@@ -322,7 +332,7 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
         }}
       >
         <span className="jbd-emoji-mark" aria-hidden="true">
-          {i.emoji ?? '💬'}
+          {i.emoji ?? <span className="jbd-hash">#</span>}
         </span>
         {renaming === row.key ? (
           <RenameBox
@@ -360,6 +370,28 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
 
   return (
     <div className="jbd">
+      <div className="jbd-title">
+        <strong>Sessões</strong>
+        <span className="jbd-total">{board ? items.filter((i) => !i.hidden).length : ''}</span>
+        {board && (
+          <>
+            <button
+              type="button"
+              className="jbd-icon"
+              aria-label="Organizar"
+              title="Organizar sessões"
+              {...(hasMenu ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': drawer?.kind === 'organize' } : {})}
+              onClick={() => (hasMenu ? setDrawer({ kind: 'organize' }) : setOrganize(true))}
+            >
+              ✨
+            </button>
+            <button type="button" className="jbd-icon" aria-label="Novo grupo" title="Novo grupo" onClick={() => setDrawer({ kind: 'group-form', name: '', emoji: '📁' })}>
+              ＋
+            </button>
+          </>
+        )}
+        {header}
+      </div>
       <div className="jbd-head">
         <label className="jbd-sr" htmlFor={searchId}>
           Buscar sessão
@@ -380,36 +412,15 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
             }
           }}
         />
-        {header}
       </div>
-      <div className="jbd-chips" role="group" aria-label="Filtro">
+      <div className="jbd-chips" role="group" aria-label="Filtro" onWheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}>
         {[{ id: 'all', label: 'Todas' }, { id: 'open', label: 'Abertas' }, ...tools].map((f) => (
           <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
             {f.label}
           </button>
         ))}
       </div>
-      {board && (
-        <div className="jbd-tools">
-          <button type="button" onClick={() => setOrganize(true)}>
-            Organizar
-          </button>
-          <button type="button" onClick={() => setDrawer({ kind: 'group-form', name: '', emoji: '📁' })}>
-            Novo grupo
-          </button>
-          {board.canUndo && (
-            <button type="button" onClick={(e) => isUserActivation(e, trustedOnly) && void change(() => actions.undo())}>
-              Desfazer
-            </button>
-          )}
-          {hiddenCount > 0 && (
-            <button type="button" aria-pressed={showHidden} onClick={() => setShowHidden((v) => !v)}>
-              {`Mostrar ocultas (${hiddenCount})`}
-            </button>
-          )}
-        </div>
-      )}
-      {board && <Organizer board={board} actions={actions} external={external} onBoard={setBoard} open={organize} onClose={() => setOrganize(false)} trustedOnly={trustedOnly} />}
+      {board && <Organizer board={board} actions={actions} external={external} onBoard={setBoard} open={organize} onClose={() => setOrganize(false)} onNote={setNoted} trustedOnly={trustedOnly} />}
       {error !== undefined && (
         <div role="alert" className="jbd-error">
           {error}{' '}
@@ -482,6 +493,14 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
           </Menu>
         );
       }
+      case 'organize':
+        return (
+          <Menu label="Organizar" onClose={closeDrawer}>
+            <MenuButton onClick={() => (setDrawer(undefined), setOrganize(true))}>✨ Organizar sessões…</MenuButton>
+            {canUndo && <MenuButton onClick={(e) => isUserActivation(e, trustedOnly) && (closeDrawer(), void change(() => actions.undo()))}>↩ Desfazer organização</MenuButton>}
+            {hiddenCount > 0 && <MenuButton onClick={() => (closeDrawer(), setShowHidden((v) => !v))}>{showHidden ? 'Esconder ocultas' : `Mostrar ocultas (${hiddenCount})`}</MenuButton>}
+          </Menu>
+        );
       case 'move':
         return (
           <Menu label="Mover para" onClose={closeDrawer}>
@@ -626,7 +645,7 @@ function Menu({ label, children, onClose }: { label: string; children: ReactNode
   );
 }
 
-const MenuButton = ({ children, onClick, disabled }: { children: ReactNode; onClick(): void; disabled?: boolean }) => (
+const MenuButton = ({ children, onClick, disabled }: { children: ReactNode; onClick(e: MouseEvent): void; disabled?: boolean }) => (
   <button type="button" role="menuitem" tabIndex={-1} disabled={disabled} onClick={onClick}>
     {children}
   </button>
@@ -668,7 +687,7 @@ function SessionCard({ item, external, onClose, onOpened, onShowExternal, truste
   };
   return (
     <div role="group" aria-label={`Sessão ${name}`} className="jbd-card">
-      <strong>{`${item.emoji ?? '💬'} ${name}`}</strong>
+      <strong>{`${item.emoji ?? '#'} ${name}`}</strong>
       {item.originalTitle !== undefined && <span className="jbd-note">{sanitize(item.originalTitle, 200)}</span>}
       {source === 'jarbas' ? (
         <p>Esta sessão já terminou e não tem janela aberta.</p>

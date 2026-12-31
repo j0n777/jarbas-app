@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BoardPanel } from '../../src/renderer/board/BoardPanel';
 import { BoardSidebar, initialOpen } from '../../src/renderer/board/BoardSidebar';
-import { AI_DISCLOSURE, ALREADY_ORGANIZED, offerQuestion } from '../../src/renderer/board/Organizer';
+import { AI_DISCLOSURE, ALREADY_ORGANIZED, NOTE_MS, offerQuestion } from '../../src/renderer/board/Organizer';
 import { SessionsDialog } from '../../src/renderer/dialogs/Sessions';
 import { boardOf, click, fakeBoard, fakeExternal, flush, item, key } from './fake';
 
@@ -55,23 +55,47 @@ describe('the organizer', () => {
     const dialog = screen.getByRole('dialog', { name: 'Organizar sessões' });
     expect(dialog.textContent).toContain('🛍️ Loja (5)');
     expect(dialog.textContent).toContain('titulo 0→🛒 Nova 1');
+    const [master] = within(dialog).getAllByRole('checkbox') as HTMLInputElement[];
+    expect(master!.getAttribute('aria-label')).toBe('Marcar o grupo Loja');
+    await click(master!);
+    expect((within(dialog).getByRole('button', { name: 'Aplicar' }) as HTMLButtonElement).disabled).toBe(true);
+    await click(master!);
     expect(t.actions.apply).not.toHaveBeenCalled();
-    await click(within(dialog).getAllByRole('checkbox')[1]!);
+    await click(within(dialog).getAllByRole('checkbox')[2]!);
+    expect(master!.indeterminate).toBe(true);
     await click(within(dialog).getByRole('button', { name: 'Aplicar' }));
     expect(t.actions.apply).toHaveBeenCalledExactlyOnceWith('p1', [{ source: 'claude', id: 's1' }]);
     expect(screen.queryByRole('dialog')).toBeNull();
     const done = screen.getByRole('group', { name: 'Organizar sessões' });
+    expect(done.textContent).toContain('Pronto, tudo organizado.');
+    expect(screen.getAllByRole('button', { name: 'Desfazer' })).toHaveLength(1);
     await click(within(done).getByRole('button', { name: 'Desfazer' }));
     expect(t.actions.undo).toHaveBeenCalled();
-    expect(done.textContent).toContain('Desfeito');
+    expect(screen.getByRole('group', { name: 'Organizar sessões' }).textContent).toContain('Desfeito');
   });
 
-  it('the "Pronto" note follows an undo made from the toolbar', async () => {
+  it('the "Pronto" note leaves after 10 s; "Desfazer" then lives in the Organizar menu', async () => {
     await mount(five());
     await click(screen.getByRole('button', { name: 'Só por pasta' }));
-    await click(screen.getByRole('button', { name: 'Aplicar' }));
-    await click(screen.getAllByRole('button', { name: 'Desfazer' })[0]!);
+    vi.useFakeTimers();
+    try {
+      await click(screen.getByRole('button', { name: 'Aplicar' }));
+      await click(screen.getByRole('button', { name: 'Organizar' }));
+      expect(screen.queryByRole('button', { name: 'Organizar', expanded: true })).toBeNull();
+      await act(async () => void vi.advanceTimersByTime(NOTE_MS));
+    } finally {
+      vi.useRealTimers();
+    }
     expect(screen.queryByText('Pronto, tudo organizado.')).toBeNull();
+    await click(screen.getByRole('button', { name: 'Organizar' }));
+    expect(screen.getByRole('menuitem', { name: /Desfazer organização/ })).toBeTruthy();
+  });
+
+  it('shows a rename that only changes the emoji as just that', async () => {
+    const t = await mount(five());
+    t.actions.propose.mockResolvedValueOnce({ id: 'p', mode: 'folder', groups: [{ key: 'k', name: 'Loja', emoji: '🛍️' }], items: [{ ref: { source: 'claude', id: 's0' }, from: 'titulo 0', name: 'titulo 0', emoji: '🚀', group: 'k' }], expiresAt: 0 });
+    await click(screen.getByRole('button', { name: 'Só por pasta' }));
+    expect(screen.getByRole('dialog').textContent).toContain('titulo 0# → 🚀');
   });
 
   it('"Cancelar" and Esc change nothing; "Só por pasta" asks without the model', async () => {

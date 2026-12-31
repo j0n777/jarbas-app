@@ -66,7 +66,7 @@ export function BoardSidebar({ onOpenChange, ...panel }: Omit<BoardPanelProps, '
           panel.onOpenSession(id);
         }}
         header={
-          <button type="button" className="jbd-fold" aria-label="Recolher a lista de sessões" title="Recolher (Ctrl+B)" onClick={() => set(false)}>
+          <button type="button" className="jbd-icon" aria-label="Recolher a lista de sessões" title="Recolher (Ctrl+B)" onClick={() => set(false)}>
             ‹
           </button>
         }

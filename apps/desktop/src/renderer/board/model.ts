@@ -70,6 +70,8 @@ export interface Query {
   showHidden: boolean;
   /** Sections folded in this page only ("Fixadas", "Sem grupo"). */
   folded: ReadonlySet<string>;
+  /** A row is being dragged: an empty "Sem grupo" shows as somewhere to drop it. */
+  dragging?: boolean;
 }
 
 export interface SectionRow {
@@ -125,7 +127,7 @@ export function buildRows(groups: readonly BoardGroup[], items: readonly BoardIt
     if (searching && !bySection.has(g.id)) continue; // an empty group stays visible (a drop target) unless searching
     sections.push({ section: g.id, name: sanitize(g.name, 40), emoji: g.emoji, collapsed: !searching && g.collapsed, group: g });
   }
-  if (bySection.has(NO_GROUP) || (!searching && groups.length > 0)) sections.push({ section: NO_GROUP, name: 'Sem grupo', emoji: '🗂️', collapsed: fold_(NO_GROUP) });
+  if (bySection.has(NO_GROUP) || (q.dragging === true && groups.length > 0)) sections.push({ section: NO_GROUP, name: 'Sem grupo', emoji: '🗂️', collapsed: fold_(NO_GROUP) });
 
   const rows: Row[] = [];
   sections.forEach((s, n) => {

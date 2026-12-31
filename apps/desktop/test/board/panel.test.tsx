@@ -50,7 +50,8 @@ describe('the session list', () => {
     expect(row('Checkout').getAttribute('title')).toBe('fix checkout bug — D:\\code\\loja');
     expect(within(row('Ao vivo')).getByRole('img', { name: 'rodando' })).toBeTruthy();
     expect(within(row('Ao vivo')).getByLabelText('Codex').textContent).toBe('CX');
-    await click(screen.getByRole('button', { name: 'Mostrar ocultas (1)' }));
+    await click(screen.getByRole('button', { name: 'Organizar' }));
+    await click(menuitem('Mostrar ocultas (1)'));
     expect(names()).toContain('Escondida');
   });
 
@@ -220,6 +221,7 @@ describe('the session list', () => {
     const t = await mount();
     const drag = async (from: string, to: string) => {
       fireEvent.dragStart(row(from));
+      await flush();
       fireEvent.dragOver(row(to));
       await act(async () => void fireEvent.drop(row(to)));
     };
@@ -262,10 +264,11 @@ describe('the session list', () => {
 
   it('follows the daemon pushes and offers "Desfazer" when it can', async () => {
     const t = await mount();
-    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Desfazer/ })).toBeNull();
     await t.push({ canUndo: true, items: [item('z', { name: 'Chegou agora' })] });
     expect(names()).toContain('Chegou agora');
-    await click(screen.getByRole('button', { name: 'Desfazer' }));
+    await click(screen.getByRole('button', { name: 'Organizar' }));
+    await click(menuitem(/Desfazer organização/));
     expect(t.actions.undo).toHaveBeenCalled();
   });
 
@@ -285,6 +288,32 @@ describe('the session list', () => {
     await key(tree(), 'End');
     expect(document.activeElement!.querySelector('.jbd-name')!.textContent).toBe('S 1999');
     expect(rows().length).toBeLessThan(60);
+  });
+
+  it('has one header with the count and icon buttons, each named', async () => {
+    await mount();
+    const head = document.querySelector('.jbd-title')!;
+    expect(head.textContent).toContain('Sessões4');
+    for (const b of head.querySelectorAll('button')) {
+      expect(b.getAttribute('aria-label')).toBeTruthy();
+      expect(b.title).toBeTruthy();
+    }
+  });
+
+  it('marks a session without an emoji with a neutral "#"', async () => {
+    await mount();
+    expect(row('Trailer').querySelector('.jbd-hash')!.textContent).toBe('#');
+    expect(row('Checkout').querySelector('.jbd-hash')).toBeNull();
+  });
+
+  it('shows an empty "Sem grupo" only while a row is being dragged', async () => {
+    await mount(boardOf({ groups: [group('a', 0, { name: 'Loja' }), group('b', 1, { name: 'Site' })], items: [item('e1', { name: 'Checkout', groupId: 'a' })] }));
+    expect(names()).not.toContain('Sem grupo');
+    fireEvent.dragStart(row('Checkout'));
+    await flush();
+    expect(names()).toContain('Sem grupo');
+    await act(async () => void fireEvent.dragEnd(row('Checkout')));
+    expect(names()).not.toContain('Sem grupo');
   });
 
   it('says so when the board cannot be read, and tries again', async () => {

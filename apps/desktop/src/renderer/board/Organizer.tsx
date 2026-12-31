@@ -1,6 +1,6 @@
 import { sanitize } from '@jarbas/client';
-import type { BoardProposal, BoardRef, SessionBoard } from '@jarbas/protocol';
-import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import type { BoardItem, BoardProposal, BoardRef, SessionBoard } from '@jarbas/protocol';
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from '../dialogs/Modal';
 import { DialogKindContext, DialogTabsContext } from '../dialogs/tabs';
@@ -15,6 +15,7 @@ import './board.css';
 /** The offer shows by itself only when there is something to organize. */
 export const OFFER_MIN = 5;
 export const AI_DISCLOSURE = 'Os títulos e o nome das pastas vão para o seu Claude. O conteúdo das conversas não.';
+export const NOTE_MS = 10_000;
 export const ALREADY_ORGANIZED = 'Já está tudo organizado.';
 export const offerQuestion = (n: number) => `Encontrei ${n} sessões. Quer que eu organize tudo em grupos, com emoji e nome curto?`;
 
@@ -26,6 +27,8 @@ export interface OrganizerProps {
   /** Opened by the "Organizar" button; without it only the first-use offer shows. */
   open: boolean;
   onClose(): void;
+  /** The "Pronto… Desfazer" note came or went. */
+  onNote?(showing: boolean): void;
   /** Only browser-generated (trusted) activations consent, propose and apply; tests turn it off. */
   trustedOnly?: boolean;
 }
@@ -34,7 +37,7 @@ export interface OrganizerProps {
  * "Quer que eu organize tudo?": the first-use offer (and the "Organizar" button): the index consent when it is off,
  * the choice between the model and the folders, a preview that changes nothing until "Aplicar", and "Desfazer".
  */
-export function Organizer({ board, actions, external, onBoard, open, onClose, trustedOnly = true }: OrganizerProps) {
+export function Organizer({ board, actions, external, onBoard, open, onClose, onNote, trustedOnly = true }: OrganizerProps) {
   const [known, setKnown] = useState(0);
   const [skipIndex, setSkipIndex] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -58,6 +61,19 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
       alive = false;
     };
   }, [board.indexOn, external]);
+
+  const noted = done === 'applied' && board.canUndo;
+  useEffect(() => onNote?.(noted), [noted, onNote]);
+  // the note leaves by itself; "Desfazer" stays in the Organizar menu
+  useEffect(() => {
+    if (done === undefined) return;
+    const timer = setTimeout(() => {
+      setDone(undefined);
+      setDismissed(true);
+      onClose();
+    }, NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = board.total + (board.indexOn ? 0 : known);
   const offering = board.offer === 'new' && total >= OFFER_MIN && !dismissed;
@@ -89,7 +105,6 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
     if (isUserActivation(e, trustedOnly)) void run(kind, fn);
   };
   const close = () => {
-    setDone(undefined);
     setError(undefined);
     setDismissed(true);
     onClose();
@@ -110,23 +125,21 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
     });
 
   const consent = !board.indexOn && !skipIndex;
+  // the dialog of the preview lives outside this box, so it survives the box changing
+  if (done !== undefined && proposal === undefined)
+    return (
+      <div className="jbd-done" role="group" aria-label="Organizar sessões">
+        <span role="status">{noted ? 'Pronto, tudo organizado.' : done === 'nothing' ? ALREADY_ORGANIZED : 'Desfeito: voltou como estava.'}</span>
+        {noted && (
+          <button type="button" disabled={working !== undefined} onClick={(e) => gated(e, 'undo', async () => (onBoard(await actions.undo()), setDone('undone')))}>
+            Desfazer
+          </button>
+        )}
+      </div>
+    );
   return (
     <div className="jbd-offer" role="group" aria-label="Organizar sessões" data-ui="board-offer">
-      {done !== undefined ? (
-        <>
-          <p role="status">{done === 'applied' && board.canUndo ? 'Pronto, tudo organizado.' : done === 'nothing' ? ALREADY_ORGANIZED : 'Desfeito: voltou como estava.'}</p>
-          <div className="jbd-buttons">
-            {done === 'applied' && board.canUndo && (
-              <button type="button" disabled={working !== undefined} onClick={(e) => gated(e, 'undo', async () => (onBoard(await actions.undo()), setDone('undone')))}>
-                Desfazer
-              </button>
-            )}
-            <button type="button" onClick={close}>
-              Fechar
-            </button>
-          </div>
-        </>
-      ) : working === 'ai' || working === 'folder' ? (
+      {working === 'ai' || working === 'folder' ? (
         <>
           <p role="status">{working === 'ai' ? 'Pensando nos nomes, pode levar alguns minutos…' : 'Organizando por pasta…'}</p>
           <progress className="jbd-progress" aria-label="Organizando" />
@@ -190,6 +203,7 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
       {proposal !== undefined && (
         <Preview
           proposal={proposal}
+          items={board.items}
           busy={working === 'apply'}
           error={error}
           onCancel={() => (setProposal(undefined), setError(undefined))}
@@ -208,46 +222,74 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
 
 interface PreviewProps {
   proposal: BoardProposal;
+  /** The board's sessions, for the emoji each one has today. */
+  items: readonly BoardItem[];
   busy: boolean;
   error: string | undefined;
   onCancel(): void;
   onApply(e: MouseEvent, skip: BoardRef[]): void;
 }
 
-function Preview({ proposal, busy, error, onCancel, onApply }: PreviewProps) {
+function Preview({ proposal, items, busy, error, onCancel, onApply }: PreviewProps) {
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const emojiOf = useMemo(() => new Map(items.map((i) => [itemKey(i.ref), i.emoji])), [items]);
   const groups = proposal.groups.map((g) => ({ ...g, items: proposal.items.filter((i) => i.group === g.key) })).filter((g) => g.items.length > 0);
-  const toggle = (key: string) =>
+  const toggle = (keys: readonly string[], on: boolean) =>
     setOff((prev) => {
       const next = new Set(prev);
-      if (!next.delete(key)) next.add(key);
+      for (const key of keys) on ? next.delete(key) : next.add(key);
       return next;
     });
   // its own window over everything, without the host dialog's icon and tabs
   return createPortal(
     <DialogKindContext.Provider value={undefined}>
       <DialogTabsContext.Provider value={undefined}>
-        <Modal title="Organizar sessões" onClose={onCancel} busy={busy} className="jdlg-wide">
+        <Modal title="Organizar sessões" onClose={onCancel} busy={busy} className="jbd-preview-dialog">
           <p className="jdlg-hint">
             {proposal.mode === 'ai' ? 'Sugestão do seu Claude. ' : 'Organizado por pasta, sem sair do computador. '}
             Desmarque o que não quiser mudar. Nada muda antes de “Aplicar”.
           </p>
-          {groups.map((g) => (
-            <section key={g.key} className="jbd-preview" aria-label={sanitize(g.name, 40)}>
-              <h3>{`${g.emoji} ${sanitize(g.name, 40)} (${g.items.length})`}</h3>
-              {g.items.map((i) => {
-                const key = itemKey(i.ref);
-                return (
-                  <label key={key} className="jdlg-check jbd-preview-row">
-                    <input type="checkbox" checked={!off.has(key)} disabled={busy} onChange={() => toggle(key)} />
-                    <span className="jbd-before">{sanitize(i.from, 200)}</span>
-                    <span aria-hidden="true">→</span>
-                    <span className="jbd-after">{`${i.emoji} ${sanitize(i.name, 60)}`}</span>
-                  </label>
-                );
-              })}
-            </section>
-          ))}
+          {groups.map((g) => {
+            const keys = g.items.map((i) => itemKey(i.ref));
+            const ticked = keys.filter((k) => !off.has(k)).length;
+            const title = sanitize(g.name, 40);
+            return (
+              <section key={g.key} className="jbd-preview" aria-label={title}>
+                <label className="jbd-preview-group">
+                  <input
+                    type="checkbox"
+                    aria-label={`Marcar o grupo ${title}`}
+                    checked={ticked === keys.length}
+                    ref={(el) => {
+                      if (el) el.indeterminate = ticked > 0 && ticked < keys.length;
+                    }}
+                    disabled={busy}
+                    onChange={() => toggle(keys, ticked < keys.length)}
+                  />
+                  <h3>{`${g.emoji} ${title} (${g.items.length})`}</h3>
+                </label>
+                {g.items.map((i) => {
+                  const key = itemKey(i.ref);
+                  const from = sanitize(i.from, 200);
+                  const to = sanitize(i.name, 60);
+                  return (
+                    <label key={key} className="jbd-preview-row">
+                      <input type="checkbox" checked={!off.has(key)} disabled={busy} onChange={() => toggle([key], off.has(key))} />
+                      <span className="jbd-before">{from}</span>
+                      {from === to ? (
+                        <span className="jbd-after">{`${emojiOf.get(key) ?? '#'} → ${i.emoji}`}</span>
+                      ) : (
+                        <>
+                          <span aria-hidden="true">→</span>
+                          <span className="jbd-after">{`${i.emoji} ${to}`}</span>
+                        </>
+                      )}
+                    </label>
+                  );
+                })}
+              </section>
+            );
+          })}
           {error !== undefined && (
             <div role="alert" className="jdlg-error">
               {error}
