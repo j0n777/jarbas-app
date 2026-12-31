@@ -45,7 +45,7 @@ export const REMOTE_MESSAGES_PER_SECOND = 10;
 export const REMOTE_BY_BUTTON = 'no celular, a resposta é pelo botão do pedido';
 export const REMOTE_BAD_TEXT = 'mande uma linha de texto simples (sem começar com ! / # &)';
 export const REMOTE_NOT_AGENT = 'pelo celular só dá para escrever numa sessão de agente aberta';
-export const REMOTE_WAITING = 'essa sessão está esperando uma resposta: responda pelo cartão ou no PC';
+export const REMOTE_WAITING = 'essa sessão ainda não está pronta para receber texto daqui: espere ela terminar de responder, ou escreva no PC';
 export const REMOTE_TOO_LONG = 'texto longo demais';
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest();
