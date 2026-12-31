@@ -34,6 +34,7 @@ import { CSP, appIconPath, daemonReadyTimeoutMs, daemonSpawnSpec, findRepoRoot, 
 import { LayoutStore, type Log } from './layout-store';
 import { JarbasClient } from '@jarbas/client';
 import { McpSecretVault } from './mcp-vault';
+import { fakeTailscale, isFakeTailscaleAllowed } from './remote/fake-gate';
 import { RemoteGateway } from './remote/gateway';
 import { exec as remoteExec, generateVapid, qr, sendPush, tailscaleExe } from './remote/system';
 import { createNotifier } from './notifier';
@@ -707,6 +708,9 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
   const b = bridge;
 
   // The phone (off by default): a loopback server published by Tailscale Serve; it only ever holds the `remote` credential
+  // TEST ONLY (the remote e2e): a fake tailscale in place of the real program, never in a packaged app
+  const fakeTs = !app.isPackaged && isFakeTailscaleAllowed(process.env, runtimeDir) ? fakeTailscale(runtimeDir) : undefined;
+  if (fakeTs) log('TEST ONLY: fake tailscale enabled (JARBAS_TEST_TAILSCALE=fake with a temporary data dir)');
   remote = new RemoteGateway({
     dataFile: path.join(app.getPath('userData'), 'remote.json'),
     staticDir: path.join(here, '../mobile'),
@@ -723,6 +727,7 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     pcName: os.hostname(),
     log,
     onChange: () => emitRemote(),
+    ...fakeTs,
   });
   void remote.init().catch((err) => log('remote: could not start', { error: err instanceof Error ? err.name : 'unknown' }));
 

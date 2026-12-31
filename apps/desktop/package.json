@@ -27,9 +27,10 @@
     "e2e:backup": "electron-vite build && node test/e2e/backup-check.mjs",
     "e2e:external": "electron-vite build && node test/e2e/external-check.mjs",
     "e2e:permission": "electron-vite build && node test/e2e/permission-check.mjs",
+    "e2e:remote": "pnpm build && node test/e2e/remote-check.mjs",
     "e2e:brain": "electron-vite build && node test/e2e/brain-check.mjs",
     "e2e:system": "electron-vite build && node test/e2e/system-check.mjs",
-    "e2e:all": "electron-vite build && node test/e2e/run-all.mjs"
+    "e2e:all": "pnpm build && node test/e2e/run-all.mjs"
   },
   "dependencies": {
     "@jarbas/client": "workspace:*",

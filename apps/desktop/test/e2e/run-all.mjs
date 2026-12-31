@@ -39,6 +39,7 @@ export const SUITES = [
   'backup-check',
   'external-check',
   'permission-check',
+  'remote-check',
   'brain-check',
   'system-check',
 ];

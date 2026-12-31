@@ -5,7 +5,8 @@
 // Code does: it runs the session's real hook script (the command of the `--settings` file it was started with, with the
 // PTY's own JARBAS_HOOK_* env) with a PreToolUse payload, and records the answer in `<JARBAS_FAKE_AGENT_LOG>.hooks`
 // (one JSON line: tool, decision, reason; never the text). `<Tool>` is Bash (text = the command), WebFetch (text = the
-// url) or any other name (text ignored, empty input).
+// url), BashUnsandboxed (Bash with dangerouslyDisableSandbox) or any other name (text ignored, empty input). `n` in the
+// record counts the `hook` lines, so a test knows which request was answered.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 
@@ -28,8 +29,10 @@ function hookScript() {
 function askHook(tool, text, n) {
   const script = hookScript();
   if (!script) return;
-  const input = tool === 'Bash' ? { command: text } : tool === 'WebFetch' ? { url: text } : {};
-  const payload = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'fake', tool_name: tool, tool_input: input, tool_use_id: `fake-${Date.now()}-${n}` });
+  const unsandboxed = tool === 'BashUnsandboxed';
+  const name = unsandboxed ? 'Bash' : tool;
+  const input = name === 'Bash' ? { command: text, ...(unsandboxed ? { dangerouslyDisableSandbox: true } : {}) } : name === 'WebFetch' ? { url: text } : {};
+  const payload = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'fake', tool_name: name, tool_input: input, tool_use_id: `fake-${Date.now()}-${n}` });
   const child = spawn(process.execPath, [script], { env: process.env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   let out = '';
   child.stdout.on('data', (d) => (out += d));
@@ -41,7 +44,7 @@ function askHook(tool, text, n) {
       // an unreadable answer is recorded as such
     }
     const decision = reply.permissionDecision ?? 'none';
-    if (log) fs.appendFileSync(`${log}.hooks`, `${JSON.stringify({ at: Date.now(), tool, decision, reason: reply.permissionDecisionReason ?? '' })}\n`);
+    if (log) fs.appendFileSync(`${log}.hooks`, `${JSON.stringify({ at: Date.now(), n, tool: name, decision, reason: reply.permissionDecisionReason ?? '' })}\n`);
     process.stdout.write(`hook:${decision}\r\n`);
   });
   child.stdin.end(payload);
