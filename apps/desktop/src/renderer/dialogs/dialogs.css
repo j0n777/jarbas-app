@@ -448,3 +448,22 @@
 .jlm-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
 .jlm-actions progress { flex: 1; min-width: 120px; height: 8px; }
 .jlm-detail { margin: 0; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; background: #060a10; border: 1px solid #26364a; border-radius: 6px; max-height: 140px; overflow: auto; }
+
+/* An upright or tall display has the room: the tabbed screens use it instead of scrolling. */
+@media (min-height: 1100px) {
+  .jdlg.has-tabs, .jdlg:has(> .jdlg-body .jdlg-tabs) { height: 900px; }
+}
+/* A narrow window or a phone: the dialog is a sheet that rises from the bottom, edge to edge. */
+@media (max-width: 620px) {
+  .jdlg-backdrop { align-items: flex-end; padding: 0; }
+  .jdlg { width: 100%; max-height: calc(100dvh - 36px); border-radius: var(--j-r-l) var(--j-r-l) 0 0; border-width: 1px 0 0; }
+  .jdlg.has-tabs, .jdlg:has(> .jdlg-body .jdlg-tabs) { height: calc(100dvh - 36px); }
+  .jdlg-close { width: 44px; height: 44px; }
+  .jdlg-tabs { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; }
+  .jdlg-tabs > * { flex: none; min-height: 44px; }
+  .jdlg-row { flex-wrap: wrap; }
+  .jdlg-row > select { flex: 1 1 100%; min-width: 0; }
+  .jdlg-row > .jdlg-btn { white-space: nowrap; }
+  .jdlg-body > .jdlg-buttons:last-child .jdlg-btn,
+  .jdlg-body > .jdlg-form:last-child > .jdlg-buttons:last-child .jdlg-btn { min-height: 44px; flex: 1 1 auto; }
+}

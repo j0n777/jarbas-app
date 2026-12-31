@@ -596,3 +596,5 @@
 }
 
 .jd-close { min-width: 28px; }
+/* narrow: the header's buttons stay on one row */
+@media (max-width: 620px) { .jd-search { min-width: 64px; } }

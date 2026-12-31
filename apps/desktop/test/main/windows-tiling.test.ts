@@ -48,6 +48,19 @@ describe('tileRects', () => {
     }
   });
 
+  it('an upright display: up to three stacked at full width, then two columns, every cell inside and disjoint', () => {
+    const up: Rect = { x: 1920, y: -354, w: 1050, h: 1650 };
+    for (const [n, cols] of [[2, 1], [3, 1], [4, 2], [5, 2], [7, 2]] as const) {
+      const rs = tileRects(up, n);
+      expect(rs).toHaveLength(n);
+      expect(new Set(rs.map((r) => r.x)).size).toBe(cols);
+      for (let i = 0; i < n; i++) {
+        expect(inside(rs[i]!, up)).toBe(true);
+        for (let j = i + 1; j < n; j++) expect(overlaps(rs[i]!, rs[j]!)).toBe(false);
+      }
+    }
+  });
+
   it('zero windows → no rects; an area with an origin keeps it', () => {
     expect(tileRects(WA, 0)).toEqual([]);
     const rs = tileRects({ x: 1920, y: 100, w: 1000, h: 800 }, 2);

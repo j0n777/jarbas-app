@@ -15,9 +15,13 @@ export const DOCK_MIN_WIDTH = 200;
 /** Space between tiled windows, and between the dock and the first row. */
 export const TILE_GAP = 8;
 
-/** 1 → centre; 2 → halves; 3–4 → 2×2; 5+ → 3 columns, as many rows as needed. */
-export function gridFor(count: number): { cols: number; rows: number } {
+/**
+ * 1 → centre; 2 → halves; 3–4 → 2×2; 5+ → 3 columns, as many rows as needed. On an upright display: up to 3 stacked, then
+ * 2 columns (a terminal needs its width).
+ */
+export function gridFor(count: number, upright = false): { cols: number; rows: number } {
   if (count <= 1) return { cols: 1, rows: 1 };
+  if (upright) return count <= 3 ? { cols: 1, rows: count } : { cols: 2, rows: Math.ceil(count / 2) };
   if (count === 2) return { cols: 2, rows: 1 };
   if (count <= 4) return { cols: 2, rows: 2 };
   return { cols: 3, rows: Math.ceil(count / 3) };
@@ -38,7 +42,7 @@ export function tileRects(area: Rect, count: number): Rect[] {
     const h = Math.max(1, Math.floor(area.h * 0.8));
     return [{ x: area.x + Math.floor((area.w - w) / 2), y: area.y + Math.floor((area.h - h) / 2), w, h }];
   }
-  const { cols, rows } = gridFor(count);
+  const { cols, rows } = gridFor(count, area.h > area.w);
   // A degenerate area (smaller than the gaps) still yields sizes Electron accepts; the cells may then overlap.
   const cellW = Math.max(1, Math.floor((area.w - TILE_GAP * (cols - 1)) / cols));
   const cellH = Math.max(1, Math.floor((area.h - TILE_GAP * (rows - 1)) / rows));

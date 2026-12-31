@@ -1,6 +1,7 @@
 /**
  * Automatic tiling ("mosaico", Hyprland/i3-like), pure: 1 window fills the area, 2 sit side by side, 3+ use a master
- * column on the left and a stack of equal heights on the right. Minimum sizes win over the area (windows then
+ * column on the left and a stack of equal heights on the right. In an upright area (taller than wide) everything is
+ * stacked instead: the master on top at full width, the others under it. Minimum sizes win over the area (windows then
  * overflow it) so a tiny screen never produces negative or NaN sizes.
  */
 import { MIN_H, MIN_W, type Windows } from './layout';
@@ -30,6 +31,14 @@ export function ratioFromMasterWidth(masterW: number, area: Rect, gap = TILE_GAP
   return total > 0 ? clampRatio(masterW / total) : defaultRatio(3);
 }
 
+const upright = (area: Rect) => finite(area.h, 0) > finite(area.w, 0);
+
+/** The master ratio after the master was resized: its width in a wide area, its height in an upright one. */
+export function ratioFromMaster(size: { w: number; h: number }, area: Rect, gap = TILE_GAP): number {
+  if (!upright(area)) return ratioFromMasterWidth(size.w, area, gap);
+  return clampRatio(size.h / (finite(area.h, 0) - gap * 3));
+}
+
 /** The rect of every id (first id = master) inside `area`. `ratio` applies from two windows up. */
 export function tileLayout(ids: readonly string[], area: Rect, ratio?: number, gap = TILE_GAP): Record<string, Rect> {
   const n = ids.length;
@@ -42,6 +51,7 @@ export function tileLayout(ids: readonly string[], area: Rect, ratio?: number, g
     out[ids[0]!] = { x: Math.round(x0), y: Math.round(y0), w: Math.max(MIN_W, Math.round(Math.max(0, finite(area.w, 0) - gap * 2))), h: Math.max(MIN_H, Math.round(h)) };
     return out;
   }
+  if (upright(area)) return tileUpright(ids, x0, y0, Math.max(0, finite(area.w, 0) - gap * 2), h, ratio === undefined ? 0.5 : clampRatio(ratio, n), gap);
   const r = ratio === undefined ? defaultRatio(n) : clampRatio(ratio, n);
   const masterW = Math.max(MIN_W, Math.round(columnsWidth(area, gap) * r));
   const stackW = Math.max(MIN_W, Math.round(columnsWidth(area, gap) * (1 - r)));
@@ -61,6 +71,28 @@ export function tileLayout(ids: readonly string[], area: Rect, ratio?: number, g
     const cellH = Math.max(MIN_H, Math.floor((h - gap * (inCol - 1)) / inCol));
     const row = i - c * perCol;
     out[id] = { x: Math.round(stackX + c * (colW + gap)), y: Math.round(y0 + row * (cellH + gap)), w: colW, h: cellH };
+  });
+  return out;
+}
+
+/** Two or more windows in an upright area: the master on top, the others in one column under it (more columns when they do not fit at MIN_H). */
+function tileUpright(ids: readonly string[], x0: number, y0: number, w: number, h: number, r: number, gap: number): Record<string, Rect> {
+  const masterH = Math.max(MIN_H, Math.round((h - gap) * r));
+  const out: Record<string, Rect> = { [ids[0]!]: { x: Math.round(x0), y: Math.round(y0), w: Math.max(MIN_W, Math.round(w)), h: masterH } };
+  const k = ids.length - 1;
+  const restY = y0 + masterH + gap;
+  const restH = Math.max(0, h - masterH - gap);
+  const fitRows = Math.max(1, Math.floor((restH + gap) / (MIN_H + gap)));
+  const fitCols = Math.max(1, Math.floor((w + gap) / (MIN_W + gap)));
+  const cols = Math.min(fitCols, Math.ceil(k / fitRows));
+  const rows = Math.ceil(k / cols);
+  const cellH = Math.max(MIN_H, Math.floor((restH - gap * (rows - 1)) / rows));
+  ids.slice(1).forEach((id, i) => {
+    const row = Math.floor(i / cols);
+    // a last row with fewer windows shares the whole width
+    const inRow = row < rows - 1 ? cols : k - cols * (rows - 1);
+    const cellW = Math.max(MIN_W, Math.floor((w - gap * (inRow - 1)) / inRow));
+    out[id] = { x: Math.round(x0 + (i - row * cols) * (cellW + gap)), y: Math.round(restY + row * (cellH + gap)), w: cellW, h: cellH };
   });
   return out;
 }

@@ -159,3 +159,43 @@ button.hud-panel:focus-visible { outline: 2px solid rgb(var(--c)); outline-offse
 @media (prefers-reduced-motion: reduce) {
   .hud-dot, .hud-ring-a, .hud-ring-b { animation: none !important; }
 }
+
+/* A display that stands upright: the core on top, the sessions in two columns under it, the lists in two columns. */
+@media (max-aspect-ratio: 1/1) {
+  .hud-top { grid-template-columns: 1fr auto; gap: 12px 16px; }
+  .hud-stats { grid-column: 1 / -1; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 18px; }
+  .hud-stat { flex: 1 1 130px; }
+  .hud-mid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto; gap: 14px; }
+  .hud-center { grid-column: 1 / -1; grid-row: 1; }
+  .hud-col { grid-row: 2; justify-content: flex-start; }
+  .hud-col-l:has(+ .hud-center + .hud-col-r:empty) { grid-column: 1 / -1; }
+  .hud-col-r:empty { display: none; }
+  .hud-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hud-list[data-cards], .hud-talk, .hud-world { grid-column: 1 / -1; }
+  .hud-list:nth-child(3) { grid-column: 1 / -1; }
+  /* room to read: a headline and a line of the conversation take two lines instead of being cut */
+  .hud-world li > span, .hud-talk li > span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
+/* A tall monitor is read from farther away. */
+@media (max-aspect-ratio: 1/1) and (min-width: 900px) and (min-height: 1400px) {
+  .hud-list li, .hud-none, .hud-hint, .hud-index, .hud-session-line, .hud-session-meta { font-size: 15px; }
+  .hud-list h2, .hud-list li > em, .hud-session-state { font-size: 12.5px; }
+  .hud-session-name { font-size: 17px; }
+  .hud-list ul { gap: 6px; }
+}
+/* A narrow window or a phone: one column that scrolls; the background stays behind it. */
+@media (max-width: 620px) {
+  .hud { display: block; overflow: hidden auto; padding: 14px 12px 48px; scrollbar-width: thin; scrollbar-color: #2a4058 transparent; }
+  .hud-stats { gap: 10px; }
+  .hud-stat { flex: 1 1 84px; grid-template-columns: 1fr; }
+  .hud > * + main, .hud > main + footer { margin-top: 14px; }
+  .hud canvas.hud-bg, .hud canvas.hud-pulse { position: fixed; }
+  .hud-top, .hud-mid, .hud-bottom { grid-template-columns: minmax(0, 1fr); }
+  .hud-mid { display: flex; flex-direction: column; }
+  .hud-center { order: -1; container-type: normal; }
+  .hud-core { width: min(72vw, 46vh); }
+  .hud-title { text-align: left; letter-spacing: 0.25em; }
+  .hud-list { grid-column: 1 / -1; }
+  .hud-close { min-height: 44px; flex: 1 1 auto; }
+  .hud-sound { position: fixed; min-height: 36px; }
+}

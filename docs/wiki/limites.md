@@ -40,6 +40,7 @@ Coisas que só você faz, na interface: aprovar ou recusar permissões das sess�
 O que o Jarbas não faz hoje:
 
 - **Plataformas**: o app foi feito e testado no Windows. O macOS não foi validado e lá o motor de transcrição aparece como indisponível. Não há instalador nem pacote ainda.
+- **Celular**: não há aplicativo de celular nem acesso ao Jarbas de fora do computador. As telas já cabem no tamanho de um celular, mas só dentro do app do Windows.
 - **Cérebro**: só o Claude Code (com a sua assinatura). Outros cérebros (OpenRouter, opencode) estão nas ideias futuras.
 - **Aprovação por missão**: só para comandos de terminal de Claude Code, Codex, Gemini (Antigravity) e OpenCode 2; não vê o que você digita direto no terminal; não aprova nada destrutivo, de rede ou fora do projeto; usa créditos do Hermes ou a cota do Claude. Não é garantia de que o comando é seguro (página permissoes).
 - **Idiomas**: a voz e a transcrição são em português do Brasil; inglês e espanhol estão só nas ideias futuras.

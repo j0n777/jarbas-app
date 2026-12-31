@@ -30,7 +30,7 @@ import { installSelectScope } from './selection';
 import { sessionHasGit } from './ChangesPanel';
 import { SessionWindow, type WindowActions } from './SessionWindow';
 import { TaskFrame } from './TaskFrame';
-import { DEFAULT_MODE, type LayoutMode, applyTiling, clampRatio, ratioFromMasterWidth, tileOrder } from './tiling';
+import { DEFAULT_MODE, type LayoutMode, applyTiling, clampRatio, ratioFromMaster, tileOrder } from './tiling';
 import { usePanZoom } from './usePanZoom';
 import { revealRect, stepZoom, visibleWorldRect } from './viewport';
 import { ZoomControls } from './ZoomControls';
@@ -50,7 +50,17 @@ type PinnedAsk = DropAsk & { seq: number };
 /** The Navegador pane's size when it first opens (world px). */
 const BROWSER_SIZE = { w: 960, h: 640 };
 /** Screen space kept free at the top (notification island) and bottom (dock). */
-export const INSETS = { top: 64, bottom: 96 };
+/** At this width and below the island takes two rows and the mode/zoom buttons sit above the chat bar (canvas.css, island.css). */
+const NARROW_PX = 620;
+const narrow = () => window.innerWidth <= NARROW_PX;
+export const INSETS = {
+  get top() {
+    return narrow() ? 112 : 64;
+  },
+  get bottom() {
+    return narrow() ? 128 : 96;
+  },
+};
 
 export interface CanvasProps {
   store: Store;
@@ -350,7 +360,7 @@ export function Canvas({ store, rpc, api, geometry }: CanvasProps) {
         // Mosaico: resizing the master changes the master ratio (the others follow); other windows snap back.
         if (modeRef.current === 'mosaico') {
           const order = tilingOrder(winsRef.current);
-          if (order.length > 1 && order[0] === id) setRatio(ratioFromMasterWidth(w, tileArea()));
+          if (order.length > 1 && order[0] === id) setRatio(ratioFromMaster({ w, h }, tileArea()));
         }
         update(id, (o) => ({ ...o, w, h }));
       },

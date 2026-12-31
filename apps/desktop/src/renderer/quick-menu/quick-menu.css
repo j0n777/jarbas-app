@@ -61,3 +61,8 @@
 .jq-item.jq-quit::before { content: ''; position: absolute; left: 0; right: 0; top: -5px; border-top: 1px solid #2b425c; }
 .jq-quit .jq-item-icon { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .jq-menu { animation: none; } }
+
+@media (max-width: 620px) {
+  .jq-menu.is-wide { width: calc(100vw - 28px); gap: 0 6px; padding: 8px; }
+  .jq-menu.is-wide .jq-item { min-height: 40px; }
+}
