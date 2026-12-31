@@ -47,7 +47,7 @@ describe('migration 13 — vault index, reflections, skill proposals', () => {
       old.prepare("INSERT INTO memory_proposals (status, operations, reason, created_at, expires_at) VALUES ('pendente', '[]', 'r', 1, 2)").run();
       old.close();
       const upgraded = Store.open(file);
-      expect((upgraded.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
+      expect((upgraded.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(18);
       expect(upgraded.db.prepare('SELECT count(*) AS n FROM memory_proposals').get()).toEqual({ n: 1 });
       const fresh = Store.open(':memory:');
       const schema = (st: Store) => st.db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all();
@@ -55,7 +55,7 @@ describe('migration 13 — vault index, reflections, skill proposals', () => {
       upgraded.close();
       fresh.close();
       const future = new DatabaseSync(path.join(dir, 'f.db'));
-      future.exec('PRAGMA user_version = 18');
+      future.exec('PRAGMA user_version = 19');
       expect(() => migrate(future)).toThrow(NewerSchemaError);
       future.close();
     } finally {
