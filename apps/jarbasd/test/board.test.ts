@@ -30,6 +30,14 @@ async function indexOn(t: Booted, total: number) {
   }
   throw new Error('not indexed');
 }
+/** Waits for the rescan after a change of scope. */
+async function indexOn2(t: Booted, total: number) {
+  for (let i = 0; i < 200; i++) {
+    if ((await get(t)).total === total) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('not rescanned');
+}
 const spawn = async (t: Booted, folder: string, title: string) => {
   const dir = path.join(t.base, folder);
   fs.mkdirSync(dir, { recursive: true });
@@ -296,6 +304,47 @@ describe('session board', () => {
     expect(b.items.find((i) => i.ref.id === uuid(1))!.name).toBe('Um');
     expect(b.items.find((i) => i.ref.id === uuid(2))!.name).toBe('Digitado');
     expect(b.items.every((i) => i.emoji === undefined && i.groupId === undefined)).toBe(true);
+  });
+
+
+  it('limiting the index to folders forgets what left it (organizer names too); typed names and what stays are kept', async () => {
+    const t = await boot(answering([]));
+    const inside = path.join(t.base, 'dentro');
+    t.add(1, inside, 'Um');
+    t.add(2, path.join(t.base, 'fora'), 'Dois');
+    t.add(3, path.join(t.base, 'fora'), 'Três');
+    await indexOn(t, 3);
+    await t.ctl.request({ type: 'rename_external_session', provider: 'claude', externalId: uuid(3), name: 'Digitado' });
+    const p = await propose(t, 'ai');
+    await board(t, { type: 'board_apply', proposalId: p.id });
+    await t.ctl.request({ type: 'set_external_index', mode: 'folders', folders: [inside] });
+    await indexOn2(t, 1);
+    let b = await get(t);
+    expect(b.items.map((i) => i.ref.id)).toEqual([uuid(1)]);
+    expect(b.items[0]).toMatchObject({ emoji: '🛒' });
+    expect(b.items[0]!.name).toMatch(/^Nome /);
+    await t.ctl.request({ type: 'set_external_index', mode: 'all' });
+    await indexOn2(t, 3);
+    b = await get(t);
+    expect(b.items.find((i) => i.ref.id === uuid(2))).toMatchObject({ name: 'Dois' });
+    expect(b.items.find((i) => i.ref.id === uuid(2))!.emoji).toBeUndefined();
+    expect(b.items.find((i) => i.ref.id === uuid(3))).toMatchObject({ name: 'Digitado' });
+    // the undo of the apply no longer reaches what was forgotten
+    b = await board(t, { type: 'board_undo' });
+    expect(b.items.find((i) => i.ref.id === uuid(3))!.name).toBe('Digitado');
+  });
+
+  it('a title typed in "Nova sessão" is the user\'s; a default title is not', async () => {
+    const t = await boot(answering([]));
+    const dir = path.join(t.base, 'p');
+    fs.mkdirSync(dir);
+    const spec = { kind: 'pty' as const, preset: 'shell', projectRoot: dir, title: 'Digitei isso' };
+    const typed = (await t.ctl.request({ type: 'spawn_session', spec, titleTyped: true })) as SessionInfo;
+    const auto = await spawn(t, 'p', 'Shell · p');
+    const p = await propose(t, 'ai');
+    const b = await board(t, { type: 'board_apply', proposalId: p.id });
+    expect(b.items.find((i) => i.ref.id === typed.id)!.name).toBe('Digitei isso');
+    expect(b.items.find((i) => i.ref.id === auto.id)!.name).toMatch(/^Nome /);
   });
 });
 

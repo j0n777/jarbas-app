@@ -60,7 +60,7 @@ export const ClientMessage = z.discriminatedUnion('type', [
   ...BoardMessages,
   z.object({ type: z.literal('list_sessions'), reqId }),
   /** origin (Plan 3S-2, additive): the external session a hand-off came from; the daemon resolves it and stores it with the session. */
-  z.object({ type: z.literal('spawn_session'), reqId, spec: SessionSpec, origin: ExternalRef.optional() }),
+  z.object({ type: z.literal('spawn_session'), reqId, spec: SessionSpec, origin: ExternalRef.optional(), titleTyped: z.literal(true).optional() }),
   z.object({ type: z.literal('send_input'), reqId, sessionId: z.string(), text: z.string().min(1).max(100_000) }),
   z.object({ type: z.literal('stop_session'), reqId, sessionId: z.string() }),
   /** Removes the isolated branch (git worktree + branch) of a stopped session; refused while it has uncommitted or unmerged work (control only). */

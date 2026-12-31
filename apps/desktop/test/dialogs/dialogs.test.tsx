@@ -114,6 +114,21 @@ describe('Nova sessão', () => {
     expect(t.of('spawn_session')[0]).toMatchObject({ spec: { preset: 'antigravity' } });
   });
 
+  it('says the title is the user\'s only when the field was edited', async () => {
+    const t = setup();
+    await flush();
+    fireEvent.click(t.create());
+    await flush();
+    expect(t.of('spawn_session')[0]).not.toHaveProperty('titleTyped');
+    t.unmount();
+    const u = setup();
+    await flush();
+    fireEvent.change(u.title(), { target: { value: 'Meu título' } });
+    fireEvent.click(u.create());
+    await flush();
+    expect(u.of('spawn_session')[0]).toMatchObject({ titleTyped: true, spec: { title: 'Meu título' } });
+  });
+
   describe('ramo isolado', () => {
     const G1: ProjectView = { ...P1, git: true };
     const checkbox = () => screen.queryByRole('checkbox', { name: /Ramo isolado \(worktree\)/}) as HTMLInputElement | null;
@@ -191,7 +206,7 @@ describe('Nova sessão', () => {
     fireEvent.change(t.title(), { target: { value: '  build  ' } });
     fireEvent.click(t.create());
     await flush();
-    expect(t.of('spawn_session')).toEqual([{ type: 'spawn_session', spec: { kind: 'pty', preset: 'shell', projectRoot: P2.realRoot, title: 'build' } }]);
+    expect(t.of('spawn_session')).toEqual([{ type: 'spawn_session', titleTyped: true, spec: { kind: 'pty', preset: 'shell', projectRoot: P2.realRoot, title: 'build' } }]);
     expect(t.props.onClose).toHaveBeenCalled();
   });
 

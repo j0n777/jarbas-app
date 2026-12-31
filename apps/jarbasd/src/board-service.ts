@@ -129,7 +129,7 @@ export class BoardService {
     o.manager.onRename((id) => this.#named('jarbas', id, 'user'));
     o.indexer?.onAlias((provider, id, alias) => this.#named(provider, id, alias === undefined ? undefined : 'user'));
     o.indexer?.onChange(() => this.touch());
-    o.indexer?.onOff(() => this.#forgetExternal());
+    o.indexer?.onNarrow((kept) => this.#forgetExternal(kept));
   }
 
   #now(): number {
@@ -141,6 +141,11 @@ export class BoardService {
     put(row, 'nameBy', by);
     this.#o.repo.saveItem(row);
     this.touch();
+  }
+
+  /** `spawn_session` with a title the user typed: the organizer never changes it. */
+  userNamed(sessionId: string): void {
+    this.#named('jarbas', sessionId, 'user');
   }
 
   /** The board is pushed (debounced) to whoever `subscribe`d. */
@@ -655,19 +660,20 @@ export class BoardService {
     return this.#changed();
   }
 
-  /** The index was turned off: nothing derived from it stays (the names the user typed do, as before). */
-  #forgetExternal(): void {
+  /** The index was turned off or limited: nothing derived from what left it stays (the names the user typed do, as before). */
+  #forgetExternal(kept: ReadonlySet<string>): void {
     this.#epoch++;
     this.#pending = undefined;
     this.#o.store.transaction(() => {
       for (const i of this.#o.repo.items()) {
         const provider = SCANNED.find((p) => p === i.source);
-        if (provider && i.nameBy === 'organizer') this.#o.aliases.setAlias(provider, i.id, null, this.#now());
+        if (!provider || kept.has(key(i.source, i.id))) continue;
+        if (i.nameBy === 'organizer') this.#o.aliases.setAlias(provider, i.id, null, this.#now());
+        this.#o.repo.deleteItem(i.source, i.id);
       }
-      this.#o.repo.deleteExternalItems();
       const snapshot = this.#snapshot();
       if (snapshot) {
-        const items = snapshot.items.filter((u) => u.source === 'jarbas');
+        const items = snapshot.items.filter((u) => u.source === 'jarbas' || kept.has(key(u.source, u.id)));
         this.#o.repo.setMeta('undo', items.length > 0 ? JSON.stringify({ ...snapshot, items }) : undefined);
       }
     });
