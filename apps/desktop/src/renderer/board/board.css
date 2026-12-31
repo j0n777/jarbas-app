@@ -69,6 +69,7 @@
 .jbd-drawer, .jbd-offer { flex: none; border: 1px solid var(--j-line-strong); border-radius: var(--j-r-m); background: var(--j-surface); padding: 8px; max-height: 55%; overflow: auto; }
 .jbd-offer { border-color: rgba(56, 189, 248, 0.45); background: linear-gradient(160deg, rgba(56, 189, 248, 0.12), var(--j-surface) 70%); max-height: 62%; }
 .jbd p { margin: 0 0 6px; }
+.jbd-progress { width: 100%; height: 4px; margin-bottom: 8px; accent-color: #38bdf8; }
 .jbd-offer .jbd-buttons { flex-direction: column; align-items: stretch; }
 .jbd-menu, .jbd-card { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .jbd .jbd-menu [role='menuitem'] { text-align: left; background: transparent; border: 0; }

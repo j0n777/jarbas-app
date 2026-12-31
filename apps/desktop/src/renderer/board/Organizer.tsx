@@ -15,6 +15,7 @@ import './board.css';
 /** The offer shows by itself only when there is something to organize. */
 export const OFFER_MIN = 5;
 export const AI_DISCLOSURE = 'Os títulos e o nome das pastas vão para o seu Claude. O conteúdo das conversas não.';
+export const ALREADY_ORGANIZED = 'Já está tudo organizado.';
 export const offerQuestion = (n: number) => `Encontrei ${n} sessões. Quer que eu organize tudo em grupos, com emoji e nome curto?`;
 
 export interface OrganizerProps {
@@ -39,9 +40,11 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
   const [dismissed, setDismissed] = useState(false);
   const [working, setWorking] = useState<'ai' | 'folder' | 'apply' | 'index' | 'undo'>();
   const [proposal, setProposal] = useState<BoardProposal>();
-  const [done, setDone] = useState<'applied' | 'undone'>();
+  const [done, setDone] = useState<'applied' | 'undone' | 'nothing'>();
   const [error, setError] = useState<string>();
   const busy = useRef(false);
+  /** Bumped by "Cancelar": an answer to an earlier request is ignored. */
+  const asked = useRef(0);
 
   useEffect(() => {
     if (board.indexOn) return;
@@ -58,21 +61,29 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
 
   const total = board.total + (board.indexOn ? 0 : known);
   const offering = board.offer === 'new' && total >= OFFER_MIN && !dismissed;
-  if (!open && !offering && proposal === undefined && done === undefined) return null;
+  if (!open && !offering && working === undefined && proposal === undefined && done === undefined) return null;
 
   const run = async (kind: NonNullable<typeof working>, fn: () => Promise<void>) => {
     if (busy.current) return;
     busy.current = true;
     setWorking(kind);
     setError(undefined);
+    const ticket = asked.current;
     try {
       await fn();
     } catch (e) {
-      setError(kind === 'index' ? INDEX_ERROR_LABEL : sanitize(errMsg(e), 300));
+      if (ticket === asked.current) setError(kind === 'index' ? INDEX_ERROR_LABEL : sanitize(errMsg(e), 300));
     } finally {
-      busy.current = false;
-      setWorking(undefined);
+      if (ticket === asked.current) {
+        busy.current = false;
+        setWorking(undefined);
+      }
     }
+  };
+  const cancel = () => {
+    asked.current++;
+    busy.current = false;
+    setWorking(undefined);
   };
   const gated = (e: MouseEvent, kind: NonNullable<typeof working>, fn: () => Promise<void>) => {
     if (isUserActivation(e, trustedOnly)) void run(kind, fn);
@@ -90,7 +101,12 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
   const propose = (e: MouseEvent, mode: 'ai' | 'folder') =>
     gated(e, mode, async () => {
       setDone(undefined);
-      setProposal(await actions.propose(mode));
+      const ticket = asked.current;
+      const answer = await actions.propose(mode);
+      if (ticket !== asked.current) return;
+      // only what would change comes back: nothing means there is nothing to preview
+      if (answer.items.length === 0) setDone('nothing');
+      else setProposal(answer);
     });
 
   const consent = !board.indexOn && !skipIndex;
@@ -98,7 +114,7 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
     <div className="jbd-offer" role="group" aria-label="Organizar sessões" data-ui="board-offer">
       {done !== undefined ? (
         <>
-          <p role="status">{done === 'applied' ? 'Pronto, tudo organizado.' : 'Desfeito: voltou como estava.'}</p>
+          <p role="status">{done === 'applied' ? 'Pronto, tudo organizado.' : done === 'nothing' ? ALREADY_ORGANIZED : 'Desfeito: voltou como estava.'}</p>
           <div className="jbd-buttons">
             {done === 'applied' && board.canUndo && (
               <button type="button" disabled={working !== undefined} onClick={(e) => gated(e, 'undo', async () => (onBoard(await actions.undo()), setDone('undone')))}>
@@ -107,6 +123,16 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
             )}
             <button type="button" onClick={close}>
               Fechar
+            </button>
+          </div>
+        </>
+      ) : working === 'ai' || working === 'folder' ? (
+        <>
+          <p role="status">{working === 'ai' ? 'Pensando nos nomes, pode levar alguns minutos…' : 'Organizando por pasta…'}</p>
+          <progress className="jbd-progress" aria-label="Organizando" />
+          <div className="jbd-buttons">
+            <button type="button" onClick={cancel}>
+              Cancelar
             </button>
           </div>
         </>
@@ -156,8 +182,6 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
           </div>
         </>
       )}
-      {working === 'ai' && <p role="status">Pensando nos nomes, pode levar um minuto…</p>}
-      {working === 'folder' && <p role="status">Organizando por pasta…</p>}
       {error !== undefined && proposal === undefined && (
         <p role="alert" className="jbd-error">
           {error}
@@ -218,7 +242,7 @@ function Preview({ proposal, busy, error, onCancel, onApply }: PreviewProps) {
                     <input type="checkbox" checked={!off.has(key)} disabled={busy} onChange={() => toggle(key)} />
                     <span className="jbd-before">{sanitize(i.from, 200)}</span>
                     <span aria-hidden="true">→</span>
-                    <span className="jbd-after">{`${i.emoji} ${sanitize(i.name, 32)}`}</span>
+                    <span className="jbd-after">{`${i.emoji} ${sanitize(i.name, 60)}`}</span>
                   </label>
                 );
               })}

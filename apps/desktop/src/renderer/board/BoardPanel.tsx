@@ -21,6 +21,8 @@ export interface BoardPanelProps {
   onShowExternal(ref: { provider: ExternalProvider; externalId: string }): void;
   /** System mode: only a live session has a window to raise. */
   liveOnly?: boolean;
+  /** The canvas brings back a finished session whose window was closed. */
+  reopens?: boolean;
   trustedOnly?: boolean;
   /** Extra header control (the sidebar's "recolher"). */
   header?: ReactNode;
@@ -38,7 +40,7 @@ type Drawer =
 
 const chunks = <T,>(list: T[], n: number): T[][] => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n));
 
-export function BoardPanel({ actions, external, connected, sessions, onOpenSession, onShowExternal, liveOnly = false, trustedOnly = true, header }: BoardPanelProps) {
+export function BoardPanel({ actions, external, connected, sessions, onOpenSession, onShowExternal, liveOnly = false, reopens = false, trustedOnly = true, header }: BoardPanelProps) {
   const { board, setBoard, error, setError, reload } = useBoard(actions, connected, sessions);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -129,6 +131,7 @@ export function BoardPanel({ actions, external, connected, sessions, onOpenSessi
     set(keys, section === PINNED ? { pinned: true } : { groupId: section === NO_GROUP ? null : section, pinned: false });
 
   const canOpen = (i: BoardItem) => {
+    if (reopens) return true;
     const s = sessions[i.ref.id];
     return s !== undefined && (!liveOnly || isLive({ ...i, status: s.status }));
   };

@@ -1,7 +1,7 @@
 import type { ClientRequest, JarbasClientOptions } from '@jarbas/client';
 import { PAIR_DISABLED, PAIR_LOCKED, type ServerMessage } from '@jarbas/protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTONOMY_CANCELLED, AUTONOMY_COOLDOWN_MS, AUTONOMY_RISK_DETAIL, Bridge, type ClientLike, LONG_REQUEST_MS, HISTORY_GAP_TEXT } from '../../src/main/bridge';
+import { AUTONOMY_CANCELLED, AUTONOMY_COOLDOWN_MS, AUTONOMY_RISK_DETAIL, Bridge, type ClientLike, LONG_REQUEST_MS, HISTORY_GAP_TEXT, BOARD_PROPOSE_REQUEST_MS } from '../../src/main/bridge';
 import { DEFAULT_LAYOUT, type MainToRenderer, MainToRenderer as M2R } from '../../src/shared/ipc';
 
 const CONTROL = 'C'.repeat(43);
@@ -1023,3 +1023,13 @@ describe('Bridge: the Jev router and the routine catalog', () => {
   });
 });
 
+
+describe('session board', () => {
+  it('board_propose waits for the model: a longer timeout than any other board request', async () => {
+    await bridge.attach({ port: 1, controlToken: CONTROL, readToken: READ, external: false });
+    bridge.handleRenderer({ type: 'request', id: 'p1', req: { type: 'board_propose', mode: 'ai' } });
+    bridge.handleRenderer({ type: 'request', id: 'p2', req: { type: 'get_session_board' } });
+    await flush();
+    expect(clients[0]!.timeouts).toEqual([BOARD_PROPOSE_REQUEST_MS, undefined]);
+  });
+});

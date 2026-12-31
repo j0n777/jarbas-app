@@ -60,6 +60,7 @@ export function BoardSidebar({ onOpenChange, ...panel }: Omit<BoardPanelProps, '
     <aside className="jbd-side" data-ui="board" aria-label="Sessões">
       <BoardPanel
         {...panel}
+        reopens
         onOpenSession={(id) => {
           if (sheet()) set(false);
           panel.onOpenSession(id);

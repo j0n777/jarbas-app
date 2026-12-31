@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BoardPanel } from '../../src/renderer/board/BoardPanel';
 import { BoardSidebar, initialOpen } from '../../src/renderer/board/BoardSidebar';
-import { AI_DISCLOSURE, offerQuestion } from '../../src/renderer/board/Organizer';
+import { AI_DISCLOSURE, ALREADY_ORGANIZED, offerQuestion } from '../../src/renderer/board/Organizer';
 import { SessionsDialog } from '../../src/renderer/dialogs/Sessions';
 import { boardOf, click, fakeBoard, fakeExternal, flush, item, key } from './fake';
 
@@ -86,6 +86,28 @@ describe('the organizer', () => {
     await click(screen.getByRole('button', { name: 'Organizar com IA' }));
     await click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe('a proposta expirou');
+  });
+
+  it('shows progress while the model thinks; "Cancelar" gives up and the late answer is ignored', async () => {
+    const t = await mount(five());
+    let answer!: (p: never) => void;
+    t.actions.propose.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    await click(screen.getByRole('button', { name: 'Organizar com IA' }));
+    expect(screen.getByRole('progressbar', { name: 'Organizando' })).toBeTruthy();
+    await click(screen.getByRole('button', { name: 'Cancelar' }));
+    await act(async () => answer({ id: 'p', mode: 'ai', groups: [], items: [], expiresAt: 0 } as never));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(ALREADY_ORGANIZED)).toBeNull();
+    await click(screen.getByRole('button', { name: 'Só por pasta' }));
+    expect(screen.getByRole('dialog', { name: 'Organizar sessões' })).toBeTruthy();
+  });
+
+  it('says there is nothing to change when the proposal is empty', async () => {
+    const t = await mount(five());
+    t.actions.propose.mockResolvedValueOnce({ id: 'p', mode: 'folder', groups: [], items: [], expiresAt: 0 });
+    await click(screen.getByRole('button', { name: 'Só por pasta' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(ALREADY_ORGANIZED)).toBeTruthy();
   });
 
   it('with the index off, first offers to turn it on (the existing consent) and only then to organize', async () => {

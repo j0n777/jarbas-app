@@ -148,6 +148,18 @@ describe('the session list', () => {
     expect(t.actions.setItems).toHaveBeenLastCalledWith([{ source: 'claude', id: 'e1' }], { name: null });
   });
 
+  it('shows the daemon refusal plainly (no original title to go back to)', async () => {
+    const t = await mount();
+    t.actions.setItems.mockRejectedValueOnce(new Error('esta sessão não tem título original'));
+    row('Checkout').focus();
+    await click(row('Checkout'), { ctrlKey: true });
+    await key(tree(), 'F2');
+    const box = screen.getByRole('textbox', { name: 'Novo nome' });
+    fireEvent.change(box, { target: { value: '' } });
+    await key(box, 'Enter');
+    expect(screen.getByRole('alert').textContent).toContain('esta sessão não tem título original');
+  });
+
   it('picks an emoji with a PT-BR search', async () => {
     const t = await mount();
     await click(within(row('Checkout')).getByRole('button', { name: 'Ações de Checkout' }));

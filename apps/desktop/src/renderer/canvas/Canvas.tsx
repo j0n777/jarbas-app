@@ -1,3 +1,4 @@
+import { SessionInfo } from '@jarbas/protocol';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { JarbasApi } from '../../shared/ipc';
 import type { BoardActions } from '../board/actions';
@@ -489,12 +490,22 @@ export function Canvas({ store, rpc, api, geometry, board, external }: CanvasPro
   const openFromList = useCallback((id: string) => {
     setClosed((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c));
     setWanted(id);
-  }, []);
+    if (store.getState().sessions[id]) return;
+    // closing a finished window takes the session out of the page: ask the daemon for it again
+    rpc.request({ type: 'list_sessions' }).then(
+      (list) => {
+        const session = SessionInfo.array().parse(list).find((s) => s.id === id);
+        if (session) store.handle({ type: 'push', msg: { type: 'session_update', session } });
+      },
+      () => {},
+    );
+  }, [rpc, store]);
   useEffect(() => {
     if (wanted === undefined || !wins[wanted]) return;
     setWanted(undefined);
     focusSession(wanted);
   }, [wanted, wins, focusSession]);
+  useEffect(() => () => void (rail = 0), []);
   const railChanged = useCallback((open: boolean) => {
     rail = open ? RAIL_PX + 8 : 0;
     setScreenTick((n) => n + 1);

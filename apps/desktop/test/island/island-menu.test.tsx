@@ -36,7 +36,7 @@ const items = () => screen.getAllByRole('menuitem');
 
 /** The menu's groups and items, in order (the decided layout). */
 const LAYOUT = [
-  ['Trabalho', ['Tarefas', 'Sessões externas', 'Projetos']],
+  ['Trabalho', ['Tarefas', 'Sessões', 'Sessões externas', 'Projetos']],
   ['Mente', ['Memória']],
   ['Capacidades', ['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes']],
   ['Voz e autonomia', ['Voz', 'Autonomia']],
