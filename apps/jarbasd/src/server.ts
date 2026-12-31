@@ -11,7 +11,9 @@ import {
   type ConversationRepo,
   deriveSessionName,
   type EventLog,
+  foldText,
   ImportRefusedError,
+  isGuardedPath,
   type MemoryRepo,
   type PermissionCountsRepo,
   type ProjectsRepo,
@@ -35,6 +37,8 @@ import {
   type ExternalRef,
   type ExternalSession,
   type AccountProvider,
+  type BrainRequest,
+  type PhoneView,
   type BrainModel,
   ClientMessage,
   COMPATIBLE_PROTOCOL_VERSIONS,
@@ -42,9 +46,11 @@ import {
   HANDOFF_SUMMARY_MAX,
   type HandoffSummary,
   type Health,
+  type MessagePage,
   mostRestrictive,
   PROTOCOL_VERSION,
   type PermissionStyle,
+  REMOTE_PC_ONLY,
   type RouterSettings,
   type ServerMessage,
   type SessionInfo,
@@ -86,6 +92,23 @@ import { TaskService } from './task-service';
 import { AutonomyService, UNKNOWN_PROJECT } from './autonomy-service';
 import type { MissionService } from './mission-service';
 import { NEEDS_NUMBER, PermissionCards } from './permission-cards';
+import {
+  REMOTE_ALLOWED,
+  REMOTE_BY_BUTTON,
+  REMOTE_MAX_CONNECTIONS,
+  REMOTE_MESSAGE_BURST,
+  REMOTE_MESSAGES_PER_SECOND,
+  REMOTE_NOT_AGENT,
+  REMOTE_WAITING,
+  RemoteCredential,
+  phoneBody,
+  remoteLine,
+  remoteMayType,
+  remoteMessages,
+  remotePush,
+  remoteSession,
+  remoteSpeech,
+} from './remote-access';
 import { createGitReview, type GitReviewOptions } from './git-review';
 import { looksLikeGitRoot } from './worktrees';
 import { EXTERNAL_UNAVAILABLE, ExternalError, externalOriginNote, type ExternalSessions } from './external-sessions';
@@ -317,6 +340,8 @@ export interface ServerOptions {
   permissions?: { counts: PermissionCountsRepo; style: PermissionStyleStore; audit: AuditLog };
   /** "Aceitar minha voz também em pedido destrutivo" (off until the user's click). Absent: off and unchangeable. */
   voiceRisk?: { get(): boolean; set(on: boolean): void };
+  /** "Aprovar destrutivo pelo celular" (off until the user's click). Absent: off and unchangeable. */
+  remoteRisk?: { get(): boolean; set(on: boolean): void };
   /** The grounding check of the automatic memory: the OpenRouter key (memory only) and, in tests, a fake `fetch` for Jev. The claude backend comes from the brain setup (`ground`). */
   grounding?: { keys: Pick<import('./brain-backend').BrainKeys, 'get'>; fetch?: typeof fetch; /** where the day's checker calls are counted (a restart does not reset them); absent: in memory */ store?: Store };
   /** Fase 4: the git runners of the diff panel and Commit / Push / PR (tests inject fakes; the defaults are `git` and `gh` from PATH). */
@@ -403,6 +428,16 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const clients = new Set<WebSocket>();
   const capabilities = new WeakMap<WebSocket, Capability>();
   let boundPort = 0;
+  const remoteCredential = new RemoteCredential();
+  /** A new or a closed credential takes its connections with it, at once. */
+  const dropRemoteClients = () => {
+    for (const c of [...clients]) {
+      if (capabilities.get(c) !== 'remote') continue;
+      capabilities.delete(c);
+      clients.delete(c);
+      c.terminate();
+    }
+  };
 
   const expectedHost = () => `${LOOPBACK_HOST}:${boundPort}`;
   const hookContext = { manager: opts.manager, hooks: opts.hooks, expectedHost, log };
@@ -1184,10 +1219,12 @@ ${lines.join('\n\n')}` : base;
       ? 'control'
       : tokenMatches(opts.readToken, req.headers.authorization)
         ? 'read'
-        : undefined;
+        : remoteCredential.matches(req.headers.authorization)
+          ? 'remote'
+          : undefined;
     if (!capability) return reject(401, 'bad token');
     const active = countOfKind(capability);
-    if (active >= maxPerKind) {
+    if (active >= (capability === 'remote' ? Math.min(maxPerKind, REMOTE_MAX_CONNECTIONS) : maxPerKind)) {
       auditLimit('connections', active);
       return reject(429, 'too many connections');
     }
@@ -1209,10 +1246,46 @@ ${lines.join('\n\n')}` : base;
     }
     ws.send(JSON.stringify(msg));
   };
+  /**
+   * A brain request as the phone gets it: the whole text and whether the phone may approve it, the one verdict `brain_confirm`
+   * enforces. Never there: a new connection, a text the phone cannot see whole, and with risk: the switch off, what nobody
+   * can read, a command on this PC and the agent's own configuration.
+   */
+  const phoneRequest = (r: BrainRequest): BrainRequest & { phone: PhoneView } => {
+    const full = requests.fullText(r.id) ?? (r.body === undefined ? r.summary : `${r.summary}\n\n${r.body}`);
+    // the summary of these cuts a long address or folder (with "…"): what was cut is not on the phone either
+    const cut = (r.action === 'open_link' || r.action === 'run_command' || r.action === 'resume_session') && r.summary.includes('…');
+    const { body, truncated } = phoneBody(full);
+    const risky = (): boolean =>
+      opts.remoteRisk?.get() !== true ||
+      r.risk?.kind !== 'destructive' ||
+      r.action === 'run_command' ||
+      full.split(/[\s'"`(),;=<>|&]+/).some((w) => w !== '' && isGuardedPath(w));
+    const mayApprove = r.action !== 'connect_mcp' && !truncated && !cut && (r.risk === undefined || !risky());
+    return { ...r, phone: { body, truncated: truncated || cut, mayApprove } };
+  };
+  /** A push as this phone connection gets it: a card or a request carries the whole text and the verdict. */
+  const phoneView = (msg: ServerMessage): ServerMessage | undefined => {
+    if (msg.type === 'permission_card') {
+      const card = permissionCards?.listForPhone(opts.remoteRisk?.get() === true).find((c) => c.id === msg.card.id);
+      return card && { type: 'permission_card', card };
+    }
+    if (msg.type === 'brain_request') return { type: 'brain_request', request: phoneRequest(msg.request) };
+    return remotePush(msg);
+  };
+  const toPhones = (msg: ServerMessage) => {
+    for (const c of clients) if (capabilities.get(c) === 'remote') send(c, msg);
+  };
   // Brain pushes (its words, status and confirmations: what it wants to do) and pairing alerts only go to control clients.
   const broadcast = (msg: ServerMessage) => {
     const controlOnly = isControlOnlyPush(msg.type);
-    for (const c of clients) if (!controlOnly || capabilities.get(c) === 'control') send(c, msg);
+    const forPhone = [...clients].some((c) => capabilities.get(c) === 'remote') ? phoneView(msg) : undefined;
+    for (const c of clients) {
+      const capability = capabilities.get(c);
+      if (capability === 'remote') {
+        if (forPhone) send(c, forPhone);
+      } else if (!controlOnly || capability === 'control') send(c, msg);
+    }
   };
   // After `broadcast` exists: syncing the bundled skills pushes skill_update (before, it hit the TDZ and logged a ReferenceError)
   if (skillService && skillsOpt?.bundled === true) skillService.syncBundled(BUNDLED_SKILLS);
@@ -1648,6 +1721,31 @@ ${lines.join('\n\n')}` : base;
         // the same trust as the mission switch: the interface asks for a real click; no brain, voice or typed text gets here
         requireControlClient(capability);
         return autonomyService().setVoiceRisk(msg.enabled);
+      case 'remote_access_open': {
+        requireControlClient(capability);
+        dropRemoteClients();
+        const token = remoteCredential.open();
+        opts.manager.auditUserAction('remote_access_opened', {});
+        return { token };
+      }
+      case 'remote_access_close':
+        requireControlClient(capability);
+        remoteCredential.close();
+        dropRemoteClients();
+        opts.manager.auditUserAction('remote_access_closed', {});
+        return null;
+      case 'set_remote_risk':
+        requireControlClient(capability);
+        if (!opts.remoteRisk) throw new Error(PERMISSIONS_UNAVAILABLE);
+        opts.remoteRisk.set(msg.on);
+        opts.manager.auditUserAction('remote_risk_set', { on: msg.on });
+        // what the phone may approve just changed: the open cards and requests go to it again
+        for (const card of permissionCards?.listForPhone(opts.remoteRisk.get()) ?? []) toPhones({ type: 'permission_card', card });
+        for (const request of requests.list()) toPhones({ type: 'brain_request', request: phoneRequest(request) });
+        return { on: opts.remoteRisk.get() };
+      case 'get_remote_risk':
+        requireControlClient(capability);
+        return { on: opts.remoteRisk?.get() === true };
       case 'voice_card_answer': {
         requireControlClient(capability);
         const r = cardsOrThrow().answerVoice(msg.number, msg.yes, msg.form);
@@ -1667,12 +1765,18 @@ ${lines.join('\n\n')}` : base;
         // 'voice_followup' (the window opened after Jarbas spoke) is a spoken origin like 'voice', with every restriction of it
         const spoken = msg.origin === 'voice' || msg.origin === 'voice_followup';
         const origin = spoken ? 'voice' : 'typed';
-        let typed = capability === 'control' ? parseConfirmCommand(msg.text) : undefined;
+        // the phone: like a routine, nothing it writes ever answers a request (remoteDispatch sets the origin)
+        const phone = msg.origin === 'remote';
+        let typed = capability === 'control' || phone ? parseConfirmCommand(msg.text) : undefined;
         // A bare "sim"/"não" is a confirmation only when something is open; spoken, only in the window that opens after
         // Jarbas spoke (the card was just announced); never from a routine. Otherwise it is ordinary conversation.
         // The voice controller turns a bare yes into `confirmo N` for the request it announced; a bare word that arrives as
         // spoken text is never bound to anything the daemon can see, so it is conversation.
         if (typed?.bare && (msg.origin === 'routine' || origin === 'voice' || openItems().length === 0)) typed = undefined;
+        if (phone && (typed || (openItems().length > 0 && /^\s*autorizo\b/.test(foldText(msg.text))))) {
+          opts.manager.auditUserAction('typed_confirmation', { kind: 'none', origin: 'remote', applied: false });
+          return { notice: REMOTE_BY_BUTTON };
+        }
         if (typed) {
           // a routine (origin 'routine') is stricter than a spoken text: nothing it says is ever applied, and nothing
           // is looked up (the runner refuses these texts too; this is the daemon's own gate)
@@ -1695,8 +1799,10 @@ ${lines.join('\n\n')}` : base;
         // Frente 2: Jev decides first (a routine of the user, a quick answer, or on to the brain, maybe with a raised risk). It never
         // sees a confirmation (handled above) and any failure of it is `pass`: the brain gets the text exactly as before.
         let riskyTurn = false;
-        if (opts.router && capability === 'control' && msg.skipRouter !== true) {
+        if (opts.router && (capability === 'control' || capability === 'remote') && msg.skipRouter !== true) {
           const r = await opts.router.service.route({ text: msg.text, origin: msg.origin, ...(msg.routines ? { routines: msg.routines } : {}) });
+          // the credential may have died while the router was deciding
+          if (capability === 'remote' && capabilities.get(ws) !== 'remote') throw new Error('forbidden');
           // the id must be one the client offered in this very message
           if (r.kind === 'routine' && msg.routines?.some((x) => x.id === r.id)) return { routine: r.id };
           if (r.kind === 'quick' && conversations) return conversations.sayQuick(msg.text, r.answer, msg.origin);
@@ -1958,6 +2064,67 @@ ${lines.join('\n\n')}` : base;
     }
   };
 
+  /** The phone's messages (REMOTE_ALLOWED), each with its own limits. Audit: ids and counts only. */
+  const remoteDispatch = async (msg: ClientMessage, ws: WebSocket): Promise<unknown> => {
+    switch (msg.type) {
+      case 'list_sessions':
+        return opts.manager.list().map(remoteSession);
+      case 'list_projects':
+      case 'health':
+        return dispatch(msg, 'remote', ws);
+      case 'list_brain_requests':
+        return ((await dispatch(msg, 'remote', ws)) as BrainRequest[]).map(phoneRequest);
+      case 'list_tasks':
+        return dispatch({ type: 'list_tasks', reqId: msg.reqId }, 'remote', ws);
+      case 'list_messages':
+        return remoteMessages((await dispatch(msg, 'remote', ws)) as MessagePage);
+      case 'create_task': {
+        // a title and nothing else: notes, a project or another tool's session stay on the PC
+        if (msg.notes !== undefined || msg.origin !== undefined || msg.projectRoot !== undefined) throw new Error('forbidden');
+        const task = (await dispatch({ type: 'create_task', reqId: msg.reqId, title: remoteLine(msg.title) }, 'remote', ws)) as { id: number };
+        opts.manager.auditUserAction('remote_create_task', { taskId: task.id });
+        return task;
+      }
+      case 'brain_say': {
+        // whatever the client declared: the origin is 'remote', with no routines and no way around the router
+        remoteSpeech(msg.text);
+        opts.manager.auditUserAction('remote_say', { chars: msg.text.length });
+        return dispatch({ type: 'brain_say', reqId: msg.reqId, text: msg.text, origin: 'remote' }, 'remote', ws);
+      }
+      case 'brain_stop':
+        opts.manager.auditUserAction('remote_brain_stop', {});
+        return dispatch(msg, 'remote', ws);
+      case 'stop_session':
+        await opts.manager.stop(msg.sessionId, 'stopped from the phone', 'user');
+        opts.manager.auditUserAction('remote_stop_session', { sessionId: msg.sessionId });
+        return null;
+      case 'send_input': {
+        const line = remoteLine(msg.text);
+        if (!remoteMayType(opts.manager.get(msg.sessionId))) throw new Error(REMOTE_NOT_AGENT);
+        // only on positive evidence that the agent sits at its prompt: a screen the daemon hears nothing about takes no text
+        if (!opts.manager.atPrompt(msg.sessionId) || permissionCards?.list().some((c) => c.sessionId === msg.sessionId)) throw new Error(REMOTE_WAITING);
+        opts.manager.auditUserAction('remote_send_input', { sessionId: msg.sessionId, chars: line.length });
+        await opts.manager.send(msg.sessionId, line, 'user', { auditChars: true });
+        return null;
+      }
+      case 'list_permission_cards':
+        return cardsOrThrow().listForPhone(opts.remoteRisk?.get() === true);
+      case 'answer_permission_card':
+        if (msg.decision !== 'once' && msg.decision !== 'deny') throw new Error(REMOTE_PC_ONLY);
+        cardsOrThrow().answerRemote(msg.requestId, msg.decision, opts.remoteRisk?.get() === true);
+        return null;
+      case 'brain_confirm': {
+        requireBrain();
+        const request = requests.list().find((r) => r.id === msg.requestId);
+        if (request && msg.approve && !phoneRequest(request).phone.mayApprove) throw new Error(REMOTE_PC_ONLY);
+        requests.answer(msg.requestId, msg.approve, 'remote');
+        return null;
+      }
+      default:
+        throw new Error('forbidden');
+    }
+  };
+
   const handle = async (ws: WebSocket, data: Buffer, isBinary: boolean) => {
     if (isBinary) return log('dropped binary message');
     let raw: unknown;
@@ -1974,13 +2141,16 @@ ${lines.join('\n\n')}` : base;
       return;
     }
     const msg = parsed.data;
-    // Deny by default: anything not explicitly readable needs the control capability.
-    if (capabilities.get(ws) !== 'control' && !READ_ALLOWED.has(msg.type)) {
-      log('forbidden message for capability', { type: msg.type, capability: capabilities.get(ws) });
+    // Deny by default: anything not explicitly listed for the capability needs control. A connection whose credential
+    // died has no capability and gets nothing.
+    const capability = capabilities.get(ws);
+    const allowed = capability === 'control' || (capability === 'read' && READ_ALLOWED.has(msg.type)) || (capability === 'remote' && REMOTE_ALLOWED.has(msg.type));
+    if (!allowed) {
+      log('forbidden message for capability', { type: msg.type, capability });
       return send(ws, { type: 'error_response', reqId: msg.reqId, error: 'forbidden' });
     }
     try {
-      send(ws, { type: 'response', reqId: msg.reqId, result: await dispatch(msg, capabilities.get(ws), ws) });
+      send(ws, { type: 'response', reqId: msg.reqId, result: capability === 'remote' ? await remoteDispatch(msg, ws) : await dispatch(msg, capability, ws) });
     } catch (err) {
       send(ws, { type: 'error_response', reqId: msg.reqId, error: err instanceof Error ? err.message : String(err) });
     }
@@ -2008,12 +2178,14 @@ ${lines.join('\n\n')}` : base;
       if (repaired !== undefined) send(ws, { type: 'brain_status', status: 'idle', detail: repaired });
     }
     // token bucket: refilled by elapsed time, one token per message; empty -> the connection is closed (1008)
-    let tokens = burst;
+    const maxTokens = capability === 'remote' ? Math.min(burst, REMOTE_MESSAGE_BURST) : burst;
+    const refill = capability === 'remote' ? Math.min(perSecond, REMOTE_MESSAGES_PER_SECOND) : perSecond;
+    let tokens = maxTokens;
     let refilledAt = Date.now();
     let received = 0;
     ws.on('message', (data, isBinary) => {
       const now = Date.now();
-      if (now > refilledAt) tokens = Math.min(burst, tokens + ((now - refilledAt) / 1000) * perSecond);
+      if (now > refilledAt) tokens = Math.min(maxTokens, tokens + ((now - refilledAt) / 1000) * refill);
       refilledAt = now;
       received++;
       if (tokens < 1) {
@@ -2062,11 +2234,15 @@ ${lines.join('\n\n')}` : base;
     : undefined;
   memorySweep?.unref();
 
-  const offEvent = opts.manager.onEvent((stored) => broadcast({ type: 'event', stored }));
+  const offEvent = opts.manager.onEvent((stored) => {
+    broadcast({ type: 'event', stored });
+  });
   const offUpdate = opts.manager.onSessionUpdate((session) => {
     broadcast({ type: 'session_update', session });
     // a session that stopped, failed or ended takes its open cards with it
-    if (TERMINAL_STATUSES.includes(session.status)) permissionCards?.cancelSession(session.id);
+    if (TERMINAL_STATUSES.includes(session.status)) {
+      permissionCards?.cancelSession(session.id);
+    }
   });
   // session ends leave a note on their task; other updates move its activity
   taskService?.start();

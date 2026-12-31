@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ConfirmRisk } from './autonomy';
 import { BRIDGE_TEXT_MAX } from './bridges';
+import { PhoneView } from './permission-card';
 
 /** Longest `objetivo` a confirmation carries. */
 export const OBJECTIVE_MAX = 160;
@@ -27,6 +28,7 @@ export const BrainRequest = z
     body: z.string().max(BRIDGE_TEXT_MAX).optional(),
     /** Only a click on the card answers: the text is long, never confirmed by voice, gesture or typed text. */
     reviewOnly: z.literal(true).optional(),
+    phone: PhoneView.optional(),
     /**
      * The goal the brain declared for the action ("Segundo o Jarbas: …"): one line, at most OBJECTIVE_MAX characters.
      * The brain's own words, shown as such; it never changes the risk text.

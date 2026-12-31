@@ -42,6 +42,8 @@ export interface BrainRequestsOptions {
 
 interface Pending {
   request: BrainRequest;
+  /** The whole text, when the card shows only a part of it. */
+  full?: string;
   timer: NodeJS.Timeout;
   settle(approved: boolean): void;
 }
@@ -65,6 +67,11 @@ export class BrainRequests {
     return [...this.pendingById.values()].map((p) => p.request);
   }
 
+  /** The whole text of a pending request whose card shows only a part of it. */
+  fullText(requestId: string): string | undefined {
+    return this.pendingById.get(requestId)?.full;
+  }
+
   hasPending(): boolean {
     return this.pendingById.size > 0;
   }
@@ -83,6 +90,7 @@ export class BrainRequests {
   ask(
     fields: { action: BrainRequest['action']; sessionId?: string; summary: string; risk?: ConfirmRisk; careful?: true; objetivo?: string; body?: string; reviewOnly?: true },
     signal?: AbortSignal,
+    full?: string,
   ): Promise<boolean> {
     if (this.hasPending()) return Promise.reject(new ConfirmationPendingError());
     if (signal?.aborted) return Promise.resolve(false);
@@ -112,6 +120,7 @@ export class BrainRequests {
       timer.unref();
       this.pendingById.set(request.id, {
         request,
+        ...(full !== undefined ? { full } : {}),
         timer,
         settle: (approved) => {
           signal?.removeEventListener('abort', onAbort);
@@ -131,9 +140,9 @@ export class BrainRequests {
   }
 
   /** A control client's answer (a click in the island or the console). Unknown or already resolved/expired ids are an error. */
-  answer(requestId: string, approve: boolean): void {
+  answer(requestId: string, approve: boolean, via: 'click' | 'remote' = 'click'): void {
     if (!this.pendingById.has(requestId)) throw new Error('unknown or expired brain request');
-    this.finish(requestId, approve, 'user', 'click');
+    this.finish(requestId, approve, 'user', via);
   }
 
   /**
@@ -170,7 +179,7 @@ export class BrainRequests {
     for (const id of [...this.pendingById.keys()]) this.finish(id, false, 'cancelled', 'click');
   }
 
-  private finish(requestId: string, approved: boolean, by: 'user' | 'timeout' | 'cancelled', via: 'click' | 'typed' | 'voice'): void {
+  private finish(requestId: string, approved: boolean, by: 'user' | 'timeout' | 'cancelled', via: 'click' | 'typed' | 'voice' | 'remote'): void {
     const p = this.pendingById.get(requestId);
     if (!p) return;
     this.pendingById.delete(requestId);

@@ -478,7 +478,7 @@ ${browser}` : conexoes;
     const deadline = Date.now() + 60_000;
     for (;;) {
       try {
-        const ok = await requests.ask({ action: 'mcp_tool', summary, ...(risk ? { risk } : {}), ...(!risk && !isReadOnlyTool(target.tool) ? { careful: true as const } : {}) }, signal);
+        const ok = await requests.ask({ action: 'mcp_tool', summary, ...(risk ? { risk } : {}), ...(!risk && !isReadOnlyTool(target.tool) ? { careful: true as const } : {}) }, signal, `Usar ${target.server.id}: ${target.tool}\n${wholeInput(input)}`);
         if (!ok) return deny('o usuário recusou ou não respondeu', 'refused', ids);
         this.o.audit('brain', 'brain_mcp_tool', { ...ids, outcome: 'approved', ...(risk ? { risk: risk.kind } : {}) });
         return { content: [{ type: 'text', text: JSON.stringify({ behavior: 'allow', updatedInput: input }) }] };
@@ -552,6 +552,15 @@ export function describeInput(input: Record<string, unknown>): { summaryInput: s
   }
   const clean = excerpt(text, 300);
   return { summaryInput: clean === '' ? '(sem argumentos)' : clean, hidden: HIDDEN.test(text) };
+}
+
+/** The same input whole, cleaned the same way: what a phone is shown before it approves. */
+function wholeInput(input: Record<string, unknown>): string {
+  try {
+    return excerpt(JSON.stringify(input) ?? '{}', Number.MAX_SAFE_INTEGER);
+  } catch {
+    return '(entrada ilegível)';
+  }
 }
 
 /** Default prober: the official MCP client over stdio (minimal environment) or Streamable HTTP; lists the tools and closes. */
