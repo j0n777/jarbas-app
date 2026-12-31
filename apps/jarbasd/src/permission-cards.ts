@@ -20,7 +20,7 @@ import {
   type PermissionCountsRepo,
   type RulesRepo,
 } from '@jarbas/core';
-import { looksReadOnly } from '@jarbas/protocol';
+import { looksReadOnly, REMOTE_PC_ONLY } from '@jarbas/protocol';
 import type { AnswerDecision, ConfirmRisk, LearnOffer, PermissionCard, PermissionStyle, ServerMessage } from '@jarbas/protocol';
 import { DESTRUCTIVE_CLICK_ONLY } from './brain-requests';
 import { isReadOnlyTool } from './mcp-external';
@@ -233,6 +233,29 @@ export function voiceGate(r: VoiceRequest, riskSwitch: boolean): VoiceGate {
   return { voice: phrase, unknown: true };
 }
 
+/**
+ * Whether the phone may release a request once. Outside the project, the agent's own configuration and what nobody can read
+ * stay on the PC whatever the switch says; a destructive one (or a tool nobody can say what it does) needs the switch.
+ */
+export function remoteMay(r: VoiceRequest, riskSwitch: boolean): boolean {
+  if (r.risk?.kind === 'unparseable') return false;
+  if (r.tool === 'Bash') {
+    const line = commandOf(r.input);
+    if (line === '') return false;
+    const inspection = inspectCommand(line);
+    if (reachesOutside(inspection, r.projectRoot) || commandTokens(inspection).some((t) => t !== '' && guarded(t, r))) return false;
+  } else if (EDIT_TOOLS.has(r.tool)) {
+    const paths = editPaths(r.input);
+    if (paths === undefined || paths.some((p) => guarded(p, r) || !inProject(p, r))) return false;
+  } else if (READ_ONLY_SESSION_TOOLS.has(r.tool)) {
+    const paths = EDIT_PATH_KEYS.map((k) => r.input[k]).filter((v): v is string => typeof v === 'string' && v !== '');
+    if (paths.some((p) => guarded(p, r) || !inProject(p, r))) return false;
+    if (r.tool === 'Glob' && typeof r.input.pattern === 'string' && /^([~\\/]|[A-Za-z]:)|\.\./.test(r.input.pattern)) return false;
+  }
+  if (r.risk !== undefined) return riskSwitch;
+  return voiceGate(r, true).unknown === true ? riskSwitch : true;
+}
+
 /** Does any word of the line point outside the project? */
 function reachesOutside(inspection: Inspection, projectRoot: string): boolean {
   return commandTokens(inspection).some(
@@ -383,6 +406,21 @@ export class PermissionCards {
     this.opts.counts.reset(p.projectRoot, rule.exactKind, rule.exactValue);
     this.finish(requestId, 'allow_learned');
     this.opts.reevaluate(p.projectRoot);
+  }
+
+  /**
+   * The phone's answer: once or no, never a rule, and never counted towards the "leave it always allowed?" offer (nothing
+   * learned changes from the phone).
+   */
+  answerRemote(requestId: string, decision: 'once' | 'deny', riskSwitch: boolean): void {
+    const p = this.byId.get(requestId);
+    if (!p) throw new Error('unknown or expired permission card');
+    if (decision === 'once' && !remoteMay(this.voiceRequest(p.tool, p.input, p.card.risk, p.projectRoot), riskSwitch)) {
+      this.audit('permission_remote_refused', { requestId, riskSwitch });
+      throw new Error(REMOTE_PC_ONLY);
+    }
+    this.audit('permission_answered', { requestId, by: 'user', via: 'remote', decision });
+    this.finish(requestId, decision === 'once' ? 'allow_once' : 'deny');
   }
 
   /**

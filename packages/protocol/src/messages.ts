@@ -33,9 +33,10 @@ const reqId = z.string().min(1).max(64);
 
 /**
  * What a connection may do: 'control' acts, 'read' only observes (list_sessions, list_projects, replay, health) and may
- * pair (pair_request / pair_confirm); everything brain_* is control-only.
+ * pair (pair_request / pair_confirm); everything brain_* is control-only. 'remote' is the phone's gateway: a closed list of
+ * messages and pushes, with stricter rules (see the daemon's remote-access).
  */
-export const Capability = z.enum(['control', 'read']);
+export const Capability = z.enum(['control', 'read', 'remote']);
 export type Capability = z.infer<typeof Capability>;
 
 export const Project = z.object({ root: z.string(), displayRoot: z.string(), realRoot: z.string(), name: z.string(), createdAt: z.number().int(), /** Additive: the folder is a git repository (the daemon checks it when listing), so "ramo isolado" is offered. */ git: z.boolean().optional() });

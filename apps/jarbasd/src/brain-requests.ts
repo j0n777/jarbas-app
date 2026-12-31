@@ -131,9 +131,9 @@ export class BrainRequests {
   }
 
   /** A control client's answer (a click in the island or the console). Unknown or already resolved/expired ids are an error. */
-  answer(requestId: string, approve: boolean): void {
+  answer(requestId: string, approve: boolean, via: 'click' | 'remote' = 'click'): void {
     if (!this.pendingById.has(requestId)) throw new Error('unknown or expired brain request');
-    this.finish(requestId, approve, 'user', 'click');
+    this.finish(requestId, approve, 'user', via);
   }
 
   /**
@@ -170,7 +170,7 @@ export class BrainRequests {
     for (const id of [...this.pendingById.keys()]) this.finish(id, false, 'cancelled', 'click');
   }
 
-  private finish(requestId: string, approved: boolean, by: 'user' | 'timeout' | 'cancelled', via: 'click' | 'typed' | 'voice'): void {
+  private finish(requestId: string, approved: boolean, by: 'user' | 'timeout' | 'cancelled', via: 'click' | 'typed' | 'voice' | 'remote'): void {
     const p = this.pendingById.get(requestId);
     if (!p) return;
     this.pendingById.delete(requestId);
