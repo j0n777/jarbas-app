@@ -6,7 +6,7 @@ import { FakeAdapterFactory } from '@jarbas/core/testing';
 import { type BrainRequest, ClientMessage, type PermissionCard, REMOTE_PC_ONLY, REMOTE_TEXT_MAX, ServerMessage, type SessionInfo, type Task } from '@jarbas/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type RunningDaemon, startDaemon } from '../src/daemon';
-import { REMOTE_ALLOWED, REMOTE_BAD_TEXT, REMOTE_BY_BUTTON, REMOTE_NOT_AGENT, REMOTE_PUSHES, REMOTE_TOO_LONG, REMOTE_WAITING } from '../src/remote-access';
+import { REMOTE_ALLOWED, REMOTE_BAD_TEXT, REMOTE_BY_BUTTON, REMOTE_NOT_AGENT, REMOTE_PUSHES, REMOTE_TOO_LONG, REMOTE_WAITING, remotePush } from '../src/remote-access';
 import { connect, type TestClient } from './helpers/client';
 import { FakeBrain } from './helpers/fake-brain';
 
@@ -191,6 +191,15 @@ describe('what the phone receives', () => {
   });
 });
 
+describe('a rotated conversation', () => {
+  it('reaches the phone without its summary', () => {
+    const closed = { id: 1, startedAt: 1, endedAt: 2, summary: 'resumo secreto' };
+    const push = remotePush({ type: 'conversation_update', change: { kind: 'rotated', closed } });
+    expect(JSON.stringify(push)).not.toContain('resumo secreto');
+    expect(push).toBeDefined();
+  });
+});
+
 describe('brain_say from the phone', () => {
   it("is 'remote' whatever it claims, and never confirms nor refuses anything", async () => {
     const t = await boot();
@@ -291,6 +300,11 @@ describe('brain requests from the phone', () => {
     await expect(t.phone.request({ type: 'brain_confirm', requestId: b.id, approve: true })).rejects.toThrow(REMOTE_PC_ONLY);
     await t.phone.request({ type: 'brain_confirm', requestId: b.id, approve: false });
     await b.result;
+    const u = await request('iex $env:X');
+    expect(u.risk?.kind).toBe('unparseable');
+    await expect(t.phone.request({ type: 'brain_confirm', requestId: u.id, approve: true })).rejects.toThrow(REMOTE_PC_ONLY);
+    await t.phone.request({ type: 'brain_confirm', requestId: u.id, approve: false });
+    await u.result;
     const c = await request('rm -rf src');
     await t.phone.request({ type: 'brain_confirm', requestId: c.id, approve: true });
     await c.result;
@@ -428,7 +442,7 @@ describe('what the phone sees before approving', () => {
     const t = await boot();
     const s = await t.spawn('claude');
     await t.risk(true);
-    const { card, decision } = await t.ask(s, 'Bash', { command: `echo ${'a'.repeat(9000)}` });
+    const { card, decision } = await t.ask(s, 'Bash', { command: `echo ${`${'a'.repeat(99)} `.repeat(90)}` });
     expect(card.phone).toMatchObject({ mayApprove: false, truncated: true });
     expect(card.phone!.body).toHaveLength(8000);
     await expect(t.phone.request({ type: 'answer_permission_card', requestId: card.id, decision: 'once' })).rejects.toThrow(REMOTE_PC_ONLY);
@@ -476,6 +490,31 @@ describe('what the phone sees before approving', () => {
     await t.phone.request({ type: 'brain_say', text: 'oi' });
     await refusedOnThePhone(t, 'propor_conexao', { nome: 'casa', comando: 'node', args: [] }, 'connect_mcp');
     await refusedOnThePhone(t, 'executar_comando', { comando: 'Remove-Item -Recurse nao-existe-jarbas', pasta: t.project }, 'run_command');
+  });
+
+  it('an address the request had to cut is not approved there', async () => {
+    const t = await boot();
+    await t.phone.request({ type: 'brain_say', text: 'oi' });
+    // http asks first; this daemon has no PC port, so nothing is ever opened
+    const r = await brainRequest(t, 'abrir_link', { url: `http://exemplo.invalid/${'a'.repeat(400)}` });
+    expect(r.request.action).toBe('open_link');
+    expect(r.request.phone).toMatchObject({ mayApprove: false, truncated: true });
+    await r.confirm(false);
+    await r.result;
+  });
+
+  it('turning the risk switch pushes the open requests again too', async () => {
+    const t = await boot();
+    const s = await t.spawn('shell');
+    await t.phone.request({ type: 'brain_say', text: 'oi' });
+    t.idle(s);
+    const r = await brainRequest(t, 'send_to_session', { sessionId: s.id, text: 'rm -rf src' });
+    const pushed = () => t.phone.messages.filter((m) => m.type === 'brain_request').map((m) => (m as { request: BrainRequest }).request.phone!.mayApprove);
+    expect(pushed()).toEqual([false]);
+    await t.risk(true);
+    await vi.waitFor(() => expect(pushed()).toEqual([false, true]));
+    await r.confirm(false);
+    await r.result;
   });
 
   it("a tool's input is shown whole, and past the limit it is not approved", async () => {
