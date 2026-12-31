@@ -38,7 +38,7 @@ const items = () => screen.getAllByRole('menuitem');
 const LAYOUT = [
   ['Trabalho', ['Tarefas', 'Sessões externas', 'Projetos']],
   ['Mente', ['Memória']],
-  ['Capacidades', ['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes']],
+  ['Capacidades', ['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes', 'Celular']],
   ['Voz e autonomia', ['Voz', 'Autonomia']],
   ['Sistema', ['Backup', 'Painel (HUD)', 'Ajuda e tutorial', 'O que pedir', 'Modo sistema', 'Sair do Jarbas']],
 ] as const;
@@ -97,6 +97,7 @@ describe('island: one top row with "Nova sessão" and one "Menu"', () => {
       'Ajuda e tutorial': 'help',
       'O que pedir': 'commands',
       'Outros agentes': 'agents',
+      Celular: 'remote',
     };
     for (const [label, kind] of Object.entries(expected)) {
       openByMouse();
@@ -127,9 +128,9 @@ describe('island: one top row with "Nova sessão" and one "Menu"', () => {
     const { MIND_TABS, PROJECT_TABS } = await import('../../src/renderer/dialogs/tabs');
     const reachable = new Set<string>([...MENU_DIALOGS.flatMap((g) => g.items.map((i) => i.kind)), ...PROJECT_TABS.map((t) => t.kind), ...MIND_TABS.map((t) => t.kind), 'first_run']);
     for (const kind of ['tasks', 'external', 'connections', 'register_project', 'project_rules', 'first_run', 'voice', 'routines', 'memories', 'soul', 'autonomy', 'brain', 'vault', 'reflections', 'skills', 'backup']) expect(reachable.has(kind), kind).toBe(true);
-    // at most 6 groups and about a dozen top items (one more since "O que pedir" and "Outros agentes")
+    // at most 6 groups and about a dozen top items (more since "O que pedir", "Outros agentes" and "Celular")
     expect(MENU_DIALOGS.length).toBeLessThanOrEqual(6);
-    expect(MENU_DIALOGS.flatMap((g) => g.items).length + 2).toBeLessThanOrEqual(17);
+    expect(MENU_DIALOGS.flatMap((g) => g.items).length + 2).toBeLessThanOrEqual(18);
   });
 
   it('without onModeSystem and onQuit the Sistema group has only Backup, Painel (HUD), Ajuda and O que pedir', () => {

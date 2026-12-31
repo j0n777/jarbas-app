@@ -16,7 +16,7 @@ export const WIKI_SECTIONS = ['O que é', 'Como usar por voz', 'Como usar pela i
 /** The pages of the manual, in the order of the index (an extra page is appended after them, alphabetically). */
 export const WIKI_PAGE_ORDER: readonly string[] = [
   'comecar', 'primeiros-passos', 'conversa', 'voz', 'visao', 'ativacao', 'sessoes', 'confirmacoes', 'permissoes', 'projetos', 'sessoes-externas', 'hermes', 'grok-bot', 'muse', 'midia', 'mapa', 'pc', 'conexoes', 'tarefas', 'autonomia', 'cerebro',
-  'memorias', 'vault', 'reflexoes', 'skills', 'alma', 'rotinas', 'backup', 'modos', 'atalhos', 'privacidade', 'pareamento', 'problemas', 'limites',
+  'memorias', 'vault', 'reflexoes', 'skills', 'alma', 'rotinas', 'backup', 'modos', 'atalhos', 'celular', 'privacidade', 'pareamento', 'problemas', 'limites',
 ];
 
 export const WIKI_RESUMO_MAX = 200;
