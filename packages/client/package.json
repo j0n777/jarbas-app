@@ -6,7 +6,7 @@
   "exports": { ".": "./src/index.ts" },
   "dependencies": {
     "@jarbas/protocol": "workspace:*",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": { "@types/ws": "^8.18.0" }
 }

@@ -120,6 +120,7 @@ import { type BrainPcOptions, createBrainPcPort } from './brain-pc';
 import { type BridgeStore, createRemoteBridges, GROK_BRIDGE_UNAVAILABLE, memoryBridgeStore, MUSE_BRIDGE_UNAVAILABLE, type RemoteBridges, type RemoteBridgesOptions } from './remote-bridges';
 import type { HermesBridge } from './hermes-bridge';
 import { createHermesService, HERMES_BRIDGE_UNAVAILABLE, type HermesService, type HermesSessionStore, memoryHermesSessions } from './hermes-service';
+import type { BoardChanges, BoardService } from './board-service';
 import type { ExternalIndexer } from './external-index';
 import { SessionDirectory } from './session-directory';
 import type { VaultService } from './vault-service';
@@ -160,6 +161,7 @@ export const READ_ALLOWED: ReadonlySet<ClientMessage['type']> = new Set([
 ]);
 export const BRAIN_UNAVAILABLE = 'cérebro indisponível';
 const HERMES_UI_SESSIONS_DEFAULT = 10;
+export const BOARD_UNAVAILABLE = 'quadro de sessões indisponível';
 export const PAIRING_UNAVAILABLE = 'pareamento indisponível';
 export const AUTONOMY_UNAVAILABLE = 'autonomia indisponível';
 export const SNAPSHOT_UNAVAILABLE = 'snapshot indisponível';
@@ -186,6 +188,7 @@ export function isControlOnlyPush(type: ServerMessage['type']): boolean {
     type.startsWith('task_') ||
     type.startsWith('autonomy_') ||
     type === 'paired_client' ||
+    type === 'session_board_update' ||
     type.startsWith('permission_') ||
     type === 'rule_suggestion' ||
     // Front 3: vault status, reflections (memory_auto_saved is covered by memory_)
@@ -315,6 +318,8 @@ export interface ServerOptions {
   accounts?: { service: AccountsService; launcher: LoginLauncher };
   /** Item 0: the persistent index of the other tools' sessions (absent: EXTERNAL_UNAVAILABLE). */
   indexer?: ExternalIndexer;
+  /** The session board (control only). */
+  board?: BoardService;
   /**
    * Hermes Agent bridge (the `hermes` CLI): the brain's hermes tools and the hermes_* / bridge_* requests. Absent: they answer
    * "indisponível" (bridges_state: available false).
@@ -1372,15 +1377,22 @@ ${lines.join('\n\n')}` : base;
       case 'list_sessions':
         return opts.manager.list();
       case 'spawn_session': {
-        if (msg.origin === undefined) return opts.manager.spawn(msg.spec, { actor: 'user' });
+        // session board: a title the user typed is theirs (only a control client gets here)
+        const typed = (info: SessionInfo): SessionInfo => {
+          if (msg.titleTyped === true) opts.board?.userNamed(info.id);
+          return info;
+        };
+        if (msg.origin === undefined) return typed(await opts.manager.spawn(msg.spec, { actor: 'user' }));
         // Plan 3S-2: a hand-off's origin is re-resolved here (title, resume key, claude.ai link) and kept with the session
         const externalOrigin = await resolveOrigin(msg.origin);
         // the initial prompt of a hand-off is the summary of someone else's conversation: the audit holds its size only
-        return opts.manager.spawn(msg.spec, {
-          actor: 'user',
-          ...(externalOrigin !== undefined ? { externalOrigin } : {}),
-          ...(msg.spec.initialPrompt !== undefined ? { auditInitialPromptChars: true } : {}),
-        });
+        return typed(
+          await opts.manager.spawn(msg.spec, {
+            actor: 'user',
+            ...(externalOrigin !== undefined ? { externalOrigin } : {}),
+            ...(msg.spec.initialPrompt !== undefined ? { auditInitialPromptChars: true } : {}),
+          }),
+        );
       }
       case 'send_input':
         await opts.manager.send(msg.sessionId, msg.text, 'user');
@@ -1913,7 +1925,8 @@ ${lines.join('\n\n')}` : base;
           } catch {
             throw new ExternalError('cwd_missing');
           }
-          const title = msg.title ?? (r.entry.title.length > 0 ? r.entry.title : `Sessão ${msg.provider}`);
+          // the session keeps the name it had in the board
+          const title = msg.title ?? r.entry.alias ?? (r.entry.title.length > 0 ? r.entry.title : `Sessão ${msg.provider}`);
           // synchronous, right before the import (which persists the resume state before its first await): a session
           // still open in Jarbas with this id (imported, or a spawned worker whose hook reported it) refuses a second one
           if (opts.manager.hasActiveResumeState(r.entry.externalId)) throw new ExternalError('busy');
@@ -1993,6 +2006,49 @@ ${lines.join('\n\n')}` : base;
           const { alias: _previous, ...rest } = r.entry;
           return alias !== undefined ? { ...rest, alias } : rest;
         });
+      case 'get_session_board':
+      case 'board_group_create':
+      case 'board_group_update':
+      case 'board_group_delete':
+      case 'board_group_order':
+      case 'board_items_set':
+      case 'board_propose':
+      case 'board_apply':
+      case 'board_undo':
+      case 'board_offer_later': {
+        // control only (not in READ_ALLOWED; this is the second lock): never the brain, a voice or a reader
+        requireControlClient(capability);
+        const board = opts.board;
+        if (!board) throw new Error(BOARD_UNAVAILABLE);
+        switch (msg.type) {
+          case 'get_session_board':
+            return board.board();
+          case 'board_group_create':
+            return board.createGroup(msg.name, msg.emoji);
+          case 'board_group_update':
+            return board.updateGroup(msg.groupId, {
+              ...(msg.name !== undefined ? { name: msg.name } : {}),
+              ...(msg.emoji !== undefined ? { emoji: msg.emoji } : {}),
+              ...(msg.collapsed !== undefined ? { collapsed: msg.collapsed } : {}),
+            });
+          case 'board_group_delete':
+            return board.deleteGroup(msg.groupId);
+          case 'board_group_order':
+            return board.orderGroups(msg.groupIds);
+          case 'board_items_set': {
+            const { type: _t, reqId: _r, refs, ...change } = msg;
+            return board.setItems(refs, change as BoardChanges);
+          }
+          case 'board_propose':
+            return board.propose(msg.mode);
+          case 'board_apply':
+            return board.apply(msg.proposalId, msg.skip);
+          case 'board_undo':
+            return board.undo();
+          default:
+            return board.offerLater();
+        }
+      }
       case 'get_vault_settings':
       case 'set_vault_settings':
       case 'vault_status':
@@ -2244,6 +2300,10 @@ ${lines.join('\n\n')}` : base;
       permissionCards?.cancelSession(session.id);
     }
   });
+  opts.board?.subscribe(
+    (board) => broadcast({ type: 'session_board_update', board }),
+    () => [...clients].some((c) => capabilities.get(c) === 'control'),
+  );
   // session ends leave a note on their task; other updates move its activity
   taskService?.start();
   reflection?.start();
@@ -2299,6 +2359,7 @@ ${lines.join('\n\n')}` : base;
       permissionCards?.cancelAll();
       taskService?.stop();
       reflection?.stop();
+      opts.board?.stop();
       offEvent();
       offUpdate();
       // their counts are written now, while the database is open

@@ -1,6 +1,8 @@
 import { sanitize, sanitizeBlock } from '@jarbas/client';
 import {
+  BrainRequest,
   MessagePage,
+  PermissionCard,
   type RemoteCard,
   type RemoteState,
   type ServerMessage,
@@ -9,7 +11,7 @@ import {
   TERMINAL_STATUSES,
 } from '@jarbas/protocol';
 import { z } from 'zod';
-import { RemoteBrainRequest, RemotePermission, brainRemoteCard, permissionRemoteCard } from './cards';
+import { brainRemoteCard, permissionRemoteCard } from './cards';
 
 const AGENT_PRESETS: ReadonlySet<string> = new Set(['claude', 'codex', 'antigravity']);
 type ChatMessage = MessagePage['messages'][number];
@@ -20,8 +22,8 @@ export type List = 'messages' | 'tasks' | 'permissions' | 'requests';
 export class RemoteModel {
   readonly #sessions = new Map<string, SessionInfo>();
   #tasks: Task[] = [];
-  readonly #permissions = new Map<string, RemotePermission>();
-  readonly #brain = new Map<string, RemoteBrainRequest>();
+  readonly #permissions = new Map<string, PermissionCard>();
+  readonly #brain = new Map<string, BrainRequest>();
   #chat: ChatMessage[] = [];
   #conversation: string | undefined;
   #busy = false;
@@ -59,14 +61,14 @@ export class RemoteModel {
   }
 
   setPermissions(raw: unknown): void {
-    const r = z.array(RemotePermission).safeParse(raw);
+    const r = z.array(PermissionCard).safeParse(raw);
     if (!r.success) return;
     this.#permissions.clear();
     for (const c of r.data) this.#permissions.set(c.id, c);
   }
 
   setBrainRequests(raw: unknown): void {
-    const r = z.array(RemoteBrainRequest).safeParse(raw);
+    const r = z.array(BrainRequest).safeParse(raw);
     if (!r.success) return;
     this.#brain.clear();
     for (const b of r.data) this.#brain.set(b.id, b);
@@ -91,7 +93,7 @@ export class RemoteModel {
       }
       case 'permission_card': {
         const known = this.#permissions.has(m.card.id);
-        this.#permissions.set(m.card.id, RemotePermission.parse(m.card));
+        this.#permissions.set(m.card.id, PermissionCard.parse(m.card));
         return { relist: 'permissions', ...(known ? {} : { event: 'card' as const }) };
       }
       case 'permission_card_resolved':
@@ -99,7 +101,7 @@ export class RemoteModel {
         return {};
       case 'brain_request': {
         const known = this.#brain.has(m.request.id);
-        this.#brain.set(m.request.id, RemoteBrainRequest.parse(m.request));
+        this.#brain.set(m.request.id, BrainRequest.parse(m.request));
         return { relist: 'requests', ...(known ? {} : { event: 'card' as const }) };
       }
       case 'brain_request_resolved':

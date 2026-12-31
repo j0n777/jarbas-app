@@ -253,6 +253,16 @@ describe('capability tiers', () => {
       open_account_login: { type: 'open_account_login', provider: 'codex' },
       get_external_index: { type: 'get_external_index' },
       set_external_index: { type: 'set_external_index', mode: 'all' },
+      get_session_board: { type: 'get_session_board' },
+      board_group_create: { type: 'board_group_create', name: 'g', emoji: '📁' },
+      board_group_update: { type: 'board_group_update', groupId: 'x', name: 'g' },
+      board_group_delete: { type: 'board_group_delete', groupId: 'x' },
+      board_group_order: { type: 'board_group_order', groupIds: ['x'] },
+      board_items_set: { type: 'board_items_set', refs: [{ source: 'jarbas', id: 'x' }], pinned: true },
+      board_propose: { type: 'board_propose', mode: 'folder' },
+      board_apply: { type: 'board_apply', proposalId: 'x' },
+      board_undo: { type: 'board_undo' },
+      board_offer_later: { type: 'board_offer_later' },
       rename_session: { type: 'rename_session', sessionId: 'x', title: 'E-book' },
       rename_external_session: { type: 'rename_external_session', provider: 'claude', externalId: '0f3c1b2a-7d4e-4a5b-9c6d-1e2f3a4b5c6d', name: 'E-book' },
       answer_permission_card: { type: 'answer_permission_card', requestId: 'c1', decision: 'once' },
@@ -380,7 +390,7 @@ describe('capability tiers', () => {
   });
 
   it('memory and conversation pushes are control-only, like the brain pushes (read gains nothing new)', () => {
-    for (const t of ['memory_update', 'memory_proposal', 'memory_proposal_resolved', 'conversation_update', 'task_update', 'autonomy_update', 'brain_message', 'paired_client', 'permission_card', 'permission_card_resolved', 'rule_suggestion', 'vault_update', 'reflection_update', 'memory_auto_saved', 'skill_update'] as const) {
+    for (const t of ['memory_update', 'memory_proposal', 'memory_proposal_resolved', 'conversation_update', 'task_update', 'autonomy_update', 'brain_message', 'paired_client', 'permission_card', 'permission_card_resolved', 'rule_suggestion', 'vault_update', 'reflection_update', 'memory_auto_saved', 'skill_update', 'session_board_update'] as const) {
       expect(isControlOnlyPush(t), t).toBe(true);
     }
     for (const t of ['event', 'session_update', 'hello', 'response', 'error_response'] as const) expect(isControlOnlyPush(t), t).toBe(false);

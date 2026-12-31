@@ -537,7 +537,6 @@ describe('approving', () => {
     ['the daemon keeps it on the PC', { phone: { mayApprove: false, body: 'x', truncated: false } }],
     ['the daemon sent nothing about the phone', { phone: undefined }],
     ['a cut text', { phone: { mayApprove: true, body: 'x', truncated: true } }],
-    ['a text too long to show', { phone: { mayApprove: true, body: 'x'.repeat(9000), truncated: false } }],
     ['invisible characters', { phone: { mayApprove: true, body: 'rm \u202etxt.exe', truncated: false } }],
   ])('cannot approve on the phone when %s, but can still refuse', async (_n, over) => {
     const { p, phone } = await withCards([permissionCard(over)]);
@@ -545,6 +544,13 @@ describe('approving', () => {
     expect((await phone.post('/api/card/approve/start', { id: 'c1', kind: 'permission' })).json).toEqual({ error: 'pc_only' });
     expect((await phone.post('/api/card/deny', { id: 'c1', kind: 'permission' })).status).toBe(200);
     expect(p.daemon.actions).toEqual([{ type: 'answer_permission_card', requestId: 'c1', decision: 'deny' }]);
+  });
+
+  it('a card longer than the contract allows is not shown, so it cannot be approved either', async () => {
+    const { p, phone } = await withCards([permissionCard({ phone: { mayApprove: true, body: 'x'.repeat(8001), truncated: false } })]);
+    expect((await phone.get('/api/state')).json.cards).toEqual([]);
+    expect((await phone.approve('c1')).json).toEqual({ error: 'gone' });
+    expect(p.daemon.actions).toEqual([]);
   });
 
   it('passes on the daemon refusing it as PC only', async () => {

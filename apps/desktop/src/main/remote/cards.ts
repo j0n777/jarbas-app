@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { sanitize, sanitizeBlock } from '@jarbas/client';
-import { BrainRequest, PermissionCard, type RemoteCard } from '@jarbas/protocol';
-import { z } from 'zod';
+import type { BrainRequest, PermissionCard, PhoneView, RemoteCard } from '@jarbas/protocol';
 
 const BODY_MAX = 8000;
 const AGENT: Readonly<Record<string, string>> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
@@ -21,20 +20,10 @@ const ACTION: Readonly<Record<BrainRequest['action'], string>> = {
 };
 
 /**
- * The daemon's word about the phone, on every card it sends a remote connection: whether it may be released from there and
- * the text to show. Absent (an older daemon, a malformed card): nothing can be approved on the phone.
+ * A card as the phone shows it. It may be approved there only when the daemon says so (`phone`; without it, never) and the
+ * whole text is on screen exactly as it is (nothing cut, nothing invisible removed). The daemon decides again on the answer.
  */
-const Phone = z.object({ mayApprove: z.boolean(), body: z.string(), truncated: z.boolean() });
-export const RemotePermission = PermissionCard.extend({ phone: Phone.optional().catch(undefined) });
-export type RemotePermission = z.infer<typeof RemotePermission>;
-export const RemoteBrainRequest = BrainRequest.extend({ phone: Phone.optional().catch(undefined) });
-export type RemoteBrainRequest = z.infer<typeof RemoteBrainRequest>;
-
-/**
- * A card as the phone shows it. It may be approved there only when the daemon says so and the whole text is on screen
- * exactly as it is (nothing cut, nothing invisible removed). The daemon decides again on the answer.
- */
-function card(c: Pick<RemoteCard, 'id' | 'kind' | 'agent' | 'title' | 'risk' | 'expiresAt'> & { number: number | undefined }, phone: z.infer<typeof Phone> | undefined, fallback: string): RemoteCard {
+function card(c: Pick<RemoteCard, 'id' | 'kind' | 'agent' | 'title' | 'risk' | 'expiresAt'> & { number: number | undefined }, phone: PhoneView | undefined, fallback: string): RemoteCard {
   const raw = phone?.body ?? fallback;
   const clean = sanitizeBlock(raw);
   const hidden = clean !== raw.replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
@@ -51,7 +40,7 @@ function card(c: Pick<RemoteCard, 'id' | 'kind' | 'agent' | 'title' | 'risk' | '
   };
 }
 
-export function permissionRemoteCard(c: RemotePermission, sessionTitle: string | undefined): RemoteCard {
+export function permissionRemoteCard(c: PermissionCard, sessionTitle: string | undefined): RemoteCard {
   return card(
     { id: c.id, kind: 'permission', number: c.number, agent: AGENT[c.spoken?.agent ?? 'claude']!, title: c.title ?? sessionTitle ?? 'Sessão', risk: c.risk !== undefined, expiresAt: c.expiresAt },
     c.phone,
@@ -59,7 +48,7 @@ export function permissionRemoteCard(c: RemotePermission, sessionTitle: string |
   );
 }
 
-export function brainRemoteCard(r: RemoteBrainRequest): RemoteCard {
+export function brainRemoteCard(r: BrainRequest): RemoteCard {
   return card({ id: r.id, kind: 'brain', number: r.number, agent: 'Jarbas', title: ACTION[r.action], risk: r.risk !== undefined, expiresAt: r.expiresAt }, r.phone, r.summary);
 }
 

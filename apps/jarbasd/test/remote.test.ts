@@ -112,12 +112,15 @@ describe('every message and push is classified', () => {
     'add_skill_source', 'remove_skill_source', 'browse_skill_source', 'preview_skill_from_source', 'check_skill_update', 'run_skill', 'bridges_state', 'bridge_waits',
     'bridge_cancel', 'hermes_profiles', 'hermes_sessions', 'hermes_ask', 'grok_status', 'grok_settings_set', 'grok_set_key', 'grok_send', 'grok_replies', 'grok_read',
     'muse_status', 'muse_set_enabled', 'muse_ask',
+    // the session board is organized on the PC
+    'get_session_board', 'board_group_create', 'board_group_update', 'board_group_delete', 'board_group_order', 'board_items_set', 'board_propose', 'board_apply', 'board_undo', 'board_offer_later',
   ];
   /** Replies to the connection's own requests, not pushes. */
   const REPLIES = ['hello', 'response', 'error_response'];
   const NEVER_PUSHED = [
     'event', 'brain_tool', 'paired_client', 'memory_update', 'memory_proposal', 'memory_proposal_resolved', 'autonomy_update', 'rule_suggestion', 'vault_update',
     'reflection_update', 'memory_auto_saved', 'memory_discarded', 'skill_auto_created', 'skill_update', 'monitor_notice', 'git_proposal', 'open_screen', 'bridge_wait', 'grok_reply',
+    'session_board_update',
   ];
 
   it('each ClientMessage type is either allowed to the phone or forbidden to it', () => {
@@ -269,6 +272,9 @@ describe('permission cards from the phone', () => {
     await answer('mcp__loja__apagar_pedido', {}, true);
     await answer('Bash', { command: 'rm -rf ../fora' }, false);
     await answer('Bash', { command: 'rm -rf .claude' }, false);
+    // an option the phone does not show is decided on the PC, whatever the command
+    await answer('Bash', { command: 'npm test', dangerouslyDisableSandbox: true }, false);
+    await answer('Bash', { command: 'npm test', description: 'testes', timeout: 60000 }, true);
     await answer('Bash', { command: 'iex $env:X' }, false);
     await answer('Write', { file_path: path.join(t.project, '.claude', 'settings.json'), content: '{}' }, false);
     await answer('Write', { file_path: path.join(t.project, '..', 'fora.txt'), content: 'x' }, false);

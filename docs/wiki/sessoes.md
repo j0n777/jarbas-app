@@ -1,7 +1,7 @@
 ---
 id: sessoes
 titulo: Sessões de trabalho
-resumo: Criar, acompanhar, minimizar e parar sessões de Claude Code, Codex, Hermes, Gemini e shell, com ramo isolado do git, e ver as mudanças da pasta com commit, envio e PR.
+resumo: Criar, acompanhar e parar sessões de Claude Code, Codex, Hermes, Gemini e shell, organizá-las em grupos com emoji, usar ramo isolado do git e ver as mudanças com commit, envio e PR.
 apelidos:
   - nova sessão
   - abrir uma sessão
@@ -38,13 +38,17 @@ apelidos:
   - chamar a sessão de
   - nome da sessão
   - retomar sessão pelo nome
+  - lista de sessões
+  - organizar sessões
   - o que mudou na sessão
   - propor commit
   - reabrir terminal
-onde: Botão Nova sessão (ou Ctrl+N); janelas no canvas; lista Sessões na ilha
+onde: Botão Nova sessão (ou Ctrl+N); janelas no canvas; lista Sessões na ilha; Menu → Trabalho → Sessões (Ctrl+B no canvas)
 quem: [interface, voz, cérebro]
 cobre:
   - dialogo:new_session
+  - dialogo:sessions
+  - tela:Lista de sessões
   - tela:Janela de sessão
   - tela:Painel Mudanças
   - ferramenta:list_sessions
@@ -86,6 +90,13 @@ Peça ao Jarbas para olhar as sessões, ler a saída de uma, abrir uma sessão n
 - No modo canvas cada sessão é uma janela no canvas. Os três botões do canto: "Parar a sessão" (pede confirmação "Parar a sessão …?" e só vale com clique do mouse), "Minimizar" (a janela vira um botão "⤢ nome" na ilha) e "Maximizar". Se parar falhar, a janela avisa. Clique duas vezes na barra da janela para maximizar ou restaurar; Ctrl+Tab passa de uma janela para outra e Ctrl+Shift+W fecha a que está em foco (página atalhos). Na ilha, a lista **Sessões** foca ou restaura a janela; janelas minimizadas viram um botão "⤢ nome".
 - No modo sistema cada sessão tem a sua janela e o Jarbas as dispõe lado a lado (veja a página modos).
 - Quando uma sessão Claude pede permissão, a ilha abre sozinha com o cartão "Claude pede permissão" (página permissoes). Se o cartão não puder ser mostrado ou expirar, a ilha mostra "Pediu permissão para …: responda na janela" e a resposta é dada na própria janela da sessão, por você. Se essa janela estiver minimizada, o aviso diz isso e um clique nele a restaura.
+
+**Lista de sessões.** Todas as sessões (as do Jarbas e as que ele conhece do Claude Code, Codex e OpenCode) numa lista só, em grupos, cada uma com um emoji e um nome curto. No canvas ela fica à esquerda (**Ctrl+B** mostra e recolhe; o Ctrl+B digitado num terminal ou num campo de texto continua sendo dele). Em **Menu → Trabalho → Sessões** ela abre numa janela. Há busca (nome, título original, pasta, ferramenta), filtros (Todas, Abertas, por ferramenta), **Fixadas** no topo e **Sem grupo** no fim. Passe o mouse para ver o título original e a pasta.
+
+- **Clicar** numa sessão aberta no Jarbas traz a janela dela. Numa de outra ferramenta que dá para retomar, mostra um cartão com **Continuar no Jarbas**; nas outras, abre os detalhes em Sessões externas. O clique na linha nunca inicia nada sozinho.
+- **Arrumar à mão:** arraste para um grupo (ou use **⋯ → Mover para…**), **F2** renomeia, escolha o emoji, fixe, oculte (**Organizar → Mostrar ocultas** traz de volta). Ctrl e Shift selecionam várias. **Novo grupo** cria; no **⋯** do grupo dá para renomear, subir, descer e excluir (as sessões voltam para Sem grupo, nenhuma é apagada).
+- **Organizar:** na primeira vez, com 5 sessões ou mais, o Jarbas pergunta se quer que ele organize tudo; depois, use o botão **✨ Organizar** no topo da lista. **Com IA:** os títulos e o nome das pastas vão para o seu Claude; o conteúdo das conversas não. **Só por pasta:** nada sai do computador. Antes de mudar, ele mostra o antes e o depois; desmarque o que não quiser e clique em **Aplicar**. **Desfazer** volta como estava: fica no aviso por 10 segundos e depois em **✨ Organizar → Desfazer organização**. Nomes, emojis e grupos que você escolheu não são trocados.
+- Os nomes e grupos ficam só no Jarbas: nada é gravado nas pastas das outras ferramentas.
 
 ## Limites e segurança
 

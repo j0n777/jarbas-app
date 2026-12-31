@@ -29,6 +29,7 @@ export const MENU_DIALOGS: readonly { title: string; items: readonly { kind: Dia
     title: 'Trabalho',
     items: [
       { kind: 'tasks', label: 'Tarefas' },
+      { kind: 'sessions', label: 'Sessões' },
       { kind: 'external', label: 'Sessões externas' },
       { kind: 'register_project', label: 'Projetos' },
     ],
@@ -66,6 +67,7 @@ export const MENU_DIALOGS: readonly { title: string; items: readonly { kind: Dia
 /** What each screen is for, in one line (the item's tooltip). */
 const MENU_HINTS: Partial<Record<DialogKind, string>> = {
   tasks: 'O que está em andamento e o que falta fazer',
+  sessions: 'Todas as sessões em grupos, com nome e emoji',
   external: 'Continuar aqui uma conversa do Claude Code, do Codex ou do claude.ai',
   register_project: 'As pastas em que o Jarbas pode trabalhar, e as regras de cada uma',
   memories: 'O que o Jarbas lembra de você, o jeito dele e as suas notas',

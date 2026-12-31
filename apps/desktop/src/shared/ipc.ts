@@ -208,6 +208,18 @@ export const RENDERER_REQUEST_TYPES = [
   'hermes_profiles',
   'hermes_sessions',
   'hermes_ask',
+  // The session board (control only): groups, "emoji + name", pin and hide, by { source, id } only (never a path); a
+  // proposal changes nothing until board_apply.
+  'get_session_board',
+  'board_group_create',
+  'board_group_update',
+  'board_group_delete',
+  'board_group_order',
+  'board_items_set',
+  'board_propose',
+  'board_apply',
+  'board_undo',
+  'board_offer_later',
 ] as const satisfies readonly ClientMessage['type'][];
 export type RendererRequestType = (typeof RENDERER_REQUEST_TYPES)[number];
 
@@ -281,7 +293,7 @@ export const Effects3D = z.enum(['ligado', 'leve', 'desligado']);
 export type Effects3D = z.infer<typeof Effects3D>;
 
 /** The dialogs the island/dock quick actions open (the renderer's `state.dialog.kind`; shared so the dock can ask main for one). */
-export const DialogKindSchema = z.enum(['new_session', 'register_project', 'project_rules', 'memories', 'soul', 'tasks', 'autonomy', 'voice', 'voice_setup', 'routines', 'backup', 'external', 'first_run', 'connections', 'brain', 'vault', 'reflections', 'skills', 'help', 'commands', 'hud', 'agents', 'remote']);
+export const DialogKindSchema = z.enum(['new_session', 'register_project', 'project_rules', 'memories', 'soul', 'tasks', 'autonomy', 'voice', 'voice_setup', 'routines', 'backup', 'external', 'first_run', 'connections', 'brain', 'vault', 'reflections', 'skills', 'help', 'commands', 'hud', 'agents', 'remote', 'sessions']);
 export type DialogKind = z.infer<typeof DialogKindSchema>;
 /** The inner tab a quick action may ask for: the camera indicator opens Voz on Câmera. A closed list, never free text. */
 export const DialogTabSchema = z.enum(['camera']);

@@ -27,6 +27,7 @@ import { GitRequests } from './git-review';
 import { OpenScreen, ScreenId } from './screens';
 import { BRIDGE_TEXT_MAX, BridgeWait, GrokKeyField, GrokReplyView, GrokSettingsPatch, HERMES_PROFILE_ID_RE, MUSE_THREAD_RE } from './bridges';
 import { RemoteMessages } from './remote';
+import { BoardMessages, SessionBoardUpdate } from './organizer';
 import { AnswerDecision, CardOutcomeWire, LearnedKind, LearnOffer, PermissionCard, PermissionStyle } from './permission-card';
 
 const reqId = z.string().min(1).max(64);
@@ -59,9 +60,10 @@ const positiveId = z.number().int().positive();
 
 export const ClientMessage = z.discriminatedUnion('type', [
   ...RemoteMessages,
+  ...BoardMessages,
   z.object({ type: z.literal('list_sessions'), reqId }),
   /** origin (Plan 3S-2, additive): the external session a hand-off came from; the daemon resolves it and stores it with the session. */
-  z.object({ type: z.literal('spawn_session'), reqId, spec: SessionSpec, origin: ExternalRef.optional() }),
+  z.object({ type: z.literal('spawn_session'), reqId, spec: SessionSpec, origin: ExternalRef.optional(), titleTyped: z.literal(true).optional() }),
   z.object({ type: z.literal('send_input'), reqId, sessionId: z.string(), text: z.string().min(1).max(100_000) }),
   z.object({ type: z.literal('stop_session'), reqId, sessionId: z.string() }),
   /** Removes the isolated branch (git worktree + branch) of a stopped session; refused while it has uncommitted or unmerged work (control only). */
@@ -379,6 +381,7 @@ export type ClientMessage = z.infer<typeof ClientMessage>;
 export type ClientMessageInput = z.input<typeof ClientMessage>;
 
 export const ServerMessage = z.discriminatedUnion('type', [
+  SessionBoardUpdate,
   z.object({ type: z.literal('hello'), nodeId: z.string(), protocolVersion: z.number().int(), capability: Capability }),
   z.object({ type: z.literal('response'), reqId, result: z.unknown() }),
   z.object({ type: z.literal('error_response'), reqId, error: z.string() }),

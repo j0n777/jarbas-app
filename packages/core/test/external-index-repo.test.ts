@@ -21,7 +21,7 @@ const open = () => {
 
 describe('migration 11 + ExternalIndexRepo (Item 0)', () => {
   it('is the 11th migration and the tables exist with no message-content column', () => {
-    expect(MIGRATIONS.length).toBe(17);
+    expect(MIGRATIONS.length).toBe(18);
     const { store } = open();
     const cols = (t: string) => (store.db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
     expect(cols('external_index')).toEqual(['provider', 'external_id', 'title', 'cwd', 'started_at', 'updated_at', 'bytes', 'file_rel', 'file_mtime', 'file_size', 'seen_at']);

@@ -26,7 +26,7 @@ describe('island: routines (Plan 3R §7)', () => {
     fireEvent.mouseEnter(document.querySelector('[data-ui="island"]')!);
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const caps = within(screen.getByRole('group', { name: 'Capacidades' })).getAllByRole('menuitem').map((b) => b.textContent);
-    expect(caps).toEqual(['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes']);
+    expect(caps).toEqual(['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes', 'Celular']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rotinas' }));
     expect(openDialog).toHaveBeenCalledWith('routines');
   });

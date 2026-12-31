@@ -235,6 +235,8 @@ export function voiceGate(r: VoiceRequest, riskSwitch: boolean): VoiceGate {
   return { voice: phrase, unknown: true };
 }
 
+/** The fields of a Bash request that change nothing about what the command may reach. */
+const BASH_PLAIN_KEYS: ReadonlySet<string> = new Set(['command', 'description', 'timeout', 'run_in_background']);
 /**
  * Whether the phone may release a request once. Outside the project, the agent's own configuration and what nobody can read
  * stay on the PC whatever the switch says; a destructive one (or a tool nobody can say what it does) needs the switch.
@@ -242,6 +244,8 @@ export function voiceGate(r: VoiceRequest, riskSwitch: boolean): VoiceGate {
 export function remoteMay(r: VoiceRequest, riskSwitch: boolean): boolean {
   if (r.risk?.kind === 'unparseable') return false;
   if (r.tool === 'Bash') {
+    // the phone shows the command only: an option it does not show (no sandbox, a remote host…) is decided on the PC
+    if (Object.keys(r.input).some((k) => !BASH_PLAIN_KEYS.has(k))) return false;
     const line = commandOf(r.input);
     if (line === '') return false;
     const inspection = inspectCommand(line);

@@ -5,6 +5,7 @@ export type IconName = DialogKind | 'island' | 'map' | 'mode' | 'quit' | 'close'
 /** One line-drawing per screen (24x24, stroked): the same mark in the Menu and in the screen's header. */
 const PATHS: Record<IconName, string> = {
   tasks: 'M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11.5 6.5H20M11.5 12.5H20M11.5 18.5H20',
+  sessions: 'M5 9h14M5 15h14M10 4L8 20M16 4l-2 16',
   external: 'M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4',
   register_project: 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   project_rules: 'M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6zM9 12l2.2 2.2L15.2 10',

@@ -1,6 +1,7 @@
 import { type CSSProperties, type MouseEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { COMPOSE_COPIED_NOTE, COMPOSE_FAILED_NOTE, type ComposeActions, boxCompose } from '../commands/compose';
 import { TRY_NOW } from '../commands/model';
+import type { BoardActions } from '../board/actions';
 import type { ExternalActions } from '../external/actions';
 import { StageReactor } from '../dock/StageReactor';
 import '../dock/dock.css';
@@ -29,6 +30,8 @@ export interface FirstRunDialogProps {
   onboarding: OnboardingActions;
   external: ExternalActions;
   onClose(): void;
+  /** The Sessões step's offer to organize the list; absent: not offered. */
+  board?: BoardActions;
   /** The voice step's calls to main (the assistant's backend); undefined: the host did not wire the voice and the step shows "indisponível". */
   voice?: VoiceActions;
   /** Only browser-generated (trusted) activations count; tests turn it off (jsdom events are never trusted). */
@@ -46,6 +49,7 @@ export interface FirstRunDialogProps {
 interface StepProps {
   onboarding: OnboardingActions;
   external: ExternalActions;
+  board: BoardActions | undefined;
   trustedOnly: boolean;
   /** The welcome (name) and style steps register what must be saved before the dialog moves on. */
   guard: StyleGuard;
@@ -185,7 +189,7 @@ const NO_ACTIONS: RoutineActions = { set: () => {}, delete: () => {}, run: () =>
 const STEP_VIEWS: Partial<Record<StepId, (p: StepProps) => ReactNode>> = {
   welcome: ({ brain, onboarding, guard }) => <Welcome brain={brain} onboarding={onboarding} guard={guard} />,
   accounts: ({ onboarding, trustedOnly }) => <FirstRunAccounts onboarding={onboarding} trustedOnly={trustedOnly} />,
-  sessions: ({ external, trustedOnly }) => <FirstRunSessions external={external} trustedOnly={trustedOnly} />,
+  sessions: ({ external, board, trustedOnly }) => <FirstRunSessions external={external} trustedOnly={trustedOnly} {...(board ? { board } : {})} />,
   style: ({ onboarding, guard }) => <FirstRunStyle onboarding={onboarding} guard={guard} />,
   voice: ({ voice, voiceState, onImproveVoice, trustedOnly }) => <FirstRunVoice voiceState={voiceState} actions={voice} onImprove={onImproveVoice} trustedOnly={trustedOnly} />,
   jarvis: ({ routinesState, routines, voiceOn, guard, trustedOnly }) => (routines ? <FirstRunJarvis routines={routinesState} actions={routines} voiceOn={voiceOn} guard={guard} trustedOnly={trustedOnly} /> : <FirstRunJarvis routines={undefined} actions={NO_ACTIONS} voiceOn={voiceOn} guard={guard} trustedOnly={trustedOnly} />),
@@ -198,7 +202,7 @@ const STEP_VIEWS: Partial<Record<StepId, (p: StepProps) => ReactNode>> = {
  * Concluir sends `complete`; reopened after done/skipped, closing sends nothing (Concluir sends `complete` again, which
  * main treats as idempotent). The state lives in main (first-run.json): this dialog only asks.
  */
-export function FirstRunDialog({ state, onboarding, external, onClose, voice, trustedOnly = true, brain, routines, compose = boxCompose, onOpenCommands }: FirstRunDialogProps) {
+export function FirstRunDialog({ state, onboarding, external, onClose, voice, board, trustedOnly = true, brain, routines, compose = boxCompose, onOpenCommands }: FirstRunDialogProps) {
   const steps = useMemo(() => STEP_ORDER.filter((id) => STEP_VIEWS[id] !== undefined), []);
   const [step, setStep] = useState<StepId>(steps[0] ?? 'welcome');
   /** Which way the last move went (the content slides in from that side; the rail's done steps go back). */
@@ -321,7 +325,7 @@ export function FirstRunDialog({ state, onboarding, external, onClose, voice, tr
             <h3 className="jfr-heading">{STEP_TITLE[step]}</h3>
           </header>
           <div className="jfr-stage" key={step} data-dir={dir}>
-            {view?.({ onboarding, external, trustedOnly, guard, voiceState: state.voice, voice, onImproveVoice, voiceReady, brain, routinesState: state.routines, routines, voiceOn: state.voice?.enabled === true, tryNow })}
+            {view?.({ onboarding, external, board, trustedOnly, guard, voiceState: state.voice, voice, onImproveVoice, voiceReady, brain, routinesState: state.routines, routines, voiceOn: state.voice?.enabled === true, tryNow })}
           </div>
         </div>
       </div>

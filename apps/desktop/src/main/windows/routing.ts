@@ -171,6 +171,8 @@ export function allowsMessage(kind: WindowKind, msg: MainToRenderer, sessionId?:
   if (msg.type === 'push' && msg.msg.type === 'git_proposal') return kind === 'canvas';
   // the brain's abrir_tela opens a dialog: only the windows that host them (the canvas / island window and the dialogs window), never the dock, the HUD or a session
   if (msg.type === 'push' && msg.msg.type === 'open_screen') return kind === 'canvas' || kind === 'dialogs';
+  // the session board carries every session's title and folder: only the windows that draw the list
+  if (msg.type === 'push' && msg.msg.type === 'session_board_update') return kind === 'canvas' || kind === 'dialogs';
   switch (kind) {
     case 'aura':
       return false;

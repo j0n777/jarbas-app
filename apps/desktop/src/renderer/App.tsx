@@ -13,6 +13,7 @@ import { routineActions } from './routines/actions';
 import { backupActions } from './backup/actions';
 import { externalActions } from './external/actions';
 import { bridgeActions } from './bridges/actions';
+import { boardActions } from './board/actions';
 import { onboardingActions } from './first-run/actions';
 import { createAppearance } from './appearance/appearance';
 import { createHudPrefs } from './appearance/hud-prefs';
@@ -50,6 +51,7 @@ const routines = routineActions(window.jarbas);
 const backup = backupActions(window.jarbas);
 const external = externalActions(rpc, window.jarbas);
 const bridges = bridgeActions(rpc, window.jarbas);
+const board = boardActions(rpc, window.jarbas);
 const onboarding = onboardingActions(rpc, window.jarbas);
 /** Plan 3E: the saved mode (main's `appearance` message), for the Voz dialog's radios. */
 const appearance = createAppearance(window.jarbas);
@@ -93,7 +95,7 @@ export function App() {
 
   return (
     <div style={{ position: 'relative', height: '100%' }}>
-      <Canvas store={store} rpc={rpc} api={window.jarbas} geometry={geometry} />
+      <Canvas store={store} rpc={rpc} api={window.jarbas} geometry={geometry} board={board} external={external} />
       <TitleBar api={window.jarbas} />
       {overlay && (
         <div
@@ -135,7 +137,7 @@ export function App() {
           )}
         </div>
       )}
-      <Dialogs store={store} rpc={rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hudPrefs} remote={remotePrefs} localModel={localModelPrefs} onShowSession={showSession} />
+      <Dialogs store={store} rpc={rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} board={board} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hudPrefs} remote={remotePrefs} localModel={localModelPrefs} onShowSession={showSession} />
       {showPairing && <PairingDialog pairing={pairing} rpc={rpc} startPairing={startPairing} />}
     </div>
   );

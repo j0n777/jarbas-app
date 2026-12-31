@@ -25,6 +25,7 @@ export * from './destructive';
 export * from './powershell';
 export * from './store/migrations';
 export * from './store/external-index-repo';
+export * from './store/board-repo';
 export * from './store/permission-counts-repo';
 export * from './names';
 export * from './external/index';

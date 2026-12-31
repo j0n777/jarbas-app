@@ -23,8 +23,12 @@ const MESSAGES: Record<string, string> = {
 };
 
 export class ApiError extends Error {
-  constructor(readonly code: string) {
-    super(MESSAGES[code] ?? 'Algo deu errado. Tente de novo.');
+  /** `detail`: the PC's own sentence about a refusal; plain text, shown instead of the general one. */
+  constructor(
+    readonly code: string,
+    detail?: unknown,
+  ) {
+    super(typeof detail === 'string' && detail.trim() !== '' ? detail.slice(0, 300) : (MESSAGES[code] ?? 'Algo deu errado. Tente de novo.'));
   }
 }
 
@@ -50,8 +54,8 @@ export function createApi(fetchImpl: typeof fetch = (...a) => fetch(...a)) {
     } catch {
       throw new ApiError('offline');
     }
-    const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    if (!res.ok) throw new ApiError(typeof json?.error === 'string' ? json.error : res.status >= 500 ? 'offline' : 'bad_request');
+    const json = (await res.json().catch(() => null)) as { error?: unknown; message?: unknown } | null;
+    if (!res.ok) throw new ApiError(typeof json?.error === 'string' ? json.error : res.status >= 500 ? 'offline' : 'bad_request', json?.message);
     return json as T;
   }
   /** WebAuthn options, bare or as `{ options }`. */

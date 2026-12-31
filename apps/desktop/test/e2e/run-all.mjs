@@ -34,6 +34,7 @@ export const SUITES = [
   'voice-check',
   'setup-check',
   'first-run-check',
+  'board-check',
   'routines-check',
   'backup-check',
   'external-check',

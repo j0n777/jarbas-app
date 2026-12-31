@@ -284,6 +284,7 @@ export class SessionManager {
   private closed = false;
   private readonly eventListeners = new Set<(stored: StoredEvent) => void>();
   private readonly updateListeners = new Set<(info: SessionInfo) => void>();
+  private readonly renameListeners: ((sessionId: string) => void)[] = [];
 
   constructor(private readonly deps: SessionManagerDeps) {}
 
@@ -556,8 +557,30 @@ export class SessionManager {
     if (current.role === 'brain') throw new Error('o Jarbas não renomeia a própria sessão');
     const info = this.deps.sessions.rename(sessionId, clean, this.now());
     this.deps.audit.record(actor, 'rename_session', { sessionId, chars: clean.length });
+    for (const l of this.renameListeners) l(sessionId);
     this.emitUpdate(info);
     return info;
+  }
+
+  /** Session board: called for every rename the user (or the brain for the user) makes; never for `retitle`. */
+  onRename(listener: (sessionId: string) => void): void {
+    this.renameListeners.push(listener);
+  }
+
+  /**
+   * Session board: the organizer's rename (and its undo). No audit row per session, the last-activity time stays, and the
+   * update is announced only when the caller runs the returned function (after its transaction committed).
+   */
+  retitle(sessionId: string, title: string): () => void {
+    const current = this.deps.sessions.get(sessionId);
+    if (!current || current.role === 'brain') throw new Error('sessão não encontrada');
+    const info = this.deps.sessions.rename(sessionId, title, current.updatedAt);
+    return () => this.emitUpdate(info);
+  }
+
+  /** Session board: the resume state of every session, ended ones included (session id -> state). */
+  allResumeStates(): Map<string, string> {
+    return this.deps.sessions.resumeStates();
   }
 
   /**
