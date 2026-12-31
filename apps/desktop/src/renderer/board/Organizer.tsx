@@ -114,7 +114,7 @@ export function Organizer({ board, actions, external, onBoard, open, onClose, tr
     <div className="jbd-offer" role="group" aria-label="Organizar sessões" data-ui="board-offer">
       {done !== undefined ? (
         <>
-          <p role="status">{done === 'applied' ? 'Pronto, tudo organizado.' : done === 'nothing' ? ALREADY_ORGANIZED : 'Desfeito: voltou como estava.'}</p>
+          <p role="status">{done === 'applied' && board.canUndo ? 'Pronto, tudo organizado.' : done === 'nothing' ? ALREADY_ORGANIZED : 'Desfeito: voltou como estava.'}</p>
           <div className="jbd-buttons">
             {done === 'applied' && board.canUndo && (
               <button type="button" disabled={working !== undefined} onClick={(e) => gated(e, 'undo', async () => (onBoard(await actions.undo()), setDone('undone')))}>

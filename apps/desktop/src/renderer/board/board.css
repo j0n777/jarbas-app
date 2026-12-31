@@ -88,7 +88,7 @@
 .jbd-dialog .jdlg-body { overflow: hidden; }
 .jbd-dialog .jdlg-body > .jbd { flex: 1 1 0; padding: 0 0 12px; }
 .jbd-preview h3 { margin: 0 0 4px; font-size: var(--j-fs-l); color: var(--j-text); }
-.jbd-preview-row { display: flex; align-items: center; gap: 8px; content-visibility: auto; contain-intrinsic-size: auto 26px; }
+.jbd-preview-row { display: flex; align-items: center; gap: 8px; min-height: 28px; content-visibility: auto; contain-intrinsic-size: auto 28px; }
 .jbd-preview-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jbd-preview-row .jbd-before { flex: 1 1 0; color: var(--j-text-3); }
 .jbd-preview-row .jbd-after { flex: 1 1 0; color: var(--j-text); }

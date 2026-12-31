@@ -66,6 +66,14 @@ describe('the organizer', () => {
     expect(done.textContent).toContain('Desfeito');
   });
 
+  it('the "Pronto" note follows an undo made from the toolbar', async () => {
+    await mount(five());
+    await click(screen.getByRole('button', { name: 'Só por pasta' }));
+    await click(screen.getByRole('button', { name: 'Aplicar' }));
+    await click(screen.getAllByRole('button', { name: 'Desfazer' })[0]!);
+    expect(screen.queryByText('Pronto, tudo organizado.')).toBeNull();
+  });
+
   it('"Cancelar" and Esc change nothing; "Só por pasta" asks without the model', async () => {
     const t = await mount(five());
     await click(screen.getByRole('button', { name: 'Só por pasta' }));
