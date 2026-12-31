@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { type RunningDaemon, startDaemon } from '../src/daemon';
 import { readRuntimeFile } from '../src/runtime-file';
 import { PAIRED_ALERT, PAIR_INVALID, PAIR_LOCKED } from '../src/pairing';
+import { REMOTE_ALLOWED } from '../src/remote-access';
 import { BRAIN_UNAVAILABLE, READ_ALLOWED, isControlOnlyPush } from '../src/server';
 import { type ClientRequest, connect } from './helpers/client';
 
@@ -256,6 +257,10 @@ describe('capability tiers', () => {
       rename_external_session: { type: 'rename_external_session', provider: 'claude', externalId: '0f3c1b2a-7d4e-4a5b-9c6d-1e2f3a4b5c6d', name: 'E-book' },
       answer_permission_card: { type: 'answer_permission_card', requestId: 'c1', decision: 'once' },
       list_permission_cards: { type: 'list_permission_cards' },
+      remote_access_open: { type: 'remote_access_open' },
+      remote_access_close: { type: 'remote_access_close' },
+      set_remote_risk: { type: 'set_remote_risk', on: true },
+      get_remote_risk: { type: 'get_remote_risk' },
       remove_learned_rule: { type: 'remove_learned_rule', projectRoot: '/p', ruleId: 'abc' },
       answer_rule_suggestion: { type: 'answer_rule_suggestion', suggestionId: 's', accept: true },
       get_permission_style: { type: 'get_permission_style' },
@@ -350,6 +355,17 @@ describe('capability tiers', () => {
       ]),
     );
     for (const req of forbidden) await expect(reader.request(req), req.type).rejects.toThrow('forbidden');
+    // the phone's credential: every message outside its closed list is refused too, whatever it carries
+    const issuer = await connect(d.port, d.controlToken);
+    const { token } = (await issuer.request({ type: 'remote_access_open' })) as { token: string };
+    issuer.close();
+    // a fresh connection every 50: the phone's message budget is small
+    const outside = types.filter((x) => !REMOTE_ALLOWED.has(x));
+    for (let i = 0; i < outside.length; i += 50) {
+      const phone = await connect(d.port, token);
+      for (const t of outside.slice(i, i + 50)) await expect(phone.request(samples[t]), t).rejects.toThrow('forbidden');
+      phone.close();
+    }
     expect(await reader.request({ type: 'list_projects' })).toEqual([]);
     expect(await reader.request({ type: 'replay', sinceSeq: 0 })).toMatchObject({ hasMore: false });
     expect(await reader.request({ type: 'health' })).toMatchObject({ protocolVersion: 9 });
