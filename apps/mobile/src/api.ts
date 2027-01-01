@@ -28,7 +28,7 @@ export class ApiError extends Error {
     readonly code: string,
     detail?: unknown,
   ) {
-    super(typeof detail === 'string' && detail.trim() !== '' ? detail.slice(0, 300) : (MESSAGES[code] ?? 'Algo deu errado. Tente de novo.'));
+    super(typeof detail === 'string' && detail.trim() !== '' ? detail.trim().charAt(0).toUpperCase() + detail.trim().slice(1, 300) : (MESSAGES[code] ?? 'Algo deu errado. Tente de novo.'));
   }
 }
 

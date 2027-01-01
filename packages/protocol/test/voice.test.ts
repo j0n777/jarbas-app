@@ -54,7 +54,7 @@ describe('protocol v8 (Plan 3B, 3R, 3S-1)', () => {
     expect(ok({ type: 'brain_say', reqId: 'r', text: 'oi', origin: 'typed' })).toBe(true);
     expect(ok({ type: 'brain_say', reqId: 'r', text: 'oi', origin: 'telepatia' })).toBe(false);
     expect(ok({ type: 'brain_say', reqId: 'r', text: 'oi', origin: 'voice_followup' })).toBe(true);
-    expect(BrainSayOrigin.options).toEqual(['typed', 'voice', 'voice_followup', 'routine']);
+    expect(BrainSayOrigin.options).toEqual(['typed', 'voice', 'voice_followup', 'routine', 'remote']);
   });
 
   it('brain_message gains an optional silent flag', () => {

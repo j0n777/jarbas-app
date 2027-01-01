@@ -5,8 +5,8 @@ const answering = (status: number, body: unknown) => createApi((async () => new 
 
 describe('a refusal on the phone', () => {
   it('shows the reason the PC gave, cut and as plain text', async () => {
-    await expect(answering(409, { error: 'bad_request', message: 'O agente está ocupado.' }).say('oi')).rejects.toThrow('O agente está ocupado.');
-    await expect(answering(409, { error: 'bad_request', message: 'x'.repeat(900) }).say('oi')).rejects.toThrow(/^x{300}$/);
+    await expect(answering(409, { error: 'bad_request', message: 'o agente está ocupado.' }).say('oi')).rejects.toThrow('O agente está ocupado.');
+    await expect(answering(409, { error: 'bad_request', message: 'x'.repeat(900) }).say('oi')).rejects.toThrow(/^Xx{299}$/);
   });
 
   it('falls back to its own sentence without a usable reason', async () => {

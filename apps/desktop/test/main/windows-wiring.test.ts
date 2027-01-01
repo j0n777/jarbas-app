@@ -61,7 +61,7 @@ describe('index.ts wiring (source mirror: main cannot be loaded outside Electron
     expect(indexSrc).not.toContain('IPC_MAIN_TO_RENDERER');
     expect(indexSrc).not.toMatch(/webContents\.send\(/);
     expect(indexSrc).toMatch(/function onLoaded\(kind: WindowKind, _w: WindowLike\): void \{\s*if \(kind === 'aura'\) return;/);
-    expect(indexSrc).toMatch(/function onLoaded\([\s\S]*?releaseLayoutAfterRestore\(\);\s*bridge\?\.resendState\(\);\s*voice\?\.resend\(\);\s*vision\?\.resend\(\);\s*routines\?\.resend\(\);\s*backup\?\.resend\(\);\s*chatExport\?\.resend\(\);\s*localModel\?\.resend\(\);\s*emitAppearance\(\);/);
+    expect(indexSrc).toMatch(/function onLoaded\([\s\S]*?releaseLayoutAfterRestore\(\);\s*bridge\?\.resendState\(\);\s*voice\?\.resend\(\);\s*vision\?\.resend\(\);\s*routines\?\.resend\(\);\s*backup\?\.resend\(\);\s*emitRemote\(\);\s*chatExport\?\.resend\(\);\s*localModel\?\.resend\(\);\s*emitAppearance\(\);/);
     expect(indexSrc).toContain('focusMain: () => windows?.focusMain(),');
     // fix round 1 M3: no window left after a failed switch → the saved mode's windows open again
     expect(indexSrc).toMatch(/app\.on\('second-instance', \(\) => \{\s*if \(!modes\?\.ensureWindows\(\)\) windows\?\.restore\(\{ open: true \}\);\s*\}\);/);
