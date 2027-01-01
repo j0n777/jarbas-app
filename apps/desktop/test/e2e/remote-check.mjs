@@ -28,7 +28,7 @@ const repoRoot = path.resolve(appDir, '../..');
 const shots = path.resolve(process.argv[2] ?? path.join(os.tmpdir(), 'jarbas-remote-shots'));
 fs.mkdirSync(shots, { recursive: true });
 
-const HOST = 'pc-de-teste.rede-teste.ts.net';
+const HOST = 'escritorio.minha-rede.ts.net';
 const PORT = 47615;
 const PHONE_NAME = 'Celular de teste';
 const SAID = 'zzFALAzz';
