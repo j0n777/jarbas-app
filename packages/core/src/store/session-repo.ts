@@ -132,6 +132,12 @@ export class SessionRepo {
     return new Set(rows.map((r) => r.resume_state));
   }
 
+  /** Session board: the resume state of every session, ended ones included. */
+  resumeStates(): Map<string, string> {
+    const rows = this.store.db.prepare('SELECT id, resume_state FROM sessions WHERE resume_state IS NOT NULL').all() as { id: string; resume_state: string }[];
+    return new Map(rows.map((r) => [r.id, r.resume_state]));
+  }
+
   /** Item 0: resume state -> id of the non-terminal session that holds it (the newest wins). */
   activeResumeOwners(): Map<string, string> {
     const terminal = TERMINAL_STATUSES.map(() => '?').join(', ');

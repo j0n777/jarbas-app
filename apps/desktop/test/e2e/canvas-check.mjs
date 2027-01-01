@@ -234,7 +234,9 @@ try {
     await win(ids[0]).locator('.jw-green').click();
     await sleep(300);
     const max = await box(ids[0]);
-    check('green maximizes', (await win(ids[0]).getAttribute('class')).includes('is-max') && max.width > 1200, `${max.width}x${max.height}`);
+    // it fills what the session list leaves: from the list to the window's right edge
+    const free = await page.evaluate(() => window.innerWidth - (document.querySelector('.jbd-side')?.getBoundingClientRect().right ?? 0));
+    check('green maximizes', (await win(ids[0]).getAttribute('class')).includes('is-max') && max.width > free - 50 && max.width <= free, `${max.width}x${max.height}, free ${free}`);
     await page.screenshot({ path: path.join(shots, '04-maximized.png') });
     await win(ids[0]).locator('.jw-green').click();
     await sleep(300);

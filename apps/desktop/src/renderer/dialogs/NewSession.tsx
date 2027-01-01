@@ -108,7 +108,7 @@ export function NewSessionDialog({ projects, sessions, rpc, dispatch, onClose, p
       ...(prompt.trim().length > 0 ? { initialPrompt: prompt } : {}),
       ...(isolate && isGit ? { isolate: true as const } : {}),
     };
-    rpc.request({ type: 'spawn_session', spec }).then(
+    rpc.request({ type: 'spawn_session', spec, ...(title !== undefined ? { titleTyped: true as const } : {}) }).then(
       (r) => {
         const info = r as { id?: unknown; status?: unknown } | null;
         if (info && info.status === 'error' && typeof info.id === 'string') {

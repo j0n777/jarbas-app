@@ -10,6 +10,7 @@ import { Dialogs } from '../../dialogs/Dialogs';
 import { PairingDialog, type PairingInfo } from '../../dialogs/Pairing';
 import { externalActions } from '../../external/actions';
 import { bridgeActions } from '../../bridges/actions';
+import { boardActions } from '../../board/actions';
 import { onboardingActions } from '../../first-run/actions';
 import { routineActions } from '../../routines/actions';
 import { voiceActions } from '../../voice/actions';
@@ -46,6 +47,7 @@ export function DialogsApp({ host }: { host: PageHost }) {
   const backup = useMemo(() => backupActions(host.api), [host]);
   const external = useMemo(() => externalActions(host.rpc, host.api), [host]);
   const bridges = useMemo(() => bridgeActions(host.rpc, host.api), [host]);
+  const board = useMemo(() => boardActions(host.rpc, host.api), [host]);
   const onboarding = useMemo(() => onboardingActions(host.rpc, host.api), [host]);
   const appearance = useMemo(() => createAppearance(host.api), [host]);
   const hud = useMemo(() => createHudPrefs(host.api), [host]);
@@ -99,7 +101,7 @@ export function DialogsApp({ host }: { host: PageHost }) {
 
   return (
     <div className="jdp-root">
-      <Dialogs store={host.store} rpc={host.rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hud} localModel={localModel} onShowSession={showSession} liveSessionsOnly compose={clipboardCompose} />
+      <Dialogs store={host.store} rpc={host.rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} board={board} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hud} localModel={localModel} onShowSession={showSession} liveSessionsOnly compose={clipboardCompose} />
       {showPairing && <PairingDialog pairing={pairing} rpc={host.rpc} startPairing={startPairing} />}
     </div>
   );

@@ -38,6 +38,8 @@ export interface ExternalSessionsDialogProps {
   refreshProjects?(): Promise<void>;
   /** Only browser-generated (trusted) clicks continue, create a task or open a session; tests turn it off. */
   trustedOnly?: boolean;
+  /** Opens on this session's details (a click in the "Sessões" list). */
+  initial?: ExternalRef;
   /** Platform override for the project match (tests); default: detected. */
   windows?: boolean;
 }
@@ -54,18 +56,18 @@ const OPEN_IN_JARBAS = 'aberta no Jarbas';
  * here. The summary is model output derived from untrusted text: sanitized, shown only in the textarea, never acted on
  * by itself.
  */
-export function ExternalSessionsDialog({ state, actions, onClose, refreshProjects, trustedOnly = true, windows = isWindows() }: ExternalSessionsDialogProps) {
+export function ExternalSessionsDialog({ state, actions, onClose, refreshProjects, initial, trustedOnly = true, windows = isWindows() }: ExternalSessionsDialogProps) {
   const ids = { search: useId(), summary: useId(), preset: useId(), project: useId(), alias: useId() };
   useEffect(() => {
     refreshProjects?.().catch(() => {
       /* the list in the store is still usable */
     });
   }, [refreshProjects]);
-  const [provider, setProvider] = useState<ExternalProvider>('claude');
+  const [provider, setProvider] = useState<ExternalProvider>(initial?.provider ?? 'claude');
   const [sessions, setSessions] = useState<ExternalSession[]>([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | undefined>();
+  const [selectedId, setSelectedId] = useState<string | undefined>(initial?.externalId);
   const [summary, setSummary] = useState<{ entry: ExternalSession; text: string } | undefined>();
   /** "← Voltar" from the summary keeps the text (it cost a model call and may have been edited). */
   const [summaryOpen, setSummaryOpen] = useState(false);

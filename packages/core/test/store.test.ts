@@ -22,7 +22,7 @@ describe('Store', () => {
     const mode = store.db.prepare('PRAGMA journal_mode').get() as { journal_mode: string };
     const ver = store.db.prepare('PRAGMA user_version').get() as { user_version: number };
     expect(mode.journal_mode).toBe('wal');
-    expect(ver.user_version).toBe(17);
+    expect(ver.user_version).toBe(18);
     store.close();
   });
 
@@ -34,7 +34,7 @@ describe('Store', () => {
     v2.prepare("INSERT INTO kv (key, value) VALUES ('rules:/legacy/root', '{}')").run();
     v2.close();
     const store = Store.open(file);
-    expect((store.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
+    expect((store.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(18);
     expect(new ProjectsRepo(store).list()).toEqual([{ root: '/legacy/root', displayRoot: '/legacy/root', realRoot: path.resolve('/legacy/root'), name: 'Legado', createdAt: 7 }]);
     expect(store.db.prepare("SELECT value FROM kv WHERE key = 'rules:/legacy/root'").get()).toEqual({ value: '{}' });
     store.close();
@@ -48,7 +48,7 @@ describe('Store', () => {
     v7.prepare("INSERT INTO messages (conversation_id, ts, role, text) VALUES ('c1', 6, 'user', 'olá avião')").run();
     v7.close();
     const store = Store.open(file);
-    expect((store.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
+    expect((store.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(18);
     expect(store.db.prepare("SELECT id, started_at, read_untrusted, focus_task_id FROM conversations WHERE id = 'c1'").get()).toEqual({
       id: 'c1',
       started_at: 5,
@@ -68,7 +68,7 @@ describe('Store', () => {
     v8.prepare("INSERT INTO tasks (title, status, summary, created_at, updated_at, last_activity_at) VALUES ('t', 'a_fazer', '', 1, 1, 1)").run();
     v8.close();
     const store = Store.open(file);
-    expect((store.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
+    expect((store.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(18);
     expect(store.db.prepare('SELECT title, tainted_write FROM tasks').all()).toEqual([{ title: 't', tainted_write: 0 }]);
     store.close();
   });
@@ -80,7 +80,7 @@ describe('Store', () => {
     v9.prepare("INSERT INTO sessions (id, node_id, kind, preset, project_root, title, role, status, created_at, updated_at, resume_state) VALUES ('s1', 'n', 'pty', 'claude', '/p', 't', 'worker', 'done', 1, 1, 'r')").run();
     v9.close();
     const store = Store.open(file);
-    expect(MIGRATIONS).toHaveLength(17);
+    expect(MIGRATIONS).toHaveLength(18);
     expect(store.db.prepare('SELECT id, resume_state, external_origin FROM sessions').all()).toEqual([{ id: 's1', resume_state: 'r', external_origin: null }]);
     store.close();
   });
@@ -90,7 +90,7 @@ describe('Store', () => {
     Store.open(file).close();
     const store = Store.open(file);
     const ver = store.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    expect(ver.user_version).toBe(17);
+    expect(ver.user_version).toBe(18);
     store.close();
   });
 

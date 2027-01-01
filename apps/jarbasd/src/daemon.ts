@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { hasAgyProjectHooks } from '@jarbas/adapter-pty';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AdapterFactory, AuditLog, AutonomyRepo, ConversationRepo, EventLog, ExternalIndexRepo, MIGRATIONS, MemoryRepo, PermissionCountsRepo, ProjectsRepo, ReflectionRepo, RulesRepo, SessionManager, SessionRepo, SkillProposalRepo, SkillRepo, SkillSourceRepo, SoulRepo, Store, TaskRepo, VaultIndexRepo } from '@jarbas/core';
+import { type AdapterFactory, AuditLog, AutonomyRepo, BoardRepo, ConversationRepo, EventLog, ExternalIndexRepo, MIGRATIONS, MemoryRepo, PermissionCountsRepo, ProjectsRepo, ReflectionRepo, RulesRepo, SessionManager, SessionRepo, SkillProposalRepo, SkillRepo, SkillSourceRepo, SoulRepo, Store, TaskRepo, VaultIndexRepo } from '@jarbas/core';
 import type { OpencodeHost } from '@jarbas/adapter-pty';
 import type { MissionReviewer } from '@jarbas/brain';
 import { getPlatform } from '@jarbas/platform';
 import { BrainModel, DEFAULT_BRAIN_MODEL, PROTOCOL_VERSION, PermissionStyle, type SessionKind, TERMINAL_STATUSES } from '@jarbas/protocol';
+import { BoardService } from './board-service';
 import { BrainBackends, BrainKeys, kvBrainConfig } from './brain-backend';
 import { RouterService } from './router-service';
 import { RouterStore } from './router-store';
@@ -497,6 +498,22 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
       audit: (actor, action, detail) => audit.record(actor, action, detail),
       log,
     });
+    const board = new BoardService({
+      store,
+      repo: new BoardRepo(store),
+      aliases: indexRepo,
+      manager: mgr,
+      ...(indexer ? { indexer } : {}),
+      ...(externalSetup?.homeDir !== undefined ? { homeDir: externalSetup.homeDir } : {}),
+      organizer: () => ('createProvider' in brainSetup ? brainSetup.organize : undefined),
+      workDir: () => {
+        const dir = path.join(opts.dataDir, 'brain', 'board');
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        return dir;
+      },
+      audit: (actor, action, detail) => audit.record(actor, action, detail),
+      log,
+    });
     const srv = await startServer({
       manager: mgr,
       events,
@@ -524,6 +541,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
       ...(media ? { media } : {}),
       ...(pc ? { pc } : {}),
       ...(indexer ? { indexer } : {}),
+      board,
       vault,
       reflection: { repo: new ReflectionRepo(store), skills: skillProposals },
       // Front 4: the skill base under <dataDir>/skillbase (the records in jarbas.db, the files on disk, both verified against each other)

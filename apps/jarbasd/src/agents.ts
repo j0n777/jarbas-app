@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { antigravityPreset, antigravityResumablePreset, withAgyHooks, codexPreset, codexResumablePreset, withCodexHooks, createClaudePreset, geminiPreset, opencodeNative, opencodePreset, type OpencodePreset, HOOK_SCRIPT_PATH, hermesPreset, type PtyPreset, shellPreset, toSpawnCommand } from '@jarbas/adapter-pty';
-import { ClaudeBrainProvider, runCommitDraft, runGrounding, runHandoffSummary, runMissionReview, runReflection } from '@jarbas/brain';
+import { ClaudeBrainProvider, runCommitDraft, runGrounding, runHandoffSummary, runMissionReview, runReflection, runSessionOrganizer } from '@jarbas/brain';
 import type { AdapterFactory, SessionAdapter } from '@jarbas/core';
 import { minimalEnv, resolveExecutable } from '@jarbas/platform';
 import type { SessionInfo } from '@jarbas/protocol';
@@ -323,6 +323,8 @@ export function brainSetupFromProbe(probe: ClaudeProbe, log: Logger): BrainSetup
           ground: (excerpt: string, { workDir }: { workDir: string }) => runGrounding(excerpt, { claudePath, workDir, log }),
           // "Aprovação por missão": does a session's command serve what the user asked it (the same confined call, haiku)
           mission: (state: string, { workDir }: { workDir: string }) => runMissionReview(state, { claudePath, workDir, log }),
+          // session board: groups and short names from titles and folder names (the same confined call, haiku)
+          organize: (state: string, { workDir }: { workDir: string }) => runSessionOrganizer(state, { claudePath, workDir, log }),
           // Fase 4: the title and body of a commit / PR from the diff (the same confined call, haiku; the diff is untrusted)
           draft: (excerpt: string, { workDir }: { workDir: string }) => runCommitDraft(excerpt, { claudePath, workDir, log }),
         }

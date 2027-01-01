@@ -490,6 +490,7 @@ function step(state: UiState, action: UiAction, at: number): { state: UiState; e
             ...(action.projectRoot !== undefined ? { projectRoot: action.projectRoot } : {}),
             ...(action.taskId !== undefined ? { taskId: action.taskId } : {}),
             ...(action.connectionId !== undefined ? { connectionId: action.connectionId } : {}),
+            ...(action.externalRef !== undefined ? { externalRef: action.externalRef } : {}),
           },
         },
         effects: NO_EFFECTS,

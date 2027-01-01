@@ -48,6 +48,8 @@ export interface ModalProps {
   busy?: boolean;
   /** Extra class for the panel. */
   className?: string;
+  /** The content draws its own header (title and close button); the title only names the dialog. */
+  bare?: boolean;
   children: ReactNode;
 }
 
@@ -57,7 +59,7 @@ export interface ModalProps {
  * closes unless busy. Focus return on close is the host's job (it knows what was focused before the first dialog).
  * Lives in its own fixed layer (`data-ui="dialog"`), outside the canvas, so pan/zoom and Space never see it.
  */
-export function Modal({ title, onClose, busy = false, className, children }: ModalProps) {
+export function Modal({ title, onClose, busy = false, className, bare = false, children }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const tabs = useDialogTabs();
@@ -145,21 +147,27 @@ export function Modal({ title, onClose, busy = false, className, children }: Mod
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <header className="jdlg-header">
-          {kind && (
-            <span className="jdlg-icon">
-              <Icon name={kind} />
-            </span>
-          )}
-          <h2 id={titleId} className="jdlg-title">
+        {bare ? (
+          <h2 id={titleId} hidden>
             {title}
           </h2>
-          {onClose && (
-            <button type="button" className="jdlg-close" data-modal-close aria-label="Fechar janela" title="Fechar (Esc)" disabled={busy} onClick={onClose}>
-              <Icon name="close" />
-            </button>
-          )}
-        </header>
+        ) : (
+          <header className="jdlg-header">
+            {kind && (
+              <span className="jdlg-icon">
+                <Icon name={kind} />
+              </span>
+            )}
+            <h2 id={titleId} className="jdlg-title">
+              {title}
+            </h2>
+            {onClose && (
+              <button type="button" className="jdlg-close" data-modal-close aria-label="Fechar janela" title="Fechar (Esc)" disabled={busy} onClick={onClose}>
+                <Icon name="close" />
+              </button>
+            )}
+          </header>
+        )}
         {tabs && (
           <div role="tablist" aria-label="Seções" className="jdlg-tabs">
             {tabs.tabs.map((t) => (

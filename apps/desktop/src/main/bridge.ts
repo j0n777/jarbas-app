@@ -239,7 +239,9 @@ const LONG_REQUESTS: ReadonlySet<string> = new Set([
   'hermes_sessions',
   'hermes_ask',
 ]);
-const requestTimeout = (type: string): number | undefined => (type === 'brain_test' ? BRAIN_TEST_REQUEST_MS : type === 'muse_ask' ? MUSE_REQUEST_MS : LONG_REQUESTS.has(type) ? LONG_REQUEST_MS : undefined);
+/** board_propose asks the model in batches over up to 300 titles. */
+export const BOARD_PROPOSE_REQUEST_MS = 300_000;
+const requestTimeout = (type: string): number | undefined => (type === 'board_propose' ? BOARD_PROPOSE_REQUEST_MS : type === 'brain_test' ? BRAIN_TEST_REQUEST_MS : type === 'muse_ask' ? MUSE_REQUEST_MS : LONG_REQUESTS.has(type) ? LONG_REQUEST_MS : undefined);
 /** The origin (scheme + host + port) of an address, '' when it is empty or unusable. */
 const originOf = (url: string): string => {
   try {

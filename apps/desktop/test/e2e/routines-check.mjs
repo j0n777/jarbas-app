@@ -602,6 +602,8 @@ try {
     await inject(app, claps3());
     const row = await reached(() => (routineRows().length > before.rows ? routineRows().at(-1) : false), 'modo-jarvis ran', 30_000);
     check('three claps run it to the end', JSON.stringify(row) === JSON.stringify({ trigger: 'claps3', actions: 5, ok: true }), JSON.stringify(row));
+    // the row is read from the database; the app's log arrives through a pipe, later on a busy PC
+    await reached(() => world('site').length >= 3, 'the log of the three sites', 10_000);
     check('…the music, then the three sites in order', world('music').length === 1 && world('site').map((l) => JSON.parse(l).url).join(' ') === 'https://endtimes.live/ https://jornalbitcoin.com.br/ https://gasnow.tools/', JSON.stringify(world('site')));
     check('…and the greeting, the two lines of news and the day are spoken', !!(await reached(() => spokenLines() >= before.lines + 4, 'spoken', 20_000)), `${spokenLines() - before.lines} line(s)`);
     await asleep(app);

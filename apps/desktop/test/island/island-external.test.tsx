@@ -9,14 +9,14 @@ import type { UiState } from '../../src/renderer/state/types';
 afterEach(cleanup);
 
 describe('island: external sessions (Plan 3S-2)', () => {
-  it('the Menu has "Sessões externas" in the Trabalho group, right after "Tarefas"; it opens the dialog', () => {
+  it('the Menu has "Sessões externas" in the Trabalho group, after "Tarefas" and "Sessões"; it opens the dialog', () => {
     const openDialog = vi.fn();
     const state: UiState = { ...initialState, conn: 'open' };
     render(<Island state={state} minimized={[]} onFocusSession={() => {}} confirm={async () => null} resolveProposal={async () => null} openDialog={openDialog} />);
     fireEvent.mouseEnter(document.querySelector('[data-ui="island"]')!);
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const work = within(screen.getByRole('group', { name: 'Trabalho' })).getAllByRole('menuitem').map((b) => b.textContent);
-    expect(work.slice(0, 2)).toEqual(['Tarefas', 'Sessões externas']);
+    expect(work.slice(0, 3)).toEqual(['Tarefas', 'Sessões', 'Sessões externas']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sessões externas' }));
     expect(openDialog).toHaveBeenCalledWith('external');
   });

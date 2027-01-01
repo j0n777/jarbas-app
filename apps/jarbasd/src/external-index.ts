@@ -105,11 +105,19 @@ const foldPath = (p: string): string => {
   return process.platform === 'win32' ? s.toLowerCase() : s;
 };
 
+/** Pause between the rounds that read a long history for the first time. */
+const FOLLOW_UP_MS = 1000;
+
 export class ExternalIndexer implements IndexSource {
   readonly #o: ExternalIndexerOptions;
   #timer: NodeJS.Timeout | undefined;
   #inflight: Promise<void> | undefined;
+  /** The last round ran out of time: the next one follows shortly instead of in five minutes. */
+  #more: NodeJS.Timeout | undefined;
   #scannedAt: number | undefined;
+  readonly #changed: (() => void)[] = [];
+  readonly #narrowed: ((kept: ReadonlySet<string>) => void)[] = [];
+  readonly #aliased: ((provider: ScannedProvider, id: string, alias: string | undefined) => void)[] = [];
 
   constructor(o: ExternalIndexerOptions) {
     this.#o = o;
@@ -117,6 +125,26 @@ export class ExternalIndexer implements IndexSource {
 
   #now(): number {
     return (this.#o.now ?? Date.now)();
+  }
+
+  /** Session board: the listing may have changed (a round ended, or the scope did). */
+  onChange(listener: () => void): void {
+    this.#changed.push(listener);
+  }
+
+  /** Session board: the user turned the index off or limited it to folders; `kept` (`provider:id`) is what stays in scope. */
+  onNarrow(listener: (kept: ReadonlySet<string>) => void): void {
+    this.#narrowed.push(listener);
+  }
+
+  /** Session board: the user (or the brain for the user) named a session of another tool, or cleared the name. */
+  onAlias(listener: (provider: ScannedProvider, id: string, alias: string | undefined) => void): void {
+    this.#aliased.push(listener);
+  }
+
+  /** A history too long for one round is still being read. */
+  filling(): boolean {
+    return this.active() && (this.#more !== undefined || (this.#inflight !== undefined && this.#scannedAt === undefined));
   }
 
   active(): boolean {
@@ -136,6 +164,12 @@ export class ExternalIndexer implements IndexSource {
   stopSync(): void {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = undefined;
+    this.#forgetMore();
+  }
+
+  #forgetMore(): void {
+    if (this.#more) clearTimeout(this.#more);
+    this.#more = undefined;
   }
 
   async stop(): Promise<void> {
@@ -160,6 +194,8 @@ export class ExternalIndexer implements IndexSource {
     const inScope = (cwd: string | undefined): boolean => scope.mode === 'all' || (cwd !== undefined && wanted.includes(foldPath(cwd)));
     const max = this.#o.maxRows ?? EXTERNAL_INDEX_MAX;
     let partial = false;
+    let progress = false;
+    this.#forgetMore();
     for (const provider of PROVIDERS) {
       const counts = this.#o.repo.counts();
       const others = counts.total - counts.byProvider[provider];
@@ -174,8 +210,18 @@ export class ExternalIndexer implements IndexSource {
       for (const s of r.skips) this.#o.repo.markSkip(provider, s.fileRel, s.mtime, s.size);
       this.#o.repo.removeMissing(provider, r.seen);
       if (!r.complete) partial = true;
+      if (r.reads > 0) progress = true;
     }
-    this.#scannedAt = this.#now();
+    // the scope may have been turned off meanwhile; a round that read nothing would only repeat itself
+    if (partial && progress && this.#timer && this.active()) {
+      this.#more = setTimeout(() => {
+        this.#more = undefined;
+        void this.scanNow().catch((err: unknown) => this.#o.log('external index: scan failed', { error: err instanceof Error ? err.message : String(err) }));
+      }, FOLLOW_UP_MS);
+      this.#more.unref();
+    }
+    this.#scannedAt = this.#more ? undefined : this.#now();
+    for (const l of this.#changed) l();
     this.#o.audit('external_index_scan', { sessions: this.#o.repo.counts().total, ms: this.#now() - started, partial });
   }
 
@@ -190,8 +236,16 @@ export class ExternalIndexer implements IndexSource {
     const before = this.#o.scope.get();
     const next: Scope = { mode, folders: mode === 'folders' ? list : [] };
     const changed = before.mode !== next.mode || before.folders.length !== next.folders.length || before.folders.some((f, i) => f !== next.folders[i]);
+    // what stays is read before the purge: a row not known to be in the new folders counts as outside them
+    const kept = new Set<string>();
+    if (mode === 'folders' && changed) {
+      const wanted = new Set(next.folders.map(foldPath));
+      for (const r of this.#o.repo.list()) if (r.cwd !== undefined && wanted.has(foldPath(r.cwd))) kept.add(`${r.provider}:${r.externalId}`);
+    }
     if (changed) this.#o.repo.purge();
     this.#o.scope.set(next);
+    if (mode === 'off' || (mode === 'folders' && changed)) for (const l of this.#narrowed) l(kept);
+    for (const l of this.#changed) l();
     this.#scannedAt = changed ? undefined : this.#scannedAt;
     this.#o.audit('external_index_mode', { mode, folders: next.folders.length });
     if (this.active()) void this.scanNow().catch((err: unknown) => this.#o.log('external index: scan failed', { error: err instanceof Error ? err.message : String(err) }));
@@ -204,7 +258,7 @@ export class ExternalIndexer implements IndexSource {
       const c = this.#o.repo.counts();
       return {
         mode: scope.mode,
-        scanning: this.#inflight !== undefined,
+        scanning: this.#inflight !== undefined || this.#more !== undefined,
         persisted: true,
         ...(this.#scannedAt !== undefined ? { scannedAt: this.#scannedAt } : {}),
         total: c.total,
@@ -330,9 +384,11 @@ export class ExternalIndexer implements IndexSource {
     if (clean.length > SESSION_NAME_MAX) throw new Error('nome inválido');
     if (clean === '') {
       this.#o.repo.setAlias(provider, id, null, this.#now());
+      for (const l of this.#aliased) l(provider, id, undefined);
       return undefined;
     }
     this.#o.repo.setAlias(provider, id, clean, this.#now());
+    for (const l of this.#aliased) l(provider, id, clean);
     return clean;
   }
 }

@@ -1,4 +1,5 @@
 import type {
+  ExternalRef,
   AutonomyState,
   BridgeWait,
   BackupState,
@@ -166,7 +167,7 @@ export interface UiState {
   /** Recently resolved requests, for the island's feedback (bounded; old ones dropped). */
   resolutions: ApprovalResolution[];
   /** Dialog requested by a quick action, if any. */
-  dialog?: { kind: DialogKind; projectRoot?: string; taskId?: number; /** the Conexões dialog highlights this connection (the brain's abrir_tela) */ connectionId?: string };
+  dialog?: { kind: DialogKind; projectRoot?: string; taskId?: number; /** the Conexões dialog highlights this connection (the brain's abrir_tela) */ connectionId?: string; /** the Sessões externas dialog opens on this session (the session list's click) */ externalRef?: ExternalRef };
   claudeAsks: ClaudeAsk[];
   /** Claude Code permission requests waiting for a click (plan permissoes; daemon pushes + list_permission_cards). */
   permissionCards: PermissionCardView[];
@@ -242,7 +243,7 @@ export type UiLocalAction =
   | { type: 'ui:at'; at: number; action: UiAction }
   | { type: 'ui:close_session'; sessionId: string }
   /** `projectRoot`: canonical root of a registered project to preselect. */
-  | { type: 'ui:open_dialog'; kind: DialogKind; projectRoot?: string; taskId?: number; connectionId?: string }
+  | { type: 'ui:open_dialog'; kind: DialogKind; projectRoot?: string; taskId?: number; connectionId?: string; externalRef?: ExternalRef }
   | { type: 'ui:close_dialog' }
   | { type: 'ui:sync_error'; error: boolean }
   | { type: 'ui:seq_reset' }
