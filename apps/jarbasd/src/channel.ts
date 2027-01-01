@@ -22,7 +22,7 @@ export const isVoiceOrigin = (origin: BrainSayOrigin | undefined): boolean => or
  */
 export function channelMarker(origin: BrainSayOrigin | undefined, now: Date): string {
   const canal =
-    origin === 'voice' ? 'canal voz' : origin === 'voice_followup' ? 'canal voz (continuação)' : origin === 'routine' ? 'canal texto (rotina)' : 'canal texto';
+    origin === 'voice' ? 'canal voz' : origin === 'voice_followup' ? 'canal voz (continuação)' : origin === 'routine' ? 'canal texto (rotina)' : origin === 'remote' ? 'canal texto (celular)' : 'canal texto';
   return `[sistema Jarbas: ${canal} · ${formatLocalDateTime(now)}]`;
 }
 

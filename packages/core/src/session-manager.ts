@@ -192,6 +192,8 @@ interface Live {
   idleStart: boolean;
   /** When the user pressed Esc (a lone `\x1b` key) in this attachment, until the next input or hook: the turn was probably cut short, no `Stop` will come. */
   interruptedAt: number | undefined;
+  /** A turn of this attachment ended (a Stop hook) and nothing was typed, sent or hooked since: see atPrompt(). */
+  atPrompt: boolean;
   /** A Claude Bash line seen in this attachment may have changed the shell's folder (the gate asks for folder-relative lines, whatever `cwd` says). */
   cwdChanged: boolean;
   /** Bash lines that may change folder and may still be running (request ids). Empty: the folder Claude reports is the shell's. */
@@ -217,6 +219,9 @@ const AGY_TRUST = /Doyoutrustthecontents|Yes,Itrustthisfolder/;
 /** The hint under agy's idle prompt: until it is on screen nothing is typed (a status line without it keeps typing off). */
 const AGY_READY = '?forshortcuts';
 const AGY_TRUST_ASK = 'agy-trust';
+/** What a terminal writes by itself (focus in and out, cursor position, device attributes): nobody typed it. */
+// eslint-disable-next-line no-control-regex
+const TERMINAL_REPORTS = /^(?:\x1b\[[IO]|\x1b\[\d+;\d+R|\x1b\[[?>][\d;]*c)+$/;
 // eslint-disable-next-line no-control-regex
 const AGY_ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]/g;
 /** Enter, Esc or Ctrl+C answer the trust menu; arrows only move in it. */
@@ -598,6 +603,7 @@ export class SessionManager {
     if (live.mission.at(-1) !== text) live.mission = [...live.mission, text].slice(-MISSION_KEPT);
     live.busy = true;
     live.idleStart = false;
+    live.atPrompt = false;
     live.interruptedAt = undefined;
     live.lastActivity = this.now(); // what was sent counts as activity: the silence clock starts now, not at the last output
     // `auditChars` (a hand-off summary): the audit holds only the size, never the text
@@ -632,6 +638,7 @@ export class SessionManager {
       this.closeTerminalAsks(sessionId, live, (ask, id) => ask.inTerminal === true || id === CODEX_REVIEW_ASK, NO_CONFIRMATION);
       this.resumeIfNoAsks(sessionId, live);
     }
+    if (!TERMINAL_REPORTS.test(data)) live.atPrompt = false; // a half-typed line or an open menu, Enter or not
     if (/[\r\n]/.test(data)) {
       live.busy = true; // Enter submits whatever was typed: a turn may start
       live.idleStart = false;
@@ -643,6 +650,16 @@ export class SessionManager {
       live.lastActivity = this.now();
     }
     await live.adapter.sendRaw(data);
+  }
+
+  /**
+   * Positive evidence that the agent waits at its prompt: a turn of this attachment ended (a Stop hook), nothing was
+   * typed, sent or hooked since, and no approval is on screen. Unlike isIdle, silence is never enough, so a screen the
+   * daemon hears nothing about (trust a folder, hooks not reviewed) is never "at the prompt".
+   */
+  atPrompt(sessionId: string): boolean {
+    const live = this.activeLive(sessionId);
+    return live !== undefined && live.atPrompt && !this.askOpen(sessionId, live);
   }
 
   /** Resizes the session's terminal (no audit: purely presentational, and frequent). */
@@ -751,6 +768,7 @@ export class SessionManager {
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
+    live.atPrompt = false;
     live.interruptedAt = undefined;
     this.noteExternalSessionId(sessionId, live, payload.session_id);
     const { requestId, matchable } = this.requestIdFor(live, payload.tool_use_id);
@@ -885,6 +903,7 @@ export class SessionManager {
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
+    live.atPrompt = false;
     live.interruptedAt = undefined;
     this.noteExternalSessionId(sessionId, live, payload.session_id);
     const requestId = this.matchingAsk(live, payload.tool_use_id);
@@ -915,6 +934,7 @@ export class SessionManager {
     const payload = this.toolPayload(raw, 'PostToolUseFailure');
     if (payload.tool_use_id !== undefined) live.movers.delete(payload.tool_use_id);
     live.lastActivity = this.now();
+    live.atPrompt = false;
     this.noteExternalSessionId(sessionId, live, payload.session_id);
     const requestId = this.matchingAsk(live, payload.tool_use_id);
     if (requestId !== undefined) this.closeTerminalAsks(sessionId, live, (_ask, id) => id === requestId, 'ferramenta falhou ou foi negada');
@@ -928,6 +948,7 @@ export class SessionManager {
     live.movers.clear();
     const payload = HookBatchPayload.parse(raw);
     live.lastActivity = this.now();
+    live.atPrompt = false;
     this.noteExternalSessionId(sessionId, live, payload.session_id);
     this.closeTerminalAsks(sessionId, live, () => true, NO_CONFIRMATION);
     this.resumeIfNoAsks(sessionId, live);
@@ -944,6 +965,7 @@ export class SessionManager {
     live.lastActivity = this.now();
     live.busy = true;
     live.idleStart = false;
+    live.atPrompt = false;
     live.interruptedAt = undefined;
     this.noteExternalSessionId(sessionId, live, payload.session_id);
   }
@@ -962,6 +984,7 @@ export class SessionManager {
     live.lastActivity = this.now();
     live.busy = false;
     live.idleStart = false;
+    live.atPrompt = true;
     live.interruptedAt = undefined;
     this.noteExternalSessionId(sessionId, live, payload.session_id);
     this.closeTerminalAsks(sessionId, live, () => true, NO_CONFIRMATION);
@@ -1198,7 +1221,7 @@ export class SessionManager {
         this.fail(id, err);
       }
     });
-    const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), movers: new Set(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, interruptedAt: undefined, cwdChanged: false, mission: [], tail: '' };
+    const live: Live = { adapter, unsubscribe, lastActivity: this.now(), pending: new Set(), terminalAsks: new Map(), movers: new Set(), seenToolUseIds: new Set(), inferredClosed: new Set(), externalSessionId: undefined, lastResumeState: undefined, stopping: false, busy: true, idleStart: !withPrompt, atPrompt: false, interruptedAt: undefined, cwdChanged: false, mission: [], tail: '' };
     const first = this.get(id)?.initialPrompt;
     if (first !== undefined) live.mission.push(first);
     if (this.get(id)?.preset === 'antigravity') live.agyStarting = new Set();
@@ -1297,6 +1320,7 @@ export class SessionManager {
   }
 
   private handlePermission(id: string, live: Live, request: PermissionRequest): void {
+    live.atPrompt = false;
     const info = this.mustGet(id);
     this.record(id, { type: 'permission_request', request });
     const result = evaluatePermission(request, {

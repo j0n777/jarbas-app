@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,7 +32,11 @@ import { DockPlacementStore } from './dock-placement';
 import { CanvasWindowStore } from './window-state';
 import { CSP, appIconPath, daemonReadyTimeoutMs, daemonSpawnSpec, findRepoRoot, isAllowedRequest, parseAppArgs } from './config';
 import { LayoutStore, type Log } from './layout-store';
+import { JarbasClient } from '@jarbas/client';
 import { McpSecretVault } from './mcp-vault';
+import { fakeTailscale, isFakeTailscaleAllowed } from './remote/fake-gate';
+import { RemoteGateway } from './remote/gateway';
+import { exec as remoteExec, generateVapid, qr, sendPush, tailscaleExe } from './remote/system';
 import { createNotifier } from './notifier';
 import { IslandStore } from './island-store';
 import { AppTray, HUD_SHORTCUT, ISLAND_SHORTCUT, MENU_SHORTCUT, TRAY_NOTICE, closeToTray } from './tray';
@@ -309,6 +314,7 @@ function onLoaded(kind: WindowKind, _w: WindowLike): void {
   vision?.resend();
   routines?.resend();
   backup?.resend();
+  emitRemote();
   chatExport?.resend();
   localModel?.resend();
   emitAppearance();
@@ -318,6 +324,11 @@ function onLoaded(kind: WindowKind, _w: WindowLike): void {
 }
 
 let hudWorld: WorldFeedService | undefined;
+let remote: RemoteGateway | undefined;
+
+function emitRemote(): void {
+  if (remote) emit({ type: 'remote_state', state: remote.view() });
+}
 
 /**
  * The guided first run (Item 0): `first-run.json` is main's. The renderer opens the dialog by itself while the state is
@@ -643,6 +654,8 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     fireRoutine: (id) => routines?.fireByRouter(id) ?? false,
     // Plan 3S-1: the "Backup" dialog's messages go to main's BackupService (never to the daemon)
     onBackup: (m) => backup?.onRenderer(m),
+    // "Celular": main's RemoteGateway (never to the daemon)
+    onRemote: (m) => void remote?.handle(m),
     // Plan 3S-2: "Importar exportação do claude.ai…" goes to main's ChatExportService (never to the daemon)
     // ("Copiar comando" / "Copiar link" / "Abrir no navegador": main builds the text and the link from a UUID)
     onExternal: (m) => (m.type === 'chat_export_pick' ? chatExport?.onRenderer(m) : externalLinks?.onRenderer(m)),
@@ -665,6 +678,7 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
       vision?.onDaemonConnected();
       routines?.onDaemonConnected();
       backup?.onDaemonConnected();
+      remote?.onDaemonConnected();
       chatExport?.onDaemonConnected();
       // the local model, when it is the active brain, starts again in the background (once per run)
       void localModel?.onControlOpen();
@@ -683,6 +697,7 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
       routines?.onDaemonDisconnected();
       vision?.onDaemonDisconnected();
       backup?.onDaemonDisconnected();
+      remote?.onDaemonDisconnected();
     },
     log,
     isDaemonAlive: (info) => supervisor?.isAlive(info) ?? false,
@@ -691,6 +706,30 @@ Uma skill é instrução para o agente: você viu o texto inteiro na tela? Ela n
     onRetry: () => startDaemon(),
   });
   const b = bridge;
+
+  // The phone (off by default): a loopback server published by Tailscale Serve; it only ever holds the `remote` credential
+  // TEST ONLY (the remote e2e): a fake tailscale in place of the real program, never in a packaged app
+  const fakeTs = !app.isPackaged && isFakeTailscaleAllowed(process.env, runtimeDir) ? fakeTailscale(runtimeDir) : undefined;
+  if (fakeTs) log('TEST ONLY: fake tailscale enabled (JARBAS_TEST_TAILSCALE=fake with a temporary data dir)');
+  remote = new RemoteGateway({
+    dataFile: path.join(app.getPath('userData'), 'remote.json'),
+    staticDir: path.join(here, '../mobile'),
+    crypto: { isAvailable: () => safeStorage.isEncryptionAvailable(), encrypt: (t) => safeStorage.encryptString(t), decrypt: (c) => safeStorage.decryptString(c) },
+    access: { open: () => b.openRemoteAccess(), close: () => b.closeRemoteAccess(), risk: () => b.getRemoteRisk(), setRisk: (on) => b.setRemoteRisk(on) },
+    createClient: (o) => new JarbasClient(o),
+    tailscaleExe,
+    exec: remoteExec,
+    sendPush,
+    generateVapid,
+    qr,
+    now: () => Date.now(),
+    random: (n) => randomBytes(n),
+    pcName: os.hostname(),
+    log,
+    onChange: () => emitRemote(),
+    ...fakeTs,
+  });
+  void remote.init().catch((err) => log('remote: could not start', { error: err instanceof Error ? err.name : 'unknown' }));
 
   const music = new SpotifyPlayer({ log });
 
@@ -1176,6 +1215,7 @@ app.on('before-quit', (e) => {
       pc?.close();
       pcBar?.close();
       pcHelper?.stop();
+      void remote?.close();
       void pcWinMcp?.close();
       void browserMcp?.stop();
       windows?.close();

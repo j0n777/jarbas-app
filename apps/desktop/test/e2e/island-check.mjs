@@ -158,7 +158,7 @@ try {
     check('Menu → Voz e autonomia → Voz carries the "baixe os motores" badge', (await page.locator('[role="menuitem"] .jq-badge').allInnerTexts()).join('|') === 'baixe os motores');
     check(
       'the Menu lists Trabalho / Mente / Capacidades / Voz e autonomia / Sistema',
-      groups.join(' | ') === 'Trabalho: Tarefas, Sessões, Sessões externas, Projetos | Mente: Memória | Capacidades: Cérebro, Conexões, Skills, Rotinas, Outros agentes, Mapa ao vivo | Voz e autonomia: Voz, Autonomia | Sistema: Backup, Painel (HUD), Ajuda e tutorial, O que pedir, Recolher para a ilha, Modo sistema, Sair do Jarbas',
+      groups.join(' | ') === 'Trabalho: Tarefas, Sessões, Sessões externas, Projetos | Mente: Memória | Capacidades: Cérebro, Conexões, Skills, Rotinas, Outros agentes, Celular, Mapa ao vivo | Voz e autonomia: Voz, Autonomia | Sistema: Backup, Painel (HUD), Ajuda e tutorial, O que pedir, Recolher para a ilha, Modo sistema, Sair do Jarbas',
       groups.join(' | '),
     );
     const box = await page.evaluate(() => {

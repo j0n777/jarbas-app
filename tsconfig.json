@@ -13,5 +13,5 @@
     "noEmit": true
   },
   "include": ["packages/**/src/**/*.ts", "packages/**/test/**/*.ts", "apps/**/src/**/*.ts", "apps/**/test/**/*.ts", "vitest.config.ts", "vitest.setup.ts"],
-  "exclude": ["apps/desktop/**"]
+  "exclude": ["apps/desktop/**", "apps/mobile/**"]
 }

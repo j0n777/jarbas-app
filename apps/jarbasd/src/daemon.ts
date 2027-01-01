@@ -373,6 +373,14 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
         else txStore.db.prepare('DELETE FROM kv WHERE key = ?').run('voice_risk');
       },
     };
+    // "Aprovar destrutivo pelo celular": off until the user's click
+    const remoteRisk = {
+      get: () => (txStore.db.prepare('SELECT value FROM kv WHERE key = ?').get('remote_risk') as { value: string } | undefined)?.value === 'on',
+      set: (on: boolean) => {
+        if (on) txStore.db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('remote_risk', 'on');
+        else txStore.db.prepare('DELETE FROM kv WHERE key = ?').run('remote_risk');
+      },
+    };
     // The model the brain runs on ('sonnet' until the user picks one; an unreadable value reads as the default): lighter than the
     // CLI's own default, for the voice latency
     const brainModel: BrainModelStore = {
@@ -560,6 +568,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<RunningDaemon> {
       brain: { credential: brainCredential, audit, setup: brainSetup, session: kvBrainSession(store), model: brainModel, backends: brainBackends },
       permissions: { counts: new PermissionCountsRepo(store), style: permissionStyle, audit },
       voiceRisk,
+      remoteRisk,
       router: { service: routerService, store: routerStore, keySet: () => brainKeys.has('openrouter') },
       grounding: { keys: brainKeys, store, ...(opts.router?.fetch ? { fetch: opts.router.fetch } : {}) },
       memory: {

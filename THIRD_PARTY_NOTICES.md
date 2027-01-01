@@ -26,7 +26,7 @@ Downloaded from [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) at commi
 
 ## npm dependencies
 
-Listed in `pnpm-lock.yaml`. `pnpm licenses list` shows the license of each one.
+Listed in `pnpm-lock.yaml`. `pnpm licenses list` shows the license of each one. `web-push` is under the MPL-2.0 and is used unmodified.
 
 ## Trademarks
 

@@ -5,11 +5,17 @@
 // Code does: it runs the session's real hook script (the command of the `--settings` file it was started with, with the
 // PTY's own JARBAS_HOOK_* env) with a PreToolUse payload, and records the answer in `<JARBAS_FAKE_AGENT_LOG>.hooks`
 // (one JSON line: tool, decision, reason; never the text). `<Tool>` is Bash (text = the command), WebFetch (text = the
-// url) or any other name (text ignored, empty input).
+// url), BashUnsandboxed (Bash with dangerouslyDisableSandbox) or any other name (text ignored, empty input). `n` in the
+// record counts the `hook` lines, so a test knows which request was answered.
+//
+// With a file `<JARBAS_FAKE_AGENT_LOG>.demo` (the phone demo video) it does not echo what is typed and says in plain
+// Portuguese what it asks and what happened.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 
 const log = process.env.JARBAS_FAKE_AGENT_LOG;
+const demo = !!log && fs.existsSync(`${log}.demo`);
+if (demo) process.stdin.setRawMode?.(true);
 if (log) fs.appendFileSync(log, `${JSON.stringify({ at: Date.now(), argv: process.argv.slice(2) })}\n`);
 
 /** The hook script of this launch: the second quoted word of the PreToolUse command in the `--settings` file. */
@@ -28,8 +34,10 @@ function hookScript() {
 function askHook(tool, text, n) {
   const script = hookScript();
   if (!script) return;
-  const input = tool === 'Bash' ? { command: text } : tool === 'WebFetch' ? { url: text } : {};
-  const payload = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'fake', tool_name: tool, tool_input: input, tool_use_id: `fake-${Date.now()}-${n}` });
+  const unsandboxed = tool === 'BashUnsandboxed';
+  const name = unsandboxed ? 'Bash' : tool;
+  const input = name === 'Bash' ? { command: text, ...(unsandboxed ? { dangerouslyDisableSandbox: true } : {}) } : name === 'WebFetch' ? { url: text } : {};
+  const payload = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'fake', tool_name: name, tool_input: input, tool_use_id: `fake-${Date.now()}-${n}` });
   const child = spawn(process.execPath, [script], { env: process.env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   let out = '';
   child.stdout.on('data', (d) => (out += d));
@@ -41,13 +49,14 @@ function askHook(tool, text, n) {
       // an unreadable answer is recorded as such
     }
     const decision = reply.permissionDecision ?? 'none';
-    if (log) fs.appendFileSync(`${log}.hooks`, `${JSON.stringify({ at: Date.now(), tool, decision, reason: reply.permissionDecisionReason ?? '' })}\n`);
-    process.stdout.write(`hook:${decision}\r\n`);
+    if (log) fs.appendFileSync(`${log}.hooks`, `${JSON.stringify({ at: Date.now(), n, tool: name, decision, reason: reply.permissionDecisionReason ?? '' })}\n`);
+    const said = decision === 'allow' ? '✓ Liberado. Rodando o comando… pronto.' : '✗ Recusado. Não rodei nada.';
+    process.stdout.write(demo ? `${said}\r\n` : `hook:${decision}\r\n`);
   });
   child.stdin.end(payload);
 }
 
-process.stdout.write('fake claude pronto>');
+process.stdout.write(demo ? 'Agente de demonstração pronto.\r\n' : 'fake claude pronto>');
 let buf = '';
 let hooks = 0;
 process.stdin.setEncoding('utf8');
@@ -60,6 +69,7 @@ process.stdin.on('data', (d) => {
     if (line === 'exit') process.exit(0);
     const m = /^hook (\S+)(?: (.*))?$/.exec(line);
     if (m) {
+      if (demo) process.stdout.write(`\r\n● Posso rodar este comando?\r\n  ${m[2] ?? ''}\r\n`);
       askHook(m[1], m[2] ?? '', ++hooks);
       continue;
     }

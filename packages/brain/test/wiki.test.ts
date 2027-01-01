@@ -63,7 +63,7 @@ describe('the manual in docs/wiki', () => {
   it('has the twenty pages of the spec plus "primeiros-passos" (Item 0) and "permissoes", all valid (id = file name, fixed model, five sections)', () => {
     expect(problems).toEqual([]);
     expect(pages.map((p) => p.id).sort()).toEqual([...WIKI_PAGE_ORDER].sort());
-    expect(pages).toHaveLength(34);
+    expect(pages).toHaveLength(35);
     for (const p of pages) {
       expect(p.secoes.map((s) => s.heading), p.id).toEqual([...WIKI_SECTIONS]);
       expect(p.resumo.length, p.id).toBeLessThanOrEqual(WIKI_RESUMO_MAX);
@@ -72,7 +72,7 @@ describe('the manual in docs/wiki', () => {
 
   it('is found at runtime from the repository, and cached', () => {
     expect(findWikiDir()).toBe(WIKI_DIR);
-    expect(loadWiki().pages).toHaveLength(34);
+    expect(loadWiki().pages).toHaveLength(35);
     expect(loadWiki()).toBe(loadWiki());
   });
 
@@ -140,7 +140,7 @@ describe('the manual in docs/wiki', () => {
 
   it('builds the index: one line per page, "id — resumo — onde", in the spec order', () => {
     const lines = buildWikiIndex().split('\n');
-    expect(lines).toHaveLength(34);
+    expect(lines).toHaveLength(35);
     expect(lines.map((l) => l.split(' — ')[0])).toEqual([...WIKI_PAGE_ORDER]);
     for (const l of lines) {
       const [id, resumo, onde] = l.split(' — ');

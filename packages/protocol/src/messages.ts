@@ -26,6 +26,7 @@ import { BrainApiKeyField, BrainApiModelPatch, BrainApiProviderId, BrainCustomUr
 import { GitRequests } from './git-review';
 import { OpenScreen, ScreenId } from './screens';
 import { BRIDGE_TEXT_MAX, BridgeWait, GrokKeyField, GrokReplyView, GrokSettingsPatch, HERMES_PROFILE_ID_RE, MUSE_THREAD_RE } from './bridges';
+import { RemoteMessages } from './remote';
 import { BoardMessages, SessionBoardUpdate } from './organizer';
 import { AnswerDecision, CardOutcomeWire, LearnedKind, LearnOffer, PermissionCard, PermissionStyle } from './permission-card';
 
@@ -33,9 +34,10 @@ const reqId = z.string().min(1).max(64);
 
 /**
  * What a connection may do: 'control' acts, 'read' only observes (list_sessions, list_projects, replay, health) and may
- * pair (pair_request / pair_confirm); everything brain_* is control-only.
+ * pair (pair_request / pair_confirm); everything brain_* is control-only. 'remote' is the phone's gateway: a closed list of
+ * messages and pushes, with stricter rules (see the daemon's remote-access).
  */
-export const Capability = z.enum(['control', 'read']);
+export const Capability = z.enum(['control', 'read', 'remote']);
 export type Capability = z.infer<typeof Capability>;
 
 export const Project = z.object({ root: z.string(), displayRoot: z.string(), realRoot: z.string(), name: z.string(), createdAt: z.number().int(), /** Additive: the folder is a git repository (the daemon checks it when listing), so "ramo isolado" is offered. */ git: z.boolean().optional() });
@@ -57,6 +59,7 @@ export const ProjectRulesSchema = z.object({ allowCommands: AllowCommands, learn
 const positiveId = z.number().int().positive();
 
 export const ClientMessage = z.discriminatedUnion('type', [
+  ...RemoteMessages,
   ...BoardMessages,
   z.object({ type: z.literal('list_sessions'), reqId }),
   /** origin (Plan 3S-2, additive): the external session a hand-off came from; the daemon resolves it and stores it with the session. */

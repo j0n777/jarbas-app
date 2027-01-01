@@ -15,8 +15,15 @@ export const LearnedKind = z.enum(['command_exact', 'command_prefix', 'tool_doma
 export const LearnOffer = z.object({ kind: LearnedKind, label: z.string().max(200) }).strict();
 export type LearnOffer = z.infer<typeof LearnOffer>;
 
+/** Longest body a phone is shown; a longer one is cut and can only be approved on the PC. */
+export const PHONE_BODY_MAX = 8000;
+/** The whole request, as remote clients get it (list and push) and nobody else. */
+export const PhoneView = z.object({ mayApprove: z.boolean(), body: z.string().max(PHONE_BODY_MAX), truncated: z.boolean() }).strict();
+export type PhoneView = z.infer<typeof PhoneView>;
+
 export const PermissionCard = z
   .object({
+    phone: PhoneView.optional(),
     id: z.string().min(1).max(200),
     number: z.number().int().positive(),
     sessionId: z.string(),

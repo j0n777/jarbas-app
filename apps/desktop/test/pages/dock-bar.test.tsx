@@ -195,7 +195,7 @@ describe('DockBar (spec §2: counts, autonomy, mic, quick actions, Canvas, appro
     expect(MENU_DIALOGS.map((g) => [g.title, g.items.map((i) => i.label)])).toEqual([
       ['Trabalho', ['Tarefas', 'Sessões', 'Sessões externas', 'Projetos']],
       ['Mente', ['Memória']],
-      ['Capacidades', ['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes']],
+      ['Capacidades', ['Cérebro', 'Conexões', 'Skills', 'Rotinas', 'Outros agentes', 'Celular']],
       ['Voz e autonomia', ['Voz', 'Autonomia']],
       ['Sistema', ['Backup', 'Painel (HUD)', 'Ajuda e tutorial', 'O que pedir']],
     ]);

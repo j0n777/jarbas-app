@@ -17,6 +17,7 @@ import { boardActions } from './board/actions';
 import { onboardingActions } from './first-run/actions';
 import { createAppearance } from './appearance/appearance';
 import { createHudPrefs } from './appearance/hud-prefs';
+import { createRemotePrefs } from './remote/prefs';
 import { createLocalModelPrefs } from './local-model/prefs';
 import { forwardOpenMenu } from './quick-menu/open-menu';
 
@@ -56,6 +57,7 @@ const onboarding = onboardingActions(rpc, window.jarbas);
 const appearance = createAppearance(window.jarbas);
 /** The Painel (HUD) dialog's saved choice (main's `hud_state`). */
 const hudPrefs = createHudPrefs(window.jarbas);
+const remotePrefs = createRemotePrefs(window.jarbas);
 /** "Modelo local" (Cérebro dialog): main's `local_model_state`. */
 const localModelPrefs = createLocalModelPrefs(window.jarbas);
 /** Last connection/pairing state seen, so a message that arrives before App subscribes (e.g. right after a reload) is not lost. */
@@ -135,7 +137,7 @@ export function App() {
           )}
         </div>
       )}
-      <Dialogs store={store} rpc={rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} board={board} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hudPrefs} localModel={localModelPrefs} onShowSession={showSession} />
+      <Dialogs store={store} rpc={rpc} geometry={geometry} voice={voice} routines={routines} backup={backup} external={external} board={board} bridges={bridges} onboarding={onboarding} appearance={appearance} hud={hudPrefs} remote={remotePrefs} localModel={localModelPrefs} onShowSession={showSession} />
       {showPairing && <PairingDialog pairing={pairing} rpc={rpc} startPairing={startPairing} />}
     </div>
   );

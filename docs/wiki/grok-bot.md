@@ -47,7 +47,7 @@ Uma ponte opcional para o Grok Bot, pelo webhook oficial das rotinas dele. O Jar
 
 ## Perguntas frequentes
 
-**O Grok Bot pode usar o Jarbas?** Não. O Grok Bot só conecta a servidores MCP remotos com endereço público, e o Jarbas não abre nenhuma porta para a internet. É uma escolha de segurança: aberto, ele daria acesso às suas sessões e ao seu computador.
+**O Grok Bot pode usar o Jarbas?** Não. O Grok Bot só conecta a servidores MCP remotos com endereço público, e o Jarbas não abre nenhuma porta para a internet (o acesso pelo celular fica dentro da sua rede Tailscale). É uma escolha de segurança: aberto, ele daria acesso às suas sessões e ao seu computador.
 
 **Cancelei o envio. Ele parou?** O Jarbas para de esperar, mas a execução pode já ter começado do outro lado.
 

@@ -37,6 +37,7 @@ import {
   VoiceStopSpeakingRequest,
 } from '@jarbas/protocol';
 import { z } from 'zod';
+import { RemoteUiMessages, RemoteView } from './remote-ipc';
 import { VisionState } from './vision-ipc';
 
 /** The only Electron IPC channels in use. */
@@ -292,7 +293,7 @@ export const Effects3D = z.enum(['ligado', 'leve', 'desligado']);
 export type Effects3D = z.infer<typeof Effects3D>;
 
 /** The dialogs the island/dock quick actions open (the renderer's `state.dialog.kind`; shared so the dock can ask main for one). */
-export const DialogKindSchema = z.enum(['new_session', 'register_project', 'project_rules', 'memories', 'soul', 'tasks', 'autonomy', 'voice', 'voice_setup', 'routines', 'backup', 'external', 'first_run', 'connections', 'brain', 'vault', 'reflections', 'skills', 'help', 'commands', 'hud', 'agents', 'sessions']);
+export const DialogKindSchema = z.enum(['new_session', 'register_project', 'project_rules', 'memories', 'soul', 'tasks', 'autonomy', 'voice', 'voice_setup', 'routines', 'backup', 'external', 'first_run', 'connections', 'brain', 'vault', 'reflections', 'skills', 'help', 'commands', 'hud', 'agents', 'remote', 'sessions']);
 export type DialogKind = z.infer<typeof DialogKindSchema>;
 /** The inner tab a quick action may ask for: the camera indicator opens Voz on Câmera. A closed list, never free text. */
 export const DialogTabSchema = z.enum(['camera']);
@@ -378,6 +379,8 @@ export const LocalModelView = z
 export type LocalModelView = z.infer<typeof LocalModelView>;
 
 export const RendererToMain = z.discriminatedUnion('type', [
+  // "Celular" (remote access): the dialog's clicks (shared/remote-ipc.ts)
+  ...RemoteUiMessages,
   z.object({ type: z.literal('request'), id, req: RendererRequest }).strict(),
   z.object({ type: z.literal('layout:save'), layout: Layout }).strict(),
   z.object({ type: z.literal('layout:load') }).strict(),
@@ -590,6 +593,7 @@ export const MainToRenderer = z.discriminatedUnion('type', [
   z.object({ type: z.literal('local_model_state'), state: LocalModelView }).strict(),
   /** "Painel (HUD)": the saved choice and the displays that exist now (the dialog); main → renderer only. */
   z.object({ type: z.literal('hud_state'), state: HudState }).strict(),
+  z.object({ type: z.literal('remote_state'), state: RemoteView }).strict(),
   /** The HUD's CPU/memory, every 2 s while it is on screen. HUD window only. */
   z.object({ type: z.literal('hud_stats'), stats: HudStats }).strict(),
   /** The HUD's "Mundo agora", fetched every 5 minutes while it is on screen. HUD window only. */
