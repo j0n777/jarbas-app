@@ -40,6 +40,7 @@ export const SUITES = [
   'external-check',
   'permission-check',
   'remote-check',
+  'remote-phone-check',
   'brain-check',
   'system-check',
 ];
