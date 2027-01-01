@@ -118,8 +118,8 @@ describe('index.ts wiring (source mirror: main cannot be loaded outside Electron
 
   it('the bridge hands voice messages and the control-open edge to the service', () => {
     expect(indexSrc).toContain('onVoice: (m) => voice?.onRenderer(m)');
-    expect(indexSrc).toMatch(/onControlOpen: \(\) => \{\s*voice\?\.onDaemonConnected\(\);\s*vision\?\.onDaemonConnected\(\);\s*routines\?\.onDaemonConnected\(\);\s*backup\?\.onDaemonConnected\(\);\s*chatExport\?\.onDaemonConnected\(\);/);
-    expect(indexSrc).toMatch(/onControlClosed: \(\) => \{\s*voice\?\.onDaemonDisconnected\(\);\s*routines\?\.onDaemonDisconnected\(\);\s*vision\?\.onDaemonDisconnected\(\);\s*backup\?\.onDaemonDisconnected\(\);\s*\}/);
+    expect(indexSrc).toMatch(/onControlOpen: \(\) => \{\s*voice\?\.onDaemonConnected\(\);\s*vision\?\.onDaemonConnected\(\);\s*routines\?\.onDaemonConnected\(\);\s*backup\?\.onDaemonConnected\(\);\s*remote\?\.onDaemonConnected\(\);\s*chatExport\?\.onDaemonConnected\(\);/);
+    expect(indexSrc).toMatch(/onControlClosed: \(\) => \{\s*voice\?\.onDaemonDisconnected\(\);\s*routines\?\.onDaemonDisconnected\(\);\s*vision\?\.onDaemonDisconnected\(\);\s*backup\?\.onDaemonDisconnected\(\);\s*remote\?\.onDaemonDisconnected\(\);\s*\}/);
     expect(indexSrc).toContain('voice?.onPush(m)');
   });
 
