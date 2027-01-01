@@ -5,7 +5,7 @@ import { qr } from './system';
 import type { ExecResult, GatewayDeps } from './types';
 
 /** The machine name the fake answers with. */
-export const FAKE_HOST = 'pc-de-teste.rede-teste.ts.net';
+export const FAKE_HOST = 'escritorio.minha-rede.ts.net';
 
 /** TEST ONLY switch (same rules as JARBAS_TEST_VOICE=fake): JARBAS_TEST_TAILSCALE=fake with a temporary data dir. */
 export function isFakeTailscaleAllowed(env: NodeJS.ProcessEnv, dataDir: string, dirs: FakeGateDirs = {}): boolean {
@@ -14,13 +14,14 @@ export function isFakeTailscaleAllowed(env: NodeJS.ProcessEnv, dataDir: string, 
 }
 
 /**
- * The gateway's Tailscale parts for the remote e2e: no program runs, every command goes to <dataDir>/fake-tailscale.log.
+ * The gateway's Tailscale parts (and an invented PC name, never the machine's) for the remote e2es: no program runs, every command goes to <dataDir>/fake-tailscale.log.
  * The text of the last QR stays in memory only (the test reads it from main, as a camera would read the screen).
  */
-export function fakeTailscale(dataDir: string): Pick<GatewayDeps, 'tailscaleExe' | 'exec' | 'qr'> {
+export function fakeTailscale(dataDir: string): Pick<GatewayDeps, 'tailscaleExe' | 'exec' | 'qr' | 'pcName'> {
   let proxy: string | undefined;
   const serveConfig = () => (proxy === undefined ? {} : { TCP: { '443': { HTTPS: true } }, Web: { [`${FAKE_HOST}:443`]: { Handlers: { '/': { Proxy: proxy } } } } });
   return {
+    pcName: 'PC do escritório',
     tailscaleExe: () => 'fake-tailscale',
     exec: async (_file, args): Promise<ExecResult> => {
       mkdirSync(dataDir, { recursive: true });

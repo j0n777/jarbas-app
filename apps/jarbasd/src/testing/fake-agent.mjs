@@ -7,10 +7,15 @@
 // (one JSON line: tool, decision, reason; never the text). `<Tool>` is Bash (text = the command), WebFetch (text = the
 // url), BashUnsandboxed (Bash with dangerouslyDisableSandbox) or any other name (text ignored, empty input). `n` in the
 // record counts the `hook` lines, so a test knows which request was answered.
+//
+// With a file `<JARBAS_FAKE_AGENT_LOG>.demo` (the phone demo video) it does not echo what is typed and says in plain
+// Portuguese what it asks and what happened.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 
 const log = process.env.JARBAS_FAKE_AGENT_LOG;
+const demo = !!log && fs.existsSync(`${log}.demo`);
+if (demo) process.stdin.setRawMode?.(true);
 if (log) fs.appendFileSync(log, `${JSON.stringify({ at: Date.now(), argv: process.argv.slice(2) })}\n`);
 
 /** The hook script of this launch: the second quoted word of the PreToolUse command in the `--settings` file. */
@@ -45,12 +50,13 @@ function askHook(tool, text, n) {
     }
     const decision = reply.permissionDecision ?? 'none';
     if (log) fs.appendFileSync(`${log}.hooks`, `${JSON.stringify({ at: Date.now(), n, tool: name, decision, reason: reply.permissionDecisionReason ?? '' })}\n`);
-    process.stdout.write(`hook:${decision}\r\n`);
+    const said = decision === 'allow' ? '✓ Liberado. Rodando o comando… pronto.' : '✗ Recusado. Não rodei nada.';
+    process.stdout.write(demo ? `${said}\r\n` : `hook:${decision}\r\n`);
   });
   child.stdin.end(payload);
 }
 
-process.stdout.write('fake claude pronto>');
+process.stdout.write(demo ? 'Agente de demonstração pronto.\r\n' : 'fake claude pronto>');
 let buf = '';
 let hooks = 0;
 process.stdin.setEncoding('utf8');
@@ -63,6 +69,7 @@ process.stdin.on('data', (d) => {
     if (line === 'exit') process.exit(0);
     const m = /^hook (\S+)(?: (.*))?$/.exec(line);
     if (m) {
+      if (demo) process.stdout.write(`\r\n● Posso rodar este comando?\r\n  ${m[2] ?? ''}\r\n`);
       askHook(m[1], m[2] ?? '', ++hooks);
       continue;
     }
